@@ -466,8 +466,8 @@ class SlickrailsChecksTest(unittest.TestCase):
 
     def test_fab_reads_slickrails_config_as_text(self):
         repo = block(self.text, "regel:repo-lesen")
-        self.assertIn("ob `.slickrails/config.sh` existiert", repo)
-        self.assertIn("Beide liest du als Text.", repo)
+        self.assertIn("whether `.slickrails/config.sh` exists", repo)
+        self.assertIn("You read both as text.", repo)
 
     def test_fab_contract_gives_slickrails_checks_precedence(self):
         fmt = block(self.text, "vertrag:config-format")

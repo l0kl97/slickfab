@@ -13,7 +13,7 @@ Die README empfiehlt „slickrails first, then slickfab“ und beschreibt, wie b
 
 ## Entscheidungen
 
-- **Nur Protokoll und Test, keine Änderung an Schritten oder README.** `skills/`, README und `docs/betriebsarten.md` wurden parallel übersetzt. Was dort fehlt, ist als Befund gemeldet (unten), nicht hier behoben.
+- **Nur Protokoll und Test, keine Änderung an Schritten oder README.** `skills/`, README und die Betriebsarten-Doku (heute `docs/operating-modes.md`) wurden parallel übersetzt. Was dort fehlt, ist als Befund gemeldet (unten), nicht hier behoben.
 - **„fab übernimmt die Prüfbefehle“ heißt bei fab: Vorschlag ohne eigene Prüfbefehle.** fab führt keine Prüfung aus. Es liest, ob `.slickrails/config.sh` existiert, und sein Vertragsblock `config-format` sagt, dass `CHECK_*` in `.slickfab/config` nur ohne slickrails gelten. Im Durchlauf schlug fab mit slickrails eine Konfiguration ohne `CHECK_*` vor, ohne slickrails mit `CHECK_TEST`. Der neue Test `SlickrailsChecksTest` in `tests/test_fab_steps.py` hält beide Textstellen fest.
 - **Rot-Nachweis für den Test über Mutation statt über Produktionscode.** Das Verhalten gab es schon; ein neuer Test darauf ist sofort grün. Dass er etwas prüft, zeigt die Gegenprobe: 4 Mutationen an einer Kopie von `skills/fab/SKILL.md`, alle 4 rot (siehe „So testet man es“).
 - **Modus Hand ohne Tracker.** Für das Wegwerf-Repo gab es bewusst kein Linear. implement bekam das Ticket als Text und die Anweisung, Tracker-Schritte im Ergebnis als „nicht ausgeführt“ zu nennen. Dass implement das ohne diese Anweisung nicht kann, ist ein Befund.
@@ -117,3 +117,4 @@ Neue Session `claude -p "/slickfab:implement EX-1 …"` (mit dem Hinweis, dass d
 
 - 2026-11-27: angelegt, Durchlauf und Test.
 - 2026-11-27, nach Review: Symptom: der Testbefehl unter „So testet man es“ endete im Repo-Root mit `ModuleNotFoundError: No module named 'check_fab'`. Ursache: `check_fab` liegt in `tests/` und ist nur von dort importierbar. Fix: Befehl läuft jetzt aus `tests/`. Dazu die Protokollzeile zu den vier Antworten wortgenau korrigiert (die erste enthielt kein „fertig“).
+- 2026-11-28, beim Rebase auf die englische Serie: Symptom: zwei Tests rot. Ursache: Der Test prüfte den deutschen Wortlaut von fab, und die Entscheidung nannte den alten Dateinamen der Betriebsarten-Doku. Fix: Test prüft den englischen Wortlaut, die Entscheidung nennt `docs/operating-modes.md`.

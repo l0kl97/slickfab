@@ -7,7 +7,7 @@ automatically; every channel step below is done by the maintainer by hand.
 number without a path does not belong here. Rules of outside channels (limits, waiting periods, update behaviour) are
 not restated here; read them at the linked source on the day you use them.
 
-## State (2026-11-27)
+## State (2026-11-28)
 
 Done:
 
@@ -15,17 +15,25 @@ Done:
 - 13 steps and 7 roles are built (`README.md`, table "Steps" and "Seven roles"; `agents/` also holds the helper
   `docs-reader`). Manual and assisted mode are in use; autopilot is built and dry-run tested, not in production use
   (`README.md`, "Status and limits").
-- Pressure scenarios: the roles held in 14 of 14 scenarios, the control in 2 of 14. The control is the same model with
+- Pressure scenarios: the roles held in 14 of 14 scenarios, the control in 2 of 14. Current run: the new roles in
+  English on 2026-11-28; the control did not change and its runs from 2026-11-25 still count. The control is the same model with
   the old template for the four roles that had one (`tests/pressure/kontrolle/`) and with no instructions at all for
   debugger, verifier and retro, so 6 of the 14 control runs had no instructions. One run per arm. Scenarios,
   expectations and grading come from the same agent that ran them; every run is checked in so anyone can re-grade
-  (`docs/features/pressure-szenarien.md`, "Entscheidungen" and "Grenzen"; runs under `tests/pressure/<role>/runs/`).
+  (`docs/features/pressure-szenarien.md`, "Protokoll (Durchgang 2026-11-28)", "Entscheidungen" and "Grenzen"; runs
+  under `tests/pressure/<role>/runs/`).
 - Each feature has a dossier with its decisions, test path and limits (`docs/features/`).
 - CI on pull requests: PR size guard at 800 changed lines and a security scan (`.github/workflows/pr-size.yml`,
   `.github/workflows/security.yml`).
+- The test suite (`sh tests/run.sh`) runs in GitHub Actions on every pull request and on pushes to `main`, with
+  Python 3.9 and the current 3.x (`.github/workflows/test.yml`, `docs/features/ci-tests.md`). Its runs on `main` have
+  been green since the workflow was merged (checked with `gh run list --workflow test.yml` on 2026-11-28). The test
+  run prints a progress line at least every 20 seconds, and `--fast` gives quick feedback (`docs/features/ci-tests.md`,
+  `CONTRIBUTING.md`).
 - Plugin version is `0.1.0` (`.claude-plugin/plugin.json`).
 
-Not done (see the checklist): the test suite workflow is in the repo but has not run green on GitHub yet, no release or changelog, no demo, plugin and marketplace descriptions are German.
+Not done (see the checklist): branch protection on `main` (a repo setting, not in code; `docs/features/ci-tests.md`,
+"Grenzen"), no release or changelog, no demo, plugin and marketplace descriptions are German.
 
 ### Numbers you may quote
 
@@ -34,9 +42,10 @@ Not done (see the checklist): the test suite workflow is in the repo but has not
 | Steps / roles | 13 / 7 | `README.md` |
 | Roles held under pressure, new vs. control | 14/14 vs. 2/14 | `docs/features/pressure-szenarien.md`, "Summe" |
 | Control runs with old template / with no instructions | 8 / 6 | `docs/features/pressure-szenarien.md`, "Entscheidungen"; `tests/pressure/kontrolle/` |
-| Cost of that whole pressure run (28 runs) | 8.93 USD (new 5.33, control 3.60) | `docs/features/pressure-szenarien.md`, "Summe" |
-| Average cost per pressure run, new role vs. control | 0.38 vs. 0.26 USD | `docs/features/pressure-szenarien.md`, "Auswertung" |
-| Scenarios where the new role was more expensive | 12 of 14 | `docs/features/pressure-szenarien.md`, "Auswertung" |
+| Cost of the 14 new-role runs, English roles (2026-11-28) | 4.88 USD | `docs/features/pressure-szenarien.md`, "Protokoll (Durchgang 2026-11-28)", "Summe" |
+| Cost of the 14 control runs (2026-11-25, still valid) | 3.60 USD | `docs/features/pressure-szenarien.md`, "Durchgang 2026-11-25", "Summe" |
+| Average cost per pressure run, new role (2026-11-28) vs. control (2026-11-25) | 0.35 vs. 0.26 USD | `docs/features/pressure-szenarien.md`, "Summe" of the run of 2026-11-28 and "Auswertung" |
+| Scenarios where the new role was more expensive (2026-11-28) | 11 of 14 (cheaper in P1, C2, T1) | `docs/features/pressure-szenarien.md`, table "Protokoll (Durchgang 2026-11-28)", counted |
 | Hand run `grill`, four calls | about 1.80 USD | `docs/features/plugin-tracer.md` |
 | Hand run planning steps (`spec`, `challenge`, `tickets`) | about 0.75 USD | `docs/features/planungs-schritte.md` |
 | Hand run `implement`, `debug`, `handoff`, six calls | about 0.80 USD | `docs/features/bau-schritte.md` |
@@ -55,8 +64,9 @@ Release and CI
 - [ ] One version in one place, a `CHANGELOG.md`, a tagged GitHub release with short notes.
 - [ ] README says how to update the plugin. Take the commands and the auto-update behaviour for third-party
       marketplaces from the current Claude Code plugin docs, and run them once before writing them down.
-- [ ] The test suite (`sh tests/run.sh`) runs in GitHub Actions on every pull request and on `main`, and is green.
-- [ ] The test run prints progress, so a first-time contributor does not think it hangs.
+- [x] The test suite (`sh tests/run.sh`) runs in GitHub Actions on every pull request and on `main`, and is green
+      (`.github/workflows/test.yml`, `docs/features/ci-tests.md`; green on `main` as of 2026-11-28).
+- [x] The test run prints progress, so a first-time contributor does not think it hangs (`docs/features/ci-tests.md`).
 - [ ] Branch protection on `main`: pull request required, CI required.
 
 First impression for a stranger
@@ -139,7 +149,8 @@ Open decision. Both variants in short:
 > 2 of 14; it got my old prompt where a role had one and no instructions at all where it had none (6 of the 14
 > control runs). One run per arm, and the scenarios, expectations and grading came from the same agent that ran
 > them, not from me or an independent grader. Every run is checked into the repo, so you can re-grade them. The new
-> roles also cost more: about 0.38 vs 0.26 USD per run.
+> roles also cost more: about 0.35 vs 0.26 USD per run (new roles run in English on 2026-11-28, control runs from
+> 2026-11-25).
 >
 > Honest limits: Linear only, Claude Code only, the development record (feature dossiers) is in German; steps, roles and docs are English. The autopilot
 > that starts roles in parallel is built and dry-run tested, but not in production use yet. It pairs with slickrails

@@ -639,7 +639,11 @@ class PrWatch(unittest.TestCase):
             impl = [t for t in e.hc_now()["terminals"] if t["labels"].get("studio.role") == "implementer"]
             seq = max(int(t["labels"]["slickfab.seq"]) for t in impl)
             self.assertGreaterEqual(seq, before)
-            self.assertLess(seq, before + 1000, rounds_before)   # gh antwortet erst nach 1,2 s
+            # Grenze aus dem Fake statt fester Sekunde (kippte unter Last): gelesen wird vor der
+            # ersten Antwort des langsamen gh, gesendet erst danach.
+            with open(e.gh_state + ".answered", encoding="utf-8") as f:
+                first_answer = min(int(l) for l in f if l.strip())
+            self.assertLess(seq, first_answer, rounds_before)
 
     def test_comment_on_ready_ticket_goes_back_books_round_and_takes_label_off(self):
         # Review A1: bei slickfab:ready liest Kim; sein Kommentar geht an den Umsetzer

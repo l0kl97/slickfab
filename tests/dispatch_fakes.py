@@ -148,6 +148,8 @@ if mode == "hang":
     time.sleep(60)
 if mode == "slow":   # antwortet, aber spät: was nach dem Lesen am PR passiert, kennt der tick nicht
     time.sleep(1.2)
+    with open(path + ".answered", "a", encoding="utf-8") as f:   # wann die Antwort rausging (ms)
+        f.write("%%d\n" %% int(time.time() * 1000))
 if cmd == "api graphql":
     vals = dict(a.split("=", 1) for a in args if "=" in a and not a.startswith("query="))
     repo = st["repos"].get(vals.get("owner", "") + "/" + vals.get("name", ""))

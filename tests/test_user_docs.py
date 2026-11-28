@@ -12,6 +12,8 @@ import ast
 import glob
 import os
 import re
+import shutil
+import tempfile
 import unittest
 
 import test_repo_config
@@ -28,7 +30,7 @@ HISTORY_LINE = re.compile(r"^- \d{4}-\d{2}-\d{2}")
 GERMAN = re.compile(r"\b(und|oder|nicht|der|das|ist|wird|mit|für|eine|auch|wenn|bei)\b")
 FENCE = re.compile(r"^```.*?^```", re.S | re.M)
 CODE = re.compile(r"`[^`\n]*`")
-SKIP_DIRS = {".git"}
+SKIP_DIRS = {".git", ".test-tmp"}   # .test-tmp: Wegwerf-Ordner der Tests (gitignored)
 
 
 def read(rel):
@@ -37,7 +39,7 @@ def read(rel):
 
 
 def text_files():
-    """Alle Textdateien des Repos (relativ), ohne .git und ohne diesen Test."""
+    """Alle Textdateien des Repos (relativ), ohne SKIP_DIRS und ohne diesen Test."""
     me = os.path.relpath(os.path.abspath(__file__), ROOT)
     for base, dirs, files in os.walk(ROOT):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
@@ -135,6 +137,18 @@ class StaleReferenceTest(unittest.TestCase):
         self.assertEqual(stale_references(files),
                          [("README.md", 1, OLD_NAMES[0]),
                           (os.path.join("docs", "features", "y.md"), 1, OLD_NAMES[1])])
+
+    def test_leftovers_of_an_aborted_test_run_are_not_scanned(self):
+        # Reste unter .test-tmp/ (gitignored) gehören nicht zum Repo; ein abgebrochener Lauf
+        # darf diesen Test nicht rot machen.
+        base = os.path.join(ROOT, ".test-tmp")
+        os.makedirs(base, exist_ok=True)
+        tmp = tempfile.mkdtemp(prefix="user-docs-", dir=base)
+        self.addCleanup(shutil.rmtree, tmp, True)
+        with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as f:
+            f.write("see `%s`\n" % OLD_NAMES[0])
+        rel = os.path.relpath(os.path.join(tmp, "README.md"), ROOT)
+        self.assertFalse(rel in {r for r, _ in text_files()}, "%s wird durchsucht" % rel)
 
     def test_user_docs_are_english(self):
         docs = sorted(glob.glob(os.path.join(ROOT, "docs", "*.md")))

@@ -30,10 +30,12 @@ def section(text, heading):
     return text[start:end if end != -1 else len(text)]
 
 
-def paragraph_with(text, needle):
-    for block in re.split(r"\n\s*\n", text):
-        if needle in block:
-            return block
+def line_with(text, needle):
+    # Eine Zeile = ein Aufzählungspunkt. Der Abschnitt ist eine Liste ohne
+    # Leerzeilen, ein Absatz wäre also die ganze Liste.
+    for line in text.splitlines():
+        if needle in line:
+            return line
     return None
 
 
@@ -46,9 +48,18 @@ class ReadmeSlickrailsVersionTest(unittest.TestCase):
     def test_version_phrase_comes_with_the_command_to_check_it(self):
         for rel, heading, phrase in READMES:
             with self.subTest(file=rel):
-                block = paragraph_with(section(read(rel), heading), phrase)
-                self.assertIsNotNone(block, phrase)
-                self.assertIn(CHECK_COMMAND, block)
+                line = line_with(section(read(rel), heading), phrase)
+                self.assertIsNotNone(line, phrase)
+                self.assertIn(CHECK_COMMAND, line)
+
+    def test_command_in_another_bullet_does_not_count(self):
+        # Grenze: Befehl in einem anderen Punkt derselben Liste zählt nicht.
+        phrase = READMES[0][2]
+        text = ("- **Check commands.** Works " + phrase + ".\n"
+                "- **`retro`.** Run " + CHECK_COMMAND + " for help.\n")
+        self.assertNotIn(CHECK_COMMAND, line_with(text, phrase))
+        self.assertIn(CHECK_COMMAND, line_with(
+            "- Works " + phrase + "; " + CHECK_COMMAND + " shows it.\n", phrase))
 
     def test_no_other_minimum_version_is_named(self):
         # Genau eine Versionsangabe pro README, damit sich keine zweite widerspricht.

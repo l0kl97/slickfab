@@ -42,7 +42,7 @@ slickfab macht aus diesem Ablauf einen festen Prozess mit **13 Schritten** (Tabe
 
 Beide funktionieren allein. Zusammen greifen sie so ineinander:
 
-- **Ein Satz Prüfbefehle.** Liegt im Repo `.slickrails/config.sh`, nimmt slickfab die Prüfbefehle (`CHECK_TEST`, `CHECK_TYPECHECK`, `CHECK_LINT`) von dort, genau die, die auch die slickrails-Hooks benutzen. `CHECK_*`-Werte in `.slickfab/config` gelten dann nicht.
+- **Ein Satz Prüfbefehle.** Liegt im Repo `.slickrails/config.sh`, nimmt slickfab die Prüfbefehle (`CHECK_TEST`, `CHECK_TYPECHECK`, `CHECK_LINT`) von dort, genau die, die auch die slickrails-Hooks benutzen. `CHECK_*`-Werte in `.slickfab/config` gelten dann nicht. Das gilt ab slickrails 1.4.0 (Pfad `.slickrails/config.sh`); welche Version du hast, zeigt `slickrails version`.
 - **`implement` läuft mit den Hooks, nicht um sie herum.** Der Umsetzer umgeht keinen Hook. Ein rotes Stop-Gate oder ein Befund des AI-Reviews beim Push heißt: nicht fertig, Befund beheben.
 - **`review` prüft nicht doppelt.** Der Reviewer liest zuerst, was slickrails schon gemeldet hat (Status-Checks, Kommentare des AI-Reviews), meldet das nicht ein zweites Mal und wertet Rot dort wie Rot bei sich. Er liest außerdem `.slickrails/rules.md` und `.slickrails/review-learnings.md`.
 - **`retro` schlägt neue Bremsen vor.** Aus wiederkehrenden mechanischen Fehlern werden Vorschläge für slickrails-Checks, aus Ermessensfällen Einträge für `.slickrails/review-learnings.md`. Angewendet wird nichts ohne dich.

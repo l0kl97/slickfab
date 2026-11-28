@@ -283,6 +283,12 @@ class ImplementRedSuiteBlocksTest(unittest.TestCase):
                       "for a throwaway repo; you name what is red, and the human decides.",
                       part(IMPLEMENT, "### 6. Whole suite"))
 
+    def test_recorded_bypass_does_not_change_red_suite_status(self):
+        # Review PR #11: Die Bypass-Ausnahme steht direkt über der Regel ohne Ausnahme;
+        # der Halbsatz legt fest, dass sie am Status einer roten Suite nichts ändert.
+        self.assertIn("A bypass recorded on the ticket does not change the status of a red suite either: "
+                      "it stays `BLOCKED`.", part(IMPLEMENT, "### 6. Whole suite"))
+
     def test_next_step_after_red_suite_is_the_human(self):
         self.assertIn("With a red suite, at the baseline or at the end, the reason names the red tests, and "
                       "the next step is the human's decision, never `/slickfab:review`.",

@@ -25,8 +25,7 @@ Done:
   `.github/workflows/security.yml`).
 - Plugin version is `0.1.0` (`.claude-plugin/plugin.json`).
 
-Not done (see the checklist): no test suite in CI yet (`docs/features/slickfab-dispatch.md`, "Ruling
-Post-Merge-Prüfung"), no release or changelog, no demo, plugin and marketplace descriptions are German.
+Not done (see the checklist): the test suite workflow is in the repo but has not run green on GitHub yet, no release or changelog, no demo, plugin and marketplace descriptions are German.
 
 ### Numbers you may quote
 
@@ -66,7 +65,7 @@ First impression for a stranger
 - [ ] `/slickfab:fab` explains itself in words and never cites internal table rows to the user.
 - [ ] The status marker line at the end of `fab` does not read like an alarm when only setup is missing.
 - [ ] `description` in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` is English.
-- [ ] The README says early that steps answer in German, and lists prerequisites per mode
+- [ ] The README says early that steps, roles and user docs are English (only the development record is German), and lists prerequisites per mode
       (manual: nothing; assisted: Linear tools and `gh`; autopilot: Herdr plus factory config).
 - [ ] Install instructions are the same in `README.md` and `docs/betriebsarten.md`.
 - [ ] `claude plugin marketplace add l0kl97/slickfab` and `claude plugin install slickfab@slickfab` run once on a
@@ -96,7 +95,7 @@ Decisions
 4. r/ClaudeAI (draft below). Read the subreddit rules for self-promotion the same day.
 5. LinkedIn / X: demo first, story second, link third.
 6. Pin a "Start here" Discussion with the three most likely questions: does it need Linear, does it work without
-   slickrails, why German.
+   slickrails, why the development record is German.
 
 ### Joint or separate
 
@@ -142,7 +141,7 @@ Open decision. Both variants in short:
 > them, not from me or an independent grader. Every run is checked into the repo, so you can re-grade them. The new
 > roles also cost more: about 0.38 vs 0.26 USD per run.
 >
-> Honest limits: Linear only, Claude Code only, the steps are written in German (README in English). The autopilot
+> Honest limits: Linear only, Claude Code only, the development record (feature dossiers) is in German; steps, roles and docs are English. The autopilot
 > that starts roles in parallel is built and dry-run tested, but not in production use yet. It pairs with slickrails
 > (git hooks, AI review on push, a stop gate) but works without it.
 >
@@ -166,7 +165,7 @@ Open decision. Both variants in short:
 > or, for three roles, no instructions at all. One run per arm, graded by the same agent that ran them, all runs in
 > the repo so you can re-grade.
 >
-> Limits up front: Linear only, Claude Code only, steps currently in German. The parallel autopilot is not in
+> Limits up front: Linear only, Claude Code only. The parallel autopilot is not in
 > production use yet.
 >
 > MIT: https://github.com/l0kl97/slickfab. I would love to hear where the process gets in your way.

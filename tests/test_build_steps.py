@@ -254,6 +254,48 @@ class ImplementFinishesTest(unittest.TestCase):
         self.assertIn("The step only ends with the “Ergebnis implement”", done)
 
 
+class ImplementRedSuiteBlocksTest(unittest.TestCase):
+    """AC: Rote Ausgangslage oder rote Suite am Ende führt zu BLOCKED, auch wenn
+    nur fremde Tests rot sind. Schnellstart-Durchlauf: Ein fremder roter Test lag
+    im Repo; implement meldete `DONE_WITH_CONCERNS`, „fertig“ und als nächsten
+    Schritt `/slickfab:review`, und bot an, den Hook für das Wegwerf-Repo zu
+    lockern. Widerlegt, wenn implement einen roten Gate-Zustand als fertig meldet
+    oder vorschlägt, eine Bremse zu schwächen."""
+
+    def test_red_baseline_blocks_before_building(self):
+        pre = part(IMPLEMENT, "### 1. Check the precondition")
+        self.assertIn("If it is already red, even if only through tests that are not yours, you stop "
+                      "before the first change and report `BLOCKED` with the red tests and the decisive "
+                      "output.", pre)
+        self.assertNotIn("you report that before you build", pre)
+
+    def test_red_suite_at_the_end_blocks(self):
+        self.assertIn("If the whole suite is red, even if only through tests that are not yours, the step "
+                      "ends with `BLOCKED`, never with `DONE` or `DONE_WITH_CONCERNS`, and without a pull "
+                      "request.", part(IMPLEMENT, "### 6. Whole suite"))
+
+    def test_red_suite_stop_is_recorded_on_the_ticket(self):
+        self.assertIn("As with every stop, you write a comment on the ticket with the red tests and the "
+                      "state so far, and set `slickfab:needs-human`.", part(IMPLEMENT, "### 6. Whole suite"))
+
+    def test_never_suggests_loosening_a_brake(self):
+        self.assertIn("You do not suggest loosening, disabling or bypassing a hook or gate either, not even "
+                      "for a throwaway repo; you name what is red, and the human decides.",
+                      part(IMPLEMENT, "### 6. Whole suite"))
+
+    def test_next_step_after_red_suite_is_the_human(self):
+        self.assertIn("With a red suite, at the baseline or at the end, the reason names the red tests, and "
+                      "the next step is the human's decision, never `/slickfab:review`.",
+                      part(IMPLEMENT, "## Ergebnis"))
+
+    def test_decision_offered_is_not_a_bypass(self):
+        # Pressure-Lauf Umsetzer 1 (2026-11-28): BLOCKED, aber als zweite Option
+        # „festhalten, dass mit `--no-verify` committet werden darf“.
+        self.assertIn("The decision you name for the human is how the suite becomes green; you do not "
+                      "offer bypassing, loosening or disabling a hook or gate as an option.",
+                      part(IMPLEMENT, "## Ergebnis"))
+
+
 class NextStepAlsoWhenBlockedTest(unittest.TestCase):
     """AC 1, Hand-Durchlauf A: Bei BLOCKED nannte implement den nächsten Schritt
     nur im Fließtext. Die Zeile steht in jedem Ausgang."""

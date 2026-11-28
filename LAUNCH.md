@@ -67,7 +67,7 @@ First impression for a stranger
 - [ ] `description` in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` is English.
 - [ ] The README says early that steps, roles and user docs are English (only the development record is German), and lists prerequisites per mode
       (manual: nothing; assisted: Linear tools and `gh`; autopilot: Herdr plus factory config).
-- [ ] Install instructions are the same in `README.md` and `docs/betriebsarten.md`.
+- [ ] Install instructions are the same in `README.md` and `docs/operating-modes.md`.
 - [ ] `claude plugin marketplace add l0kl97/slickfab` and `claude plugin install slickfab@slickfab` run once on a
       clean machine, exactly as written in the README.
 
@@ -224,21 +224,14 @@ Read the terms before listing; no paid slot without a separate decision.
 
 Small, real gaps from the dossiers. Each should name the file and the test that proves it.
 
-1. **Progress output for the test run.** `sh tests/run.sh` prints nothing until the end. Add progress dots or `-v`
-   and a short note on the expected run time to the README.
-2. **A fast test mode.** `tests/run.sh --fast` that skips the slow worktree and pressure-run tests, for a quick local
-   loop before a full run.
-3. **Plugin icon.** `claude plugin validate` warns `ICON_MISSING` (`docs/features/plugin-tracer.md`). Add a square PNG
+1. **Plugin icon.** `claude plugin validate` warns `ICON_MISSING` (`docs/features/plugin-tracer.md`). Add a square PNG
    in the size the validator names and show it in the README. Best done before the first directory submission
    (see the validator note above).
-4. **Let the role Bash guard accept `$?`.** Roles currently read exit codes via `|| echo …` because the guard rejects
+2. **Let the role Bash guard accept `$?`.** Roles currently read exit codes via `|| echo …` because the guard rejects
    the variable (`docs/features/pressure-szenarien.md`, "Grenzen"). Allow `echo $?` and nothing more, with a test.
-5. **Document how the reviewer writes its report file.** `skills/review` names `gh pr review … --body-file`, but not
+3. **Document how the reviewer writes its report file.** `skills/review` names `gh pr review … --body-file`, but not
    how the file is created without Write and without a heredoc (`docs/features/rollen-bash-waechter.md`, "Folgearbeit").
-6. **Translate one step to English.** Start with `skills/fab/SKILL.md` as a pilot for an English version of the steps,
-   keeping the rule references in `tests/golden/rules.md` in sync.
-7. **Translate `docs/projektkonfiguration.md` to English.** It is the first page a new user needs after the README.
-8. **Example `.slickfab/config` for a Node project.** `docs/projektkonfiguration.md` has the fields; add a copyable
+4. **Example `.slickfab/config` for a Node project.** `docs/project-config.md` has the fields; add a copyable
    example with `CHECK_TEST="npm test"`.
 
 ## The case study (within a month)

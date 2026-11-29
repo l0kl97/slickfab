@@ -36,3 +36,4 @@ CONTRIBUTING, SECURITY und die PR-Vorlage aus demselben Auftrag stehen in `docs/
 ## Historie
 
 - 2026-11-29: angelegt
+- 2026-11-29: Nachbesserung nach Review. Symptom: Fünf Regeln im Formular-Checker ließen sich abschalten, ohne dass ein Test rot wurde (negatives `default`, markdown mit `id`/`validations`, `multiple` kein Wahrheitswert, leere oder Nicht-String-Attribute, `validations` keine Abbildung). Ursache: `test_rule_violations` hatte für diese Regeln keinen Fehlerfall. Fix: je ein Fall, dazu `default: True`; jede der sechs Mutationen macht den Test jetzt rot.

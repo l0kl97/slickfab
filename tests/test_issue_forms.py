@@ -482,6 +482,25 @@ class FormRulesTest(unittest.TestCase):
             "default out of range": (_form(body=[{"type": "dropdown", "id": "d", "attributes": {
                 "label": "D", "options": ["a"], "default": 1}}]),
                 "body[0]: default ist kein gültiger Index"),
+            "negative default": (_form(body=[{"type": "dropdown", "id": "d", "attributes": {
+                "label": "D", "options": ["a"], "default": -1}}]),
+                "body[0]: default ist kein gültiger Index"),
+            "boolean default": (_form(body=[{"type": "dropdown", "id": "d", "attributes": {
+                "label": "D", "options": ["a", "b"], "default": True}}]),
+                "body[0]: default ist kein gültiger Index"),
+            "multiple not bool": (_form(body=[{"type": "dropdown", "id": "d", "attributes": {
+                "label": "D", "options": ["a"], "multiple": "yes"}}]),
+                "body[0]: multiple ist kein Wahrheitswert"),
+            "markdown with id": (_form(body=[dict(md, id="intro"), field()]),
+                                 "body[0]: markdown hat kein id und keine validations"),
+            "markdown with validations": (_form(body=[dict(md, validations={"required": True}), field()]),
+                                          "body[0]: markdown hat kein id und keine validations"),
+            "empty description attribute": (_form(body=[field(attributes={"label": "V", "description": ""})]),
+                                            "body[0]: description ist leer oder kein String"),
+            "non-string placeholder": (_form(body=[field(attributes={"label": "V", "placeholder": 3})]),
+                                       "body[0]: placeholder ist leer oder kein String"),
+            "validations not a mapping": (_form(body=[field(validations="x")]),
+                                          "body[0]: validations ist keine Abbildung"),
             "checkbox label clashes": (_form(body=[field(), {"type": "checkboxes", "id": "c", "attributes": {
                 "label": "C", "options": [{"label": "Version"}]}}]), "label 'Version' ist doppelt"),
             "checkbox without label": (_form(body=[{"type": "checkboxes", "id": "c", "attributes": {

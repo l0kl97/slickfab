@@ -1,16 +1,16 @@
-<!-- slickrails: PR-Template — so, dass es in 2 Monaten noch jemand versteht -->
-## Warum
-<!-- Auftrag/Problem in Alltagssprache. Wer wollte das, wofuer? -->
+<!-- Thanks! Please read CONTRIBUTING.md first: https://github.com/l0kl97/slickfab/blob/main/CONTRIBUTING.md -->
+## Why
+<!-- The problem or request in plain words. Who needs it, and what for? -->
 
-## Was
-<!-- Ansatz + wichtige Entscheidungen (auch verworfene Alternativen). -->
+## What
+<!-- The approach and the decisions that matter, including rejected alternatives. -->
 
-## Wie getestet
-<!-- Konkrete Schritte: Tests, Smoke, manuell im Browser/App. -->
+## How tested
+<!-- Commands and results. For a behaviour change: the test that was red before the change and green after it. -->
 
-## Risiken & offene Punkte
-<!-- Was koennte kippen? Was ist bewusst weggelassen? -->
+## Risks and open points
+<!-- What could break? What did you leave out on purpose? -->
 
 ---
-- [ ] Feature-Dossier unter `docs/features/` angelegt/aktualisiert
-- [ ] Tests gruen, Smoke gruen (Regel 3/8)
+- [ ] Feature dossier in `docs/features/` created or updated
+- [ ] `sh tests/run.sh` green

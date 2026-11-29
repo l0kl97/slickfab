@@ -127,6 +127,10 @@ Nur der Autopilot braucht [Herdr](https://herdr.dev/); Hand und Assistiert laufe
 - **Nur Claude Code.** Die Schritte sind Claude-Code-Skills, die Rollen Claude-Code-Agents.
 - **Nutzer-Doku englisch.** Die Doku unter `docs/` ist englisch. Deutsch bleiben die Feature-Dossiers unter `docs/features/` und die Recherche unter `docs/research/`: Sie halten fest, wie slickfab gebaut wurde, nicht wie man es benutzt.
 
+## Mitmachen
+
+Fehlermeldungen und Pull Requests sind willkommen. [CONTRIBUTING.md](CONTRIBUTING.md) (englisch) beschreibt, wie man einen Worktree anlegt, die Tests laufen lässt und einen Schritt ändert. Sicherheitslücken bitte über GitHubs private Meldung von Sicherheitslücken, nicht als öffentliches Issue: [SECURITY.md](SECURITY.md).
+
 ## Herkunft
 
 slickfab übernimmt Ideen aus mattpocock/skills, obra/superpowers, open-gsd/gsd-core, addyosmani/agent-skills und upstash/context7 (alle MIT), in eigenen Worten umgesetzt; wörtliche Übernahmen gibt es bisher keine. Lizenzhinweise in `NOTICE`, die Auswertung der Vorbilder in `docs/research/`.

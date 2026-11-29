@@ -206,10 +206,12 @@ class DocFindingsCatchesTest(unittest.TestCase):
 
     def test_option_must_match_whole_word(self):
         # Grenze der Options-Prüfung: '--fast' im Skript erlaubt weder die Kurzform
-        # '--fa' noch die Verlängerung '--fast-x'.
-        self.assertEqual(self.findings("```sh\nsh tests/run.sh --fa\nsh tests/run.sh --fast-x\n```\n"),
+        # '--fa' noch die Verlängerung '--fast-x' noch '-fast', das in '--fast' steckt.
+        self.assertEqual(self.findings("```sh\nsh tests/run.sh --fa\nsh tests/run.sh --fast-x\n"
+                                       "sh tests/run.sh -fast\n```\n"),
                          ["DOC.md: 'tests/run.sh' kennt die Option '--fa' nicht",
-                          "DOC.md: 'tests/run.sh' kennt die Option '--fast-x' nicht"])
+                          "DOC.md: 'tests/run.sh' kennt die Option '--fast-x' nicht",
+                          "DOC.md: 'tests/run.sh' kennt die Option '-fast' nicht"])
 
     def test_missing_path_argument_behind_script(self):
         self.assertEqual(self.findings("Run `python3 tests/runner.py docs/gone.md`.\n"),

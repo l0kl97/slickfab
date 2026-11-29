@@ -37,3 +37,4 @@ Gebaut werden sollte: `CONTRIBUTING.md` (englisch, kurz) mit Klonen, Worktree au
 ## Historie
 
 - 2026-11-29: angelegt
+- 2026-11-29, Review und Re-Review: Die Doku-Prüfung hatte ungetestete Grenzen (Pfad-Argumente hinter Skripten, Wortgrenzen bei Optionen); drei Mutationen blieben grün. Fix: je ein Fehlerfall-Test, zuletzt `-fast` für die linke Wortgrenze, die in `--fast` steckt.

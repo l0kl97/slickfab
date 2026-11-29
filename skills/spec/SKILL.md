@@ -191,6 +191,8 @@ Answer in the user's language.
 <!-- vertrag:config-fehlt -->
 If `.slickfab/config` is missing, a required value is missing, or `TRACKER=` names an unknown tracker, the step reports exactly that (which file, which key) and stops at the point where it would need the tracker. It writes no plan, ledger or state file and no ticket list into the repo as a substitute; whatever it has already worked out, it shows in the chat.
 
+Exception `implement`: If `.slickfab/config` is missing entirely, implement takes the ticket as text (manual mode without a tracker) instead of stopping. It runs every other part of the step as written and names each tracker step in the result as “not run (no tracker)”. If the file exists, the first paragraph applies to a missing value or an unknown tracker, and the contract “access” applies to an unreachable tracker: report and stop. Without a ticket as text, the first paragraph applies as well.
+
 It offers to create `.slickfab/config` and shows the content with the values it found in the repo or in the tracker. The file is created only once the human has confirmed team and project.
 
 Answer in the user's language.

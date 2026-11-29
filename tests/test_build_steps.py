@@ -570,5 +570,65 @@ class RuleSentencesTest(unittest.TestCase):
                 self.assertIn(sentence, text)
 
 
+
+class ImplementWithoutTrackerTest(unittest.TestCase):
+    """Ruling am Ticket: Im Modus Hand ohne `.slickfab/config` nimmt implement ein
+    Ticket als Text an; die Tracker-Schritte stehen im Ergebnis als „nicht
+    ausgeführt“. Ein eingetragener, aber nicht erreichbarer Tracker hält weiter an.
+    Schritt, Vertrag und Doku sagen dasselbe. Widerlegt, wenn eine Stelle die
+    Ausnahme verliert oder den kaputten Tracker mit in die Ausnahme nimmt."""
+
+    NOT_RUN = "“not run (no tracker)”"
+    CONTRACT = (
+        "Exception `implement`: If `.slickfab/config` is missing entirely, implement takes "
+        "the ticket as text (manual mode without a tracker) instead of stopping.",
+        "It runs every other part of the step as written and names each tracker step in the "
+        "result as “not run (no tracker)”.",
+        "If the file exists, the first paragraph applies to a missing value or an unknown "
+        "tracker, and the contract “access” applies to an unreachable tracker: report and stop.",
+        "Without a ticket as text, the first paragraph applies as well.",
+    )
+    PRECONDITION = (
+        "Without `.slickfab/config`, a ticket given as text is the ticket; the human approves "
+        "it by handing it over.",
+        "You then run no tracker step (reading comments, status, labels, comments, rulings), "
+        "and the result names each one as “not run (no tracker)”.",
+        "If `.slickfab/config` names a tracker and it is unreachable, you stop as above.",
+    )
+    RESULT = ("With a ticket as text (no `.slickfab/config`), `Ticket:` names its title and "
+              "“tracker steps: not run (no tracker)”.")
+    DOC_EN = ("Exception: without `.slickfab/config`, `implement` takes a ticket as text and "
+              "names the tracker steps in its result as “not run (no tracker)”; a configured "
+              "tracker that is unreachable still stops it.")
+    DOC_DE = ("Ausnahme: Ohne `.slickfab/config` nimmt `implement` ein Ticket als Text an und "
+              "nennt die Tracker-Schritte im Ergebnis „nicht ausgeführt (kein Tracker)“; ein "
+              "eingetragener, aber nicht erreichbarer Tracker hält es weiter an.")
+
+    def test_contract_names_the_exception(self):
+        body = blocks(read("docs/project-config.md"))["config-fehlt"][0]
+        for sentence in self.CONTRACT:
+            with self.subTest(satz=sentence[:50]):
+                self.assertIn(sentence, body)
+
+    def test_step_takes_ticket_as_text(self):
+        pre = part(IMPLEMENT, "### 1. Check the precondition")
+        for sentence in self.PRECONDITION:
+            with self.subTest(satz=sentence[:50]):
+                self.assertIn(sentence, pre)
+
+    def test_result_names_skipped_tracker_steps(self):
+        self.assertIn(self.RESULT, section(read(IMPLEMENT), "Ergebnis"))
+
+    def test_docs_say_the_same(self):
+        for rel, sentence, scope in (
+                ("README.md", self.DOC_EN, "From `spec` on, the steps need"),
+                ("docs/operating-modes.md", self.DOC_EN, "From `spec` on you need"),
+                ("README.de.md", self.DOC_DE, "Ab `spec` brauchen die Schritte")):
+            with self.subTest(file=rel):
+                paragraphs = [p for p in read(rel).split("\n\n") if scope in p]
+                self.assertEqual(1, len(paragraphs), "%s: Absatz '%s' nicht eindeutig" % (rel, scope))
+                self.assertIn(sentence, paragraphs[0])
+
+
 if __name__ == "__main__":
     unittest.main()

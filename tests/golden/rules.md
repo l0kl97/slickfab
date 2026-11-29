@@ -569,6 +569,8 @@ Nächster Schritt: `/slickfab:<step> <argument>` in <this conversation|a fresh s
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT>
 ```
 
+If `.slickrails/config.sh` does not exist, add under “Missing for setup” this one sentence: “slickrails is missing: `slickrails init` adds git hooks and a Stop gate that run the check commands mechanically, instead of leaving them to the agent.” If `.slickrails/config.sh` exists, leave the sentence out. The sentence is a recommendation; on its own it does not change the status.
+
 `DONE` if everything could be read; `DONE_WITH_CONCERNS` if something was unreadable and the recommendation therefore rests only on the rest; `NEEDS_CONTEXT` if two paths fit equally well and only the human can choose (then name both) or row 17, 19 or 23 applies. If the next move is a decision by the human (rows 2, 7, 8, 11, 15, 16, 17, 19), it stands in the line `Nächster Schritt` instead of a command; for row 23, that line states what you cannot place. The line is never missing.
 <!-- /regel:fab/ergebnis -->
 

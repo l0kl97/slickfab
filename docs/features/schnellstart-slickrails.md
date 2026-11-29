@@ -61,7 +61,7 @@ Der Vorschlag hat **keine `CHECK_*`-Zeilen**: Die Prüfbefehle kommen aus slickr
 
 > Es existiert weder `.slickfab/config` noch `.slickrails/`. … Vorschlag: `TRACKER`, `TRACKER_TEAM`, `TRACKER_PROJECT`, `CHECK_TEST="<Testbefehl>"` … Ohne slickrails ist `CHECK_TEST` Pflicht, sonst gibt es nichts zu prüfen.
 
-Mit `CHECK_TEST` im Vorschlag, wie der Vertrag es ohne slickrails verlangt. **Befund:** fab empfiehlt slickrails nicht.
+Mit `CHECK_TEST` im Vorschlag, wie der Vertrag es ohne slickrails verlangt. **Befund:** fab empfiehlt slickrails nicht. Behoben: fab nennt jetzt unter „Missing for setup“ `slickrails init` mit Grund, wenn `.slickrails/config.sh` fehlt (Historie in `fab-wegweiser.md`).
 
 **4. Absichtlich roter Test**
 

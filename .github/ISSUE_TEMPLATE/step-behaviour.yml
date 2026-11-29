@@ -1,0 +1,53 @@
+name: A step behaved wrongly
+description: A step ran but did not follow its own rules, for example it skipped the red test run or ignored the stop list.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every step has its rules in skills/<name>/SKILL.md, between regel markers. This form is for a step that broke one of them.
+        For a security problem, do not open an issue; see SECURITY.md.
+  - type: dropdown
+    id: step
+    attributes:
+      label: Step
+      description: Which step misbehaved?
+      options:
+        - fab
+        - grill
+        - spec
+        - prototype
+        - challenge
+        - tickets
+        - implement
+        - review
+        - debug
+        - verify
+        - retro
+        - handoff
+        - docs-lookup
+        - "other (hook, runtime tool, install)"
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: What you gave the step, such as the arguments, the ticket text or the prompt. Leave out anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-rule
+    attributes:
+      label: Rule it should have followed
+      description: Quote the rule from the step's SKILL.md, or name the rule block and the sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: actual-output
+    attributes:
+      label: What it did instead
+      description: The step's output, at least its last report and the status marker line.
+      render: text
+    validations:
+      required: true

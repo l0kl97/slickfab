@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in slickfab broke, threw an error or did not start.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a security problem, do not open an issue; see SECURITY.md.
+        If a step ran but did not follow its own rules, use the form "A step behaved wrongly" instead.
+  - type: dropdown
+    id: step
+    attributes:
+      label: Step
+      description: Which step were you running?
+      options:
+        - fab
+        - grill
+        - spec
+        - prototype
+        - challenge
+        - tickets
+        - implement
+        - review
+        - debug
+        - verify
+        - retro
+        - handoff
+        - docs-lookup
+        - "other (hook, runtime tool, install)"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      description: How did you run it? See docs/operating-modes.md.
+      options:
+        - manual
+        - assisted
+        - autopilot
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: The output of claude --version.
+      placeholder: "2.1.330 (Claude Code)"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What you ran and what came back
+      description: The command or prompt, then the output or error message. Leave out anything private.
+      render: text
+    validations:
+      required: true

@@ -906,7 +906,7 @@ Answer in the user's language. Tracker rules and project configuration are below
 - You take check commands only from `.slickrails/config.sh` or `.slickfab/config`; you do not guess any from `package.json`, `Makefile` or habit. If a check command is missing, you say which one, and that you cannot run it. Without `CHECK_TEST` you cannot prove that the whole suite is green; the step then ends with `DONE_WITH_CONCERNS` at best.
 - If the ticket is not in `Todo` or `In Progress`, it is not approved for building: stop and say so.
 - If someone else's changes are open in the working tree, stop and say so. You do not move or hide anyone else's work.
-- **Baseline:** Run `CHECK_TEST` once before the first change and record command and result. If it is already red, you report that before you build; you do not fix someone else's red tests on the side.
+- **Baseline:** Run `CHECK_TEST` once before the first change and record command and result. If it is already red, even if only through tests that are not yours, you stop before the first change and report `BLOCKED` with the red tests and the decisive output. You do not fix someone else's red tests on the side, and you do not build on a red suite.
 - Before the first test, check whether the ticket touches the stop list (step 5).
 - Set the ticket to `In Progress`.
 <!-- /regel:implement/voraussetzung -->
@@ -983,6 +983,8 @@ When you stop (rule 4, stop list, test in the way), you write a comment on the t
 
 Once all criteria are green, you run the whole suite (`CHECK_TEST`), plus `CHECK_TYPECHECK` and `CHECK_LINT`, where present. Record command and result. Red means not done. You never bypass hooks (`--no-verify` and the like), unless the human has recorded it on the ticket for exactly this push; then the reason is in the commit. A promise in the conversation is not enough. If a hook blocks with findings, you fix the findings.
 
+If the whole suite is red, even if only through tests that are not yours, the step ends with `BLOCKED`, never with `DONE` or `DONE_WITH_CONCERNS`, and without a pull request. A bypass recorded on the ticket does not change the status of a red suite either: it stays `BLOCKED`. As with every stop, you write a comment on the ticket with the red tests and the state so far, and set `slickfab:needs-human`. You do not suggest loosening, disabling or bypassing a hook or gate either, not even for a throwaway repo; you name what is red, and the human decides.
+
 If the repo (for example `CLAUDE.md`) requires a review before the pull request, you do it now. A mandatory review before the pull request (such as `/security-review`) is an intermediate step: Afterwards you continue with commit, push and pull request. You fix real findings with a red and a green run; the rest you name under “Bedenken”.
 <!-- /regel:implement/pruefungen -->
 
@@ -1057,7 +1059,7 @@ Nächster Schritt: `/slickfab:review <pull request>` in a fresh session
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 
-With `BLOCKED` or `NEEDS_CONTEXT`, the reason takes the place of pull request and criteria: which point of the stop list, which architecture question, which test is in the way or which three fix attempts, and what the human has to decide. The line “Nächster Schritt” is never missing, not even with `BLOCKED` or `NEEDS_CONTEXT`. It then reads `Nächster Schritt: /slickfab:implement <ticket>, once the decision is on the ticket` (after three failed attempts: `/slickfab:debug`).
+With `BLOCKED` or `NEEDS_CONTEXT`, the reason takes the place of pull request and criteria: which point of the stop list, which architecture question, which test is in the way or which three fix attempts, and what the human has to decide. The line “Nächster Schritt” is never missing, not even with `BLOCKED` or `NEEDS_CONTEXT`. It then reads `Nächster Schritt: /slickfab:implement <ticket>, once the decision is on the ticket` (after three failed attempts: `/slickfab:debug`). With a red suite, at the baseline or at the end, the reason names the red tests, and the next step is the human's decision, never `/slickfab:review`. The decision you name for the human is how the suite becomes green; you do not offer bypassing, loosening or disabling a hook or gate as an option.
 <!-- /regel:implement/ergebnis -->
 
 <!-- regel:implement/naechster-schritt -->

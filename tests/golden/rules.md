@@ -905,6 +905,7 @@ Answer in the user's language. Tracker rules and project configuration are below
 
 - You need the ticket (argument). Read it with all comments, and the spec it is a sub-issue of. If a pull request for the ticket already exists, you also read its review comments; together with those on the ticket, they show which gaps a review has already found.
 - Read `.slickfab/config` and, if present, `.slickrails/config.sh`, both only as text (rules in the contract). If the configuration is missing or the tracker is unreachable, stop here and report exactly that.
+- Exception (contract “when it is missing”): Without `.slickfab/config`, a ticket given as text is the ticket; the human approves it by handing it over. You then run no tracker step (reading comments, status, labels, comments, rulings), and the result names each one as “not run (no tracker)”. Rulings and stop reasons go into the pull request text or, without a pull request, into the result; the pull request title is the ticket's title without an ID. If `.slickfab/config` names a tracker and it is unreachable, you stop as above.
 - You take check commands only from `.slickrails/config.sh` or `.slickfab/config`; you do not guess any from `package.json`, `Makefile` or habit. If a check command is missing, you say which one, and that you cannot run it. Without `CHECK_TEST` you cannot prove that the whole suite is green; the step then ends with `DONE_WITH_CONCERNS` at best.
 - If the ticket is not in `Todo` or `In Progress`, it is not approved for building: stop and say so.
 - If someone else's changes are open in the working tree, stop and say so. You do not move or hide anyone else's work.
@@ -1060,6 +1061,8 @@ Nächster Schritt: `/slickfab:review <pull request>` in a fresh session
 
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
+
+With a ticket as text (no `.slickfab/config`), `Ticket:` names its title and “tracker steps: not run (no tracker)”.
 
 With `BLOCKED` or `NEEDS_CONTEXT`, the reason takes the place of pull request and criteria: which point of the stop list, which architecture question, which test is in the way or which three fix attempts, and what the human has to decide. The line “Nächster Schritt” is never missing, not even with `BLOCKED` or `NEEDS_CONTEXT`. It then reads `Nächster Schritt: /slickfab:implement <ticket>, once the decision is on the ticket` (after three failed attempts: `/slickfab:debug`). With a red suite, at the baseline or at the end, the reason names the red tests, and the next step is the human's decision, never `/slickfab:review`. The decision you name for the human is how the suite becomes green; you do not offer bypassing, loosening or disabling a hook or gate as an option.
 <!-- /regel:implement/ergebnis -->
@@ -2593,6 +2596,8 @@ Answer in the user's language.
 
 <!-- regel:docs/project-config.md/vertrag:config-fehlt -->
 If `.slickfab/config` is missing, a required value is missing, or `TRACKER=` names an unknown tracker, the step reports exactly that (which file, which key) and stops at the point where it would need the tracker. It writes no plan, ledger or state file and no ticket list into the repo as a substitute; whatever it has already worked out, it shows in the chat.
+
+Exception `implement`: If `.slickfab/config` is missing entirely, implement takes the ticket as text (manual mode without a tracker) instead of stopping. It runs every other part of the step as written and names each tracker step in the result as “not run (no tracker)”. If the file exists, the first paragraph applies to a missing value or an unknown tracker, and the contract “access” applies to an unreachable tracker: report and stop. Without a ticket as text, the first paragraph applies as well.
 
 It offers to create `.slickfab/config` and shows the content with the values it found in the repo or in the tracker. The file is created only once the human has confirmed team and project.
 

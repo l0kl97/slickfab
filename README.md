@@ -71,7 +71,7 @@ To try it without installing: `claude --plugin-dir <path-to-slickfab>`.
 
 The project you work in must not live inside the plugin folder. Claude Code protects files there as "sensitive files", and then no step may write. If you work on slickfab itself, do it in a worktree outside the plugin folder (`git worktree add` or `runtime/herdr/slickfab-worktree add`).
 
-From `spec` on, the steps need a `.slickfab/config` in the project with tracker, team and project (`docs/project-config.md`), signed-in Linear tools in Claude Code and, for pull requests, a signed-in `gh`. The rules for Linear are in `tracker/linear.md`.
+From `spec` on, the steps need a `.slickfab/config` in the project with tracker, team and project (`docs/project-config.md`), signed-in Linear tools in Claude Code and, for pull requests, a signed-in `gh`. The rules for Linear are in `tracker/linear.md`. Exception: without `.slickfab/config`, `implement` takes a ticket as text and names the tracker steps in its result as “not run (no tracker)”; a configured tracker that is unreachable still stops it.
 
 ## Quickstart
 

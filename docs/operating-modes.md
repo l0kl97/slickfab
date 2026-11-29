@@ -8,7 +8,7 @@ slickfab is a process of 13 steps. You can run it in three ways, and it is alway
 2. Start Claude Code in your project and enter `/slickfab:fab`. fab tells you where you stand, what is missing from the setup and which step comes next. In a repo without prior work, that is `/slickfab:grill`.
 3. `/slickfab:grill <your plan>` does not answer questions for you, it asks them: in rounds, with a recommendation, until no decision is left open.
 
-`grill` needs no tracker. From `spec` on you need the project configuration (below).
+`grill` needs no tracker. From `spec` on you need the project configuration (below). Exception: without `.slickfab/config`, `implement` takes a ticket as text and names the tracker steps in its result as “not run (no tracker)”; a configured tracker that is unreachable still stops it.
 
 ## Setup in a new repo
 

@@ -478,3 +478,34 @@ class SlickrailsChecksTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlickrailsHintTest(unittest.TestCase):
+    """Schnellstart-Durchlauf, Lauf „fab ohne slickrails“: fab nannte nur, dass ohne slickrails
+    `CHECK_TEST` Pflicht ist, empfahl slickrails aber nicht. Die README sagt „slickrails first“.
+    Fehlt `.slickrails/config.sh`, nennt fab unter „Missing for setup“ einen festen Satz mit
+    `slickrails init` und dem Grund; mit slickrails nennt es ihn nicht."""
+
+    HINT = ("“slickrails is missing: `slickrails init` adds git hooks and a Stop gate that run "
+            "the check commands mechanically, instead of leaving them to the agent.”")
+
+    def setUp(self):
+        text = read(os.path.join(ROOT, FAB))
+        self.result = text.split("<!-- regel:ergebnis -->")[1].split("<!-- /regel:ergebnis -->")[0]
+
+    def test_hint_when_slickrails_is_missing(self):
+        self.assertIn("If `.slickrails/config.sh` does not exist, add under “Missing for setup” "
+                      "this one sentence: " + self.HINT, self.result)
+
+    def test_no_hint_with_slickrails(self):
+        self.assertIn("If `.slickrails/config.sh` exists, leave the sentence out.", self.result)
+
+    def test_hint_alone_does_not_change_the_status(self):
+        # Ruling am Ticket: Die Empfehlung ist keine Lücke beim Lesen; DONE bleibt DONE.
+        self.assertIn("The sentence is a recommendation; on its own it does not change the status.",
+                      self.result)
+
+    def test_hint_names_command_and_reason(self):
+        for part in ("`slickrails init`", "git hooks", "Stop gate", "check commands"):
+            with self.subTest(part=part):
+                self.assertIn(part, self.HINT)

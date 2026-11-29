@@ -204,6 +204,17 @@ class DocFindingsCatchesTest(unittest.TestCase):
         self.assertEqual(self.findings("```sh\nsh tests/run.sh --quick\n```\n"),
                          ["DOC.md: 'tests/run.sh' kennt die Option '--quick' nicht"])
 
+    def test_option_must_match_whole_word(self):
+        # Grenze der Options-Prüfung: '--fast' im Skript erlaubt weder die Kurzform
+        # '--fa' noch die Verlängerung '--fast-x'.
+        self.assertEqual(self.findings("```sh\nsh tests/run.sh --fa\nsh tests/run.sh --fast-x\n```\n"),
+                         ["DOC.md: 'tests/run.sh' kennt die Option '--fa' nicht",
+                          "DOC.md: 'tests/run.sh' kennt die Option '--fast-x' nicht"])
+
+    def test_missing_path_argument_behind_script(self):
+        self.assertEqual(self.findings("Run `python3 tests/runner.py docs/gone.md`.\n"),
+                         ["DOC.md: Datei 'docs/gone.md' existiert nicht"])
+
     def test_unknown_subcommand_of_repo_tool(self):
         self.assertEqual(self.findings("Run `runtime/herdr/tool remove x`.\n"),
                          ["DOC.md: 'runtime/herdr/tool' kennt den Unterbefehl 'remove' nicht"])

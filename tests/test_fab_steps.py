@@ -476,10 +476,6 @@ class SlickrailsChecksTest(unittest.TestCase):
         self.assertIn("| `CHECK_TEST=` | yes, without slickrails |", fmt)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SlickrailsHintTest(unittest.TestCase):
     """Schnellstart-Durchlauf, Lauf „fab ohne slickrails“: fab nannte nur, dass ohne slickrails
     `CHECK_TEST` Pflicht ist, empfahl slickrails aber nicht. Die README sagt „slickrails first“.
@@ -509,3 +505,7 @@ class SlickrailsHintTest(unittest.TestCase):
         for part in ("`slickrails init`", "git hooks", "Stop gate", "check commands"):
             with self.subTest(part=part):
                 self.assertIn(part, self.HINT)
+
+
+if __name__ == "__main__":
+    unittest.main()

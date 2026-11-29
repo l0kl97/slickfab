@@ -127,6 +127,10 @@ Only the autopilot needs [Herdr](https://herdr.dev/); manual and assisted mode r
 - **Claude Code only.** The steps are Claude Code skills, the roles Claude Code agents.
 - **Development record in German.** The user docs are English. The feature dossiers under `docs/features/` and the research notes under `docs/research/` stay German: they record how slickfab was built, not how to use it.
 
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up a worktree, run the tests and change a step. Security problems go through GitHub's private vulnerability reporting, not a public issue: [SECURITY.md](SECURITY.md).
+
 ## Origins
 
 slickfab takes ideas from mattpocock/skills, obra/superpowers, open-gsd/gsd-core, addyosmani/agent-skills and upstash/context7 (all MIT), implemented in its own words; there are no verbatim copies so far. License notices in `NOTICE`, the evaluation of the sources in `docs/research/`.

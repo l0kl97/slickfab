@@ -593,6 +593,8 @@ class ImplementWithoutTrackerTest(unittest.TestCase):
         "it by handing it over.",
         "You then run no tracker step (reading comments, status, labels, comments, rulings), "
         "and the result names each one as “not run (no tracker)”.",
+        "Rulings and stop reasons go into the pull request text or, without a pull request, "
+        "into the result; the pull request title is the ticket's title without an ID.",
         "If `.slickfab/config` names a tracker and it is unreachable, you stop as above.",
     )
     RESULT = ("With a ticket as text (no `.slickfab/config`), `Ticket:` names its title and "

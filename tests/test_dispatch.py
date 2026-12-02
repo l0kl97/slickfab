@@ -253,8 +253,15 @@ class Markers(unittest.TestCase):
         self.assert_needs_human(self.finished(review_verdict("MERGE")), "Marker")
 
     def test_reviewer_finished_without_verdict_needs_human(self):
-        for report in ("Stopp.\nSLICKFAB-STATUS: BLOCKED", "SLICKFAB-STATUS: DONE", None):
+        for report in ("SLICKFAB-STATUS: DONE", "x\nSLICKFAB-STATUS: DONE_WITH_CONCERNS", None):
             self.assert_needs_human(self.finished(report, role="reviewer"), "VERDICT" if report else "Marker")
+
+    def test_reviewer_blocked_or_needs_context_without_verdict_is_a_valid_report(self):
+        # Die Reviewer-Rolle lässt VERDICT dort weg; das ist eine Übergabe, kein kaputter Marker
+        self.assert_needs_human(self.finished("Stopp.\nSLICKFAB-STATUS: BLOCKED", role="reviewer"),
+                                "reviewer meldet BLOCKED")
+        acts = self.finished("Frage.\nSLICKFAB-STATUS: NEEDS_CONTEXT", role="reviewer")
+        self.assertEqual([(a["action"], a["role"]) for a in acts], [("restart_agent", "reviewer")])
 
     def test_reviewer_unknown_verdict_needs_human(self):
         self.assert_needs_human(self.finished(review_verdict("SHIP"), role="reviewer"), "Marker")
@@ -433,8 +440,19 @@ class MergeRule(unittest.TestCase):
     def test_reviewer_blocked_with_verdict_needs_human(self):
         self.assertEqual(kinds(reviewed("MERGE", status="BLOCKED")), ["needs_human"])
 
-    def test_ticket_already_ready_or_merged_gets_no_action(self):
-        self.assertEqual(reviewed("MERGE", pr_=pr(merged=True)), [])
+    def test_merged_pr_with_open_ticket_needs_human(self):
+        # Gemergt, Ticket noch offen: ohne Linear-GitHub-Automatik bliebe es still liegen. Erst nach
+        # der Karenzzeit (merged_settled), sonst alarmiert jeder tick direkt nach dem eigenen Merge.
+        for settled in (True, False):
+            p = dict(pr(merged=True), merged_settled=settled)
+            for acts in (reviewed("MERGE", pr_=p),
+                         decide(state([ticket("EX-1", status="In Review", pr=p)],
+                                      [terminal("t1", "EX-1", status="done", report=DONE)]))):
+                self.assertEqual(kinds(acts), ["needs_human"] if settled else [], acts)
+                if settled:
+                    self.assertIn("Linear-GitHub-Automatik", acts[0]["reason"])
+
+    def test_ticket_already_ready_gets_no_action(self):
         t = ticket("EX-1", status="In Review", labels=["M", "slickfab:ready"], pr=pr())
         acts = decide(state([t], [terminal("t2", "EX-1", role="reviewer", status="done",
                                            report=review_verdict("MERGE"))]))
@@ -871,7 +889,8 @@ class AfterMerge(unittest.TestCase):
     def test_all_tickets_of_spec_done_starts_verify(self):
         done = [ticket("EX-1", status="Done"), ticket("EX-2", status="Canceled", assignee=KIM),
                 ticket("EX-3", status="Done", assignee=KIM)]
-        self.assertEqual(decide(state(done)), [{"action": "start_verify", "project": "slickfab", "spec": "EX-100"}])
+        self.assertEqual(decide(state(done)), [{"action": "start_verify", "project": "slickfab", "spec": "EX-100",
+                                                "tickets": ["EX-1", "EX-2", "EX-3"]}])
 
     def test_verify_waits_for_open_tickets_and_runs_once(self):
         open_ = [ticket("EX-1", status="Done"), ticket("EX-2", status="In Review", assignee=KIM)]
@@ -883,6 +902,23 @@ class AfterMerge(unittest.TestCase):
         only_canceled = [ticket("EX-1", status="Canceled")]
         self.assertEqual(decide(state(only_canceled)), [])
 
+    def test_new_fix_ticket_after_verify_starts_exactly_one_more_verify(self):
+        # Gebucht ist die Menge der Kind-Tickets beim Verify-Start; ein neues Fix-Ticket prüft einmal nach
+        booked = {"EX-100": {"project": "slickfab", "verified": True, "verified_tickets": ["EX-1"]}}
+        first = [ticket("EX-1", status="Done")]
+        self.assertEqual(decide(state(first, specs=booked)), [])
+        fix_open = first + [ticket("EX-2", status="In Progress", assignee=KIM)]
+        self.assertEqual(decide(state(fix_open, specs=booked)), [])
+        fixed = first + [ticket("EX-2", status="Done", assignee=KIM)]
+        self.assertEqual(decide(state(fixed, specs=booked)),
+                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100",
+                           "tickets": ["EX-1", "EX-2"]}])
+        rebooked = {"EX-100": dict(booked["EX-100"], verified_tickets=["EX-1", "EX-2"])}
+        self.assertEqual(decide(state(fixed, specs=rebooked)), [])        # kein Dauerstart
+        self.assertEqual(decide(state(fixed[1:], specs=rebooked)), [])    # archiviertes Kind: kein Anlass
+        old = {"EX-100": {"project": "slickfab", "verified": True, "verified_tickets": None}}
+        self.assertEqual(decide(state(fixed, specs=old)), [])             # alte Buchung ohne Menge gilt weiter
+
     def test_closed_spec_gets_no_verify(self):
         # Eine Spec, die in Linear schon Done oder Canceled ist, wurde von Hand oder ohne
         # Autopilot abgeschlossen: kein Verify-Lauf, auch wenn die Buchführung nichts weiß.
@@ -892,7 +928,7 @@ class AfterMerge(unittest.TestCase):
             self.assertEqual(decide(state(done, specs=specs)), [], state_type)
         open_spec = {"EX-100": {"project": "slickfab", "verified": False, "state_type": "started"}}
         self.assertEqual(decide(state(done, specs=open_spec)),
-                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100"}])
+                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100", "tickets": ["EX-1"]}])
 
     def test_dead_verify_agent_of_foreign_project_is_not_restarted(self):
         # Re-Review PR #8 R-neu-1: Wächter-Projektfilter

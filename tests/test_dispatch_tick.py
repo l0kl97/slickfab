@@ -130,6 +130,7 @@ class ExecuteEveryKind(unittest.TestCase):
         self.assertEqual(t["labels"]["slickfab.head"], self.head3)
         self.assertEqual(t["cwd"], os.path.join(self.e.wt_root, "alpha", "pr-3"))
         self.assertIn("SLICKFAB-VERDICT", t["argv"][-1])
+        self.assertIn("VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT", t["argv"][-1])
 
     def test_send_rework_types_into_same_implementer_without_if_or_force(self):
         sends = [c for c in self.e.calls("hc") if c[0] == "send"]
@@ -176,6 +177,7 @@ class ExecuteEveryKind(unittest.TestCase):
         t = one(self, self.new, **{"studio.issue": "EX-200", "studio.role": "verify"})
         self.assertIn("EX-200", t["argv"][-1])
         self.assertEqual(self.book["verified"], ["EX-200"])
+        self.assertEqual(self.book["verified_tickets"], {"EX-200": ["EX-9"]})
 
     def test_no_other_terminal_is_written(self):
         written = {c[1] for c in self.e.calls("hc") if c[0] in WRITE_HC and c[0] != "run"}
@@ -1321,6 +1323,54 @@ class Reading(unittest.TestCase):
                                                      renamed=("misc/x.py",))])
         self.plan(e)
         self.assertEqual({" ".join(c[:2]) for c in e.calls("gh")}, {"api graphql"})
+
+    def test_booked_ticket_set_is_read_back_and_a_new_fix_ticket_verifies_again(self):
+        for booked, expected in (({}, []), ({"verified_tickets": {"EX-200": ["EX-9"]}}, [["EX-9", "EX-10"]]),
+                                 ({"verified_tickets": {"EX-200": ["EX-9", "EX-10"]}}, [])):
+            e = Env(self)
+            e.linear.issues["Alpha"] = [issue("EX-9", "Done", "completed", parent="EX-200"),
+                                        issue("EX-10", "Done", "completed", parent="EX-200")]
+            os.makedirs(e.state_dir)
+            with open(os.path.join(e.state_dir, "bookkeeping.json"), "w") as f:
+                json.dump({"alpha": dict(booked, retro_at=0, verified=["EX-200"])}, f)
+            self.assertEqual([a["tickets"] for a in self.plan(e) if a["action"] == "start_verify"], expected, booked)
+
+    def test_merged_pr_goes_to_human_only_after_the_grace_period(self):
+        # Direkt nach dem eigenen Auto-Merge hat die Linear-GitHub-Automatik noch nicht gezogen: kein Alarm
+        import datetime
+        for age, expected in ((60, []), (3600, ["needs_human"])):
+            e = Env(self)
+            e.linear.issues["Alpha"] = [issue("EX-5", "In Review", "started",
+                                              comments=[(marker("DONE", "MERGE"), B + 4)])]
+            merged = pr(5, "ex-5", head="h5", state="MERGED")
+            at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=age)
+            merged["mergedAt"] = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+            e.gh["repos"]["o/alpha"] = repo_data(prs=[merged])
+            e.hc["terminals"] = [term("t5", "EX-5", "reviewer", seq=B + 3, labels={"slickfab.head": "h5"})]
+            self.assertEqual([a["action"] for a in self.plan(e)], expected, age)
+
+    def test_merge_grace_period_ends_after_exactly_ten_minutes(self):
+        # Grenzwert mit eingefrorener Uhr: bis einschließlich 10 Minuten still, eine Millisekunde später der Mensch
+        import importlib.util
+        from importlib.machinery import SourceFileLoader
+        from unittest import mock
+        e = Env(self)
+        merged = pr(5, "ex-5", head="h5", state="MERGED")
+        merged["mergedAt"] = "2026-12-02T10:00:00.000Z"
+        e.gh["repos"]["o/alpha"] = repo_data(prs=[merged])
+        e.write_state()
+        loader = SourceFileLoader("slickfab_dispatch_grace", SCRIPT)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        at = mod.ms(merged["mergedAt"])
+        ten_minutes = 10 * 60 * 1000
+        with mock.patch.dict(os.environ, e.env()):
+            cfg = mod.load_config(e.config_path)
+            for age, settled in ((ten_minutes - 30000, False), (ten_minutes, False),
+                                 (ten_minutes + 1, True), (ten_minutes + 30000, True)):
+                with mock.patch.object(mod, "now_ms", return_value=at + age):
+                    _, _, prs = mod.read_github(cfg, "o/alpha")
+                self.assertEqual(prs["ex-5"]["merged_settled"], settled, age)
 
     def test_first_message_not_sent_counts_as_dead(self):
         e = Env(self)

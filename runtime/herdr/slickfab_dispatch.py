@@ -39,6 +39,7 @@ CLOSED_STATUSES = ("Done", "Canceled", "Duplicate")
 GROUP_LABELS = ("slickfab:rework", "slickfab:ready", "slickfab:needs-human", "slickfab:replan")
 HALT_LABELS = ("slickfab:ready", "slickfab:needs-human", "slickfab:replan")
 ONE_WAY = "door:one-way"
+MERGED_OPEN = "PR gemergt, Ticket noch offen: Linear-GitHub-Automatik prüfen (docs/autopilot.md)"
 # Pfade, die nie automatisch gemergt werden (Auth, Migration, .env, RLS, CI-Workflows,
 # dazu die Bremsen selbst: Git-Hooks, slickrails-, Claude- und Codex-Konfiguration, das ganze
 # Plugin-Verzeichnis hooks/ mit seinen Wächtern und der Autopilot selbst: diese Regeln, sein
@@ -92,8 +93,9 @@ def parse_marker(report, role):
     status = m.group(1)
     v = VERDICT_RE.match(lines[-2]) if len(lines) > 1 else None
     if role == "reviewer":
-        if not v:
-            return status, None, "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status
+        if not v:   # ohne VERDICT nur als Übergabe (BLOCKED, NEEDS_CONTEXT), so die Reviewer-Rolle
+            ok = status in ("BLOCKED", "NEEDS_CONTEXT")
+            return status, None, None if ok else "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status
         if v.group(1) not in VERDICTS:
             return status, None, "unbekannter Marker SLICKFAB-VERDICT: %s" % v.group(1)
         return status, v.group(1), None
@@ -380,13 +382,14 @@ def _project_actions(name, proj, specs, tickets, by_issue, bad_issues):
         if not isinstance(spec.get("verified"), bool):
             actions.append(_needs_human({"id": spec_id, "project": name}, "Spec unlesbar: verified fehlt"))
             continue
-        if spec["verified"] or spec.get("state_type") in CLOSED_SPEC_STATE_TYPES:
-            continue  # selbst verifiziert oder in Linear schon geschlossen
         children = [t for t in tickets if t.get("spec") == spec_id]
+        ids, booked = [t["id"] for t in children], spec.get("verified_tickets")   # None: alte Buchung ohne Menge
+        if spec["verified"] and (booked is None or set(ids) <= set(booked)) or spec.get("state_type") in CLOSED_SPEC_STATE_TYPES:
+            continue  # für diese Tickets verifiziert oder in Linear schon geschlossen; neues Fix-Ticket prüft nach
         statuses = [t.get("status") for t in children]
         if ("Done" in statuses and all(st in CLOSED_STATUSES for st in statuses)
                 and not busy("verify", spec_id)):
-            actions.append({"action": "start_verify", "project": name, "spec": spec_id})
+            actions.append({"action": "start_verify", "project": name, "spec": spec_id, "tickets": ids})
     return actions
 
 
@@ -422,7 +425,7 @@ def _in_flight(t, terms, proj):
             if not pr or not pr.get("number"):
                 return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
             if pr.get("merged"):
-                return []
+                return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
             return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
                      "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
     return []
@@ -498,7 +501,7 @@ def _after_review(t, terms, reviewer, status, verdict, proj):
     if verdict == "REWORK":
         return _rework(t, terms, pr, t.get("rework_rounds"))
     if pr.get("merged"):
-        return []
+        return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
     # Rotes CI und Konflikte mit main gehen nie als ready zum Menschen, sondern zurück an den
     # Umsetzer, als eigene Runde unter derselben Obergrenze (die Ausführung bucht sie am Ticket).
     cause = _pr_causes(pr)

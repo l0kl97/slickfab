@@ -2,6 +2,8 @@
 
 The autopilot is built but not yet live (see `docs/operating-modes.md`, section "Autopilot"). This page describes how to set it up: the commands, the factory configuration with every field, and where the dispatcher keeps its state. It needs [Herdr](https://herdr.dev/), `gh` signed in, and a Linear API key.
 
+It also needs the Linear GitHub integration with its automation that moves an issue to `Done` when its pull request is merged. The dispatcher never sets `Done` itself. If a pull request has been merged for more than ten minutes and its ticket is still open, the ticket gets `slickfab:needs-human` ("PR merged, ticket still open: check the Linear-GitHub automation").
+
 ## Commands
 
 ```
@@ -84,6 +86,10 @@ Everything the dispatcher keeps lives in `state_dir`, never in a repo:
 
 - `dispatch.lock`: only one tick at a time.
 - `dispatch.log`: every plan and every action.
-- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, and which specs are verified.
+- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, and which specs are verified for which child tickets. A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
 
 Linear stays the single source of truth for plan and ticket state; the bookkeeping only remembers what Linear cannot hold.
+
+## Releasing a parked ticket
+
+A ticket with `slickfab:needs-human` stays parked until you release it. Removing the label alone is not enough: the agent's old `BLOCKED` report is still the last word of its terminal and parks the ticket again. To release it: write your decision as a comment on the ticket, close the agent's Herdr terminal, remove its worktree with `slickfab-worktree rm <ticket ID in lower case>`, set the ticket to `Todo`, and only then remove the label. The next tick starts a fresh implementer that reads your comment.

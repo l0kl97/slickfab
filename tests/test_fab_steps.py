@@ -124,7 +124,8 @@ class NotBuildVerdictTest(unittest.TestCase):
     def test_changed_spec_after_not_build_goes_back_to_challenge(self):
         # Review PR #19, A1b: Nach „ändern“ (spec) blieb das letzte Urteil `nicht bauen`, und
         # fab empfahl wieder „ändern oder `Canceled`“ statt einer neuen Prüfung.
-        n = self.first_row(["`nicht bauen`", "after it a comment"])
+        # Seit „Handbetrieb ohne Sackgassen“ gilt die Revision nach jedem Urteil, nicht nur nach `nicht bauen`.
+        n = self.first_row(["comment `## Spec überarbeitet` later than the last `challenge` comment"])
         self.assertIsNotNone(n)
         self.assertTrue(self.rows[n][1].startswith("`/slickfab:challenge <spec issue>`"), self.rows[n])
         human = self.first_row(["Spec without tickets", "`nicht bauen`", "no comment"])
@@ -139,7 +140,7 @@ class NotBuildVerdictTest(unittest.TestCase):
         head = re.search(r"a comment whose first line is exactly `([^`]+)`", spec)
         self.assertIsNotNone(head, "spec schreibt den Änderungskommentar nicht erkennbar")
         mark = "comment `%s`" % head.group(1)
-        changed = self.first_row(["`nicht bauen`", "after it a " + mark])
+        changed = self.first_row(["with a " + mark + " later than"])
         unchanged = self.first_row(["`nicht bauen`", "no " + mark + " after it"])
         self.assertIsNotNone(changed)
         self.assertIsNotNone(unchanged)
@@ -505,6 +506,76 @@ class SlickrailsHintTest(unittest.TestCase):
         for part in ("`slickrails init`", "git hooks", "Stop gate", "check commands"):
             with self.subTest(part=part):
                 self.assertIn(part, self.HINT)
+
+
+class ManualModeWithoutDeadEndsTest(unittest.TestCase):
+    """Handbetrieb ohne Sackgassen: fab muss frische Verdicts am geprüften Commit erkennen,
+    eine überarbeitete Spec nach jedem challenge-Urteil neu prüfen lassen, eine abgebrochene
+    Ticket-Anlage sehen und ein geparktes Ticket nach der Antwort eines Menschen freigeben."""
+
+    def setUp(self):
+        self.text = read(os.path.join(ROOT, FAB))
+        self.rows = table_rows(self.text)
+
+    def row(self, *facts):
+        for n in sorted(self.rows):
+            if all(f in self.rows[n][0] for f in facts):
+                return n
+        self.fail("keine Zeile mit %r" % (facts,))
+
+    def test_verdict_is_stale_when_head_differs_from_checked_commit(self):
+        # Vorher: Committer-Datum nach dem Verdict. Ein Force-Push auf einen älteren Commit fiel durch.
+        repo = self.text.split("<!-- regel:repo-lesen -->")[1].split("<!-- /regel:repo-lesen -->")[0]
+        self.assertIn("`gh pr list --state open --json number,title,headRefName,headRefOid,url`", repo)
+        self.assertIn("the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its "
+                      "`Checked at commit`; a verdict line in any other comment does not count.", repo)
+        self.assertIn("“New commits after it” means: the PR's head commit (`headRefOid`) is not the "
+                      "`Checked at commit` of the last verdict. This also applies after a rebase or a "
+                      "force push, because no review has seen the new state yet.", self.text)
+        self.assertNotIn("committer", self.text)
+
+    def test_both_review_templates_name_the_checked_commit(self):
+        # Pre-Push-Review: Das Re-Review-Template nannte nur den Fix-Diff. Ohne `Checked at commit`
+        # hielte fab jedes Re-Review-Verdict für veraltet und schickte endlos zu Re-Review (Zeile 4).
+        review = read(os.path.join(ROOT, "skills", "review", "SKILL.md"))
+        heads = re.findall(r"^## Ergebnis review.*\n\n(\*\*PR:\*\*[^\n]*)", review, re.M)
+        self.assertEqual(len(heads), 2, heads)
+        for head in heads:
+            self.assertRegex(head, r"\*\*Checked at commit:\*\* <(new )?full head SHA>")
+
+    def test_revised_spec_goes_back_to_challenge_after_any_verdict(self):
+        # Vorher griff die Revisionsprüfung nur nach `nicht bauen`; nach `bauen` erbte die
+        # überarbeitete Spec das alte Urteil und ging direkt zu tickets.
+        n = self.row("comment `## Spec überarbeitet` later than the last `challenge` comment")
+        self.assertTrue(self.rows[n][0].endswith(
+            "later than the last `challenge` comment, whatever its verdict"), self.rows[n])
+        self.assertTrue(self.rows[n][1].startswith("`/slickfab:challenge <spec issue>`"), self.rows[n])
+        self.assertLess(n, self.row("last verdict `bauen` or `kleiner bauen`"))
+
+    def test_aborted_ticket_creation_goes_back_to_tickets(self):
+        # Vorher sah eine halb angelegte Zerlegung (Tickets in `Backlog`) fertig aus.
+        tracker = self.text.split("<!-- regel:tracker-lesen -->")[1].split("<!-- /regel:tracker-lesen -->")[0]
+        self.assertIn("results of `tickets` (first line `## Ergebnis tickets` or `## Ergebnis tickets (abort)`)",
+                      tracker)
+        self.assertNotIn("aborts of `tickets`", tracker)
+        n = self.row("the last `tickets` result on the spec is `## Ergebnis tickets (abort)`")
+        self.assertTrue(self.rows[n][1].startswith("`/slickfab:tickets <spec issue>`"), self.rows[n])
+        self.assertLess(n, self.row("Spec has tickets in `Backlog`"))
+
+    def test_later_ticket_list_lifts_the_abort_row(self):
+        # Review: fab las nur die Abbrüche von tickets. Nach einem erfolgreichen zweiten Lauf blieb
+        # der Abbruch der letzte tickets-Kommentar, Zeile 6 schickte wieder zu tickets (Schleife).
+        n = self.row("`## Ergebnis tickets (abort)`")
+        self.assertTrue(self.rows[n][0].endswith(
+            "is `## Ergebnis tickets (abort)` (a later `## Ergebnis tickets` lifts it)"), self.rows[n])
+        tickets = read(os.path.join(ROOT, "skills", "tickets", "SKILL.md"))
+        create = tickets.split("<!-- regel:anlegen -->")[1].split("<!-- /regel:anlegen -->")[0]
+        self.assertIn("a comment on the spec issue with the template “Ergebnis tickets” (list of tickets)", create)
+
+    def test_blocked_counts_only_without_a_later_human_comment(self):
+        n = self.row("`slickfab:needs-human`")
+        self.assertIn("the last slickfab comment on it ends with `BLOCKED` and no human has commented "
+                      "on it since", self.rows[n][0])
 
 
 if __name__ == "__main__":

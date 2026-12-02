@@ -219,7 +219,7 @@ Answer in the user's language.
 ```
 ## Ergebnis review
 
-**PR:** <number> · **Checked at commit:** <head SHA> · **Task:** <ticket> (<spec>)
+**PR:** <number> · **Checked at commit:** <full head SHA> · **Task:** <ticket> (<spec>)
 
 ### Task
 - [<severity>] missing | beyond the task | wrong: <what>
@@ -254,7 +254,7 @@ Re-Review:
 ```
 ## Ergebnis review (Re-Review)
 
-**PR:** <number> · **Fix diff:** <old head>..<new head>
+**PR:** <number> · **Checked at commit:** <new full head SHA> · **Fix diff:** <old head>..<new head>
 
 | Finding (old) | Result | Evidence |
 |---|---|---|

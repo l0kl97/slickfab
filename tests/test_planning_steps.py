@@ -697,5 +697,16 @@ class GlossedGermanValuesTest(unittest.TestCase):
                       "nicht bauen (don't build) — <carrying reason>", result)
 
 
+class AbortedCreationIsVisibleTest(unittest.TestCase):
+    """Handbetrieb ohne Sackgassen: Brach der Tracker beim Anlegen ab, stand das Abbruch-Ergebnis
+    nur im Chat; am Tracker sah die halbe Zerlegung fertig aus. Jetzt geht es als Kommentar an
+    die Spec, und fab liest es (test_fab_steps)."""
+
+    def test_abort_result_is_posted_on_the_spec(self):
+        create = subsection(read("skills/tickets/SKILL.md"), "7. Create")
+        self.assertIn("(template “abort” below, `BLOCKED`), and post that result as a comment on the "
+                      "spec issue, as far as the tracker still takes it.", create)
+
+
 if __name__ == "__main__":
     unittest.main()

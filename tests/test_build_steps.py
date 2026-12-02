@@ -644,12 +644,14 @@ class ImplementReworkAndBlockersTest(unittest.TestCase):
 
     def test_rework_in_review_goes_into_the_same_pull_request(self):
         self.assertIn("- Exception, rework: `In Review` with an open pull request whose last verdict "
-                      "is `REWORK` is rework; you work on its branch, push into the same pull request, "
-                      "and the ticket stays in `In Review`.", self.pre)
+                      "(in a comment with `## Ergebnis review`) is `REWORK` is rework; you work on its "
+                      "branch and push into the same pull request instead of opening a new one, and the "
+                      "ticket stays in `In Review` instead of going to `In Progress`.", self.pre)
 
     def test_open_blocker_stops_and_is_named(self):
-        self.assertIn("- If a ticket that blocks this one (“blocked by”) is not `Done`, stop and name "
-                      "the blocker.", self.pre)
+        self.assertIn("- If a ticket that blocks this one (“blocked by”) is not `Done`, stop with "
+                      "`BLOCKED` and name the blocker; without a tracker, this check is “not run (no "
+                      "tracker)”.", self.pre)
 
 
 if __name__ == "__main__":

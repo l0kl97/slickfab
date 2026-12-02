@@ -338,13 +338,13 @@ class ForbiddenTest(unittest.TestCase):
         # Im Worktree (.git ist eine Datei) gelten die Prüfbefehle des Haupt-Checkouts. Ein PR,
         # der .slickrails/config.sh ändert, darf sich damit keinen Befehl freischalten.
         # Die .git-Datei kann der Reviewer mit Edit umschreiben (der Wächter sieht nur Bash).
-        # Darum zählt ein Ziel nur, wenn es außerhalb liegt und git von dort zurückzeigt.
+        # Darum zählt ein Ziel nur, wenn git von dort auf genau diese .git-Datei zurückzeigt.
         p = Project(self)
         git = os.path.join(p.root, ".git")
-        main, other, evil = (os.path.join(p.outside, "haupt"), os.path.join(p.outside, "fremd"),
-                             os.path.join(p.root, "evil"))
+        main, other = os.path.join(p.outside, "haupt"), os.path.join(p.outside, "fremd")
         for folder, check, back in ((main, "make test", git), (other, "make deploy", "/x/.git"),
-                                    (evil, "make deploy", git), (p.root, "make deploy", None)):
+                                    (os.path.join(p.root, "evil"), "make deploy", None),
+                                    (p.root, "make deploy", None)):
             os.makedirs(os.path.join(folder, ".slickrails"))
             with open(os.path.join(folder, ".slickrails", "config.sh"), "w") as f:
                 f.write('CHECK_TEST="%s"\n' % check)
@@ -356,7 +356,7 @@ class ForbiddenTest(unittest.TestCase):
         os.rmdir(git)
         for gitdir, allowed in ((main + "/.git/worktrees/wt", "pass"),
                                 ("../../haupt/.git/worktrees/wt", "pass"), ("kaputt", "deny"),
-                                ("evil/.git/worktrees/wt", "deny"), (other + "/.git/worktrees/wt", "deny"),
+                                ("evil/.git/worktrees/wt", "deny"), ("../wt/.git/worktrees/wt", "deny"), (other + "/.git/worktrees/wt", "deny"),
                                 (other + "/.git/worktrees/ohne", "deny")):
             with self.subTest(gitdir=gitdir):
                 with open(git, "w") as f:

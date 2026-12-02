@@ -35,6 +35,7 @@ WORKTREE = os.path.join(HERE, "slickfab-worktree")
 DEFAULT_CONFIG = os.path.join("~", ".config", "slickfab", "factory.json")
 LINEAR_API = "https://api.linear.app/graphql"
 CALL_TIMEOUT = 30          # hc, gh, Linear
+MERGE_GRACE_MS = 10 * 60 * 1000   # erst danach gilt ein gemergter PR mit offenem Ticket als Fall für den Menschen
 WORKTREE_TIMEOUT = 3600    # add läuft mit Installation und Baseline
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")   # wie Issue-ID in slickfab-run
 GITHUB_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -59,7 +60,7 @@ GITHUB_QUERY = """query($owner: String!, $name: String!) { repository(owner: $ow
   defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } }
   merged: pullRequests(states: MERGED) { totalCount }
   pullRequests(first: 100, states: [OPEN, MERGED], orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { number headRefName headRefOid state mergeable files(first: 100) { totalCount nodes { path changeType } }
+    nodes { number headRefName headRefOid state mergedAt mergeable files(first: 100) { totalCount nodes { path changeType } }
             comments(last: 30) { nodes { author { login } body createdAt url } }
             reviews(last: 30) { nodes { author { login } body submittedAt url } }
             commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"""
@@ -349,7 +350,8 @@ def read_github(cfg, github):
             # mergeable: MERGEABLE | CONFLICTING | UNKNOWN; fehlt es, ist es unklar (None, kein Merge).
             # Ein fremder Wert geht unverändert an decide() (needs_human).
             entry = {"number": p["number"], "head": p["headRefOid"], "merged": p["state"] == "MERGED",
-                     "mergeable": p.get("mergeable"),
+                     "mergeable": p.get("mergeable"), "merged_settled": bool(p.get("mergedAt"))
+                     and now_ms() - ms(p["mergedAt"]) > MERGE_GRACE_MS,   # Linear-GitHub-Automatik hatte Zeit
                      "ci": _ci(commits[0]["commit"].get("statusCheckRollup")) if commits else None,
                      "paths": paths,
                      "comments": pr_comments(p)}

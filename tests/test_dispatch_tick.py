@@ -1322,6 +1322,20 @@ class Reading(unittest.TestCase):
         self.plan(e)
         self.assertEqual({" ".join(c[:2]) for c in e.calls("gh")}, {"api graphql"})
 
+    def test_merged_pr_goes_to_human_only_after_the_grace_period(self):
+        # Direkt nach dem eigenen Auto-Merge hat die Linear-GitHub-Automatik noch nicht gezogen: kein Alarm
+        import datetime
+        for age, expected in ((60, []), (3600, ["needs_human"])):
+            e = Env(self)
+            e.linear.issues["Alpha"] = [issue("EX-5", "In Review", "started",
+                                              comments=[(marker("DONE", "MERGE"), B + 4)])]
+            merged = pr(5, "ex-5", head="h5", state="MERGED")
+            at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=age)
+            merged["mergedAt"] = at.strftime("%Y-%m-%dT%H:%M:%SZ")
+            e.gh["repos"]["o/alpha"] = repo_data(prs=[merged])
+            e.hc["terminals"] = [term("t5", "EX-5", "reviewer", seq=B + 3, labels={"slickfab.head": "h5"})]
+            self.assertEqual([a["action"] for a in self.plan(e)], expected, age)
+
     def test_first_message_not_sent_counts_as_dead(self):
         e = Env(self)
         e.linear.issues["Alpha"] = [issue("EX-8", "In Progress", "started")]

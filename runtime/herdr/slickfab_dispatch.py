@@ -423,7 +423,7 @@ def _in_flight(t, terms, proj):
             if not pr or not pr.get("number"):
                 return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
             if pr.get("merged"):
-                return [_needs_human(t, MERGED_OPEN)]
+                return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
             return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
                      "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
     return []
@@ -499,7 +499,7 @@ def _after_review(t, terms, reviewer, status, verdict, proj):
     if verdict == "REWORK":
         return _rework(t, terms, pr, t.get("rework_rounds"))
     if pr.get("merged"):
-        return [_needs_human(t, MERGED_OPEN)]
+        return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
     # Rotes CI und Konflikte mit main gehen nie als ready zum Menschen, sondern zurück an den
     # Umsetzer, als eigene Runde unter derselben Obergrenze (die Ausführung bucht sie am Ticket).
     cause = _pr_causes(pr)

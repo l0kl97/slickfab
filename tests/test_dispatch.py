@@ -434,12 +434,16 @@ class MergeRule(unittest.TestCase):
         self.assertEqual(kinds(reviewed("MERGE", status="BLOCKED")), ["needs_human"])
 
     def test_merged_pr_with_open_ticket_needs_human(self):
-        # Gemergt, Ticket noch offen: ohne Linear-GitHub-Automatik bliebe es still liegen
-        for acts in (reviewed("MERGE", pr_=pr(merged=True)),
-                     decide(state([ticket("EX-1", status="In Review", pr=pr(merged=True))],
-                                  [terminal("t1", "EX-1", status="done", report=DONE)]))):
-            self.assertEqual(kinds(acts), ["needs_human"], acts)
-            self.assertIn("Linear-GitHub-Automatik", acts[0]["reason"])
+        # Gemergt, Ticket noch offen: ohne Linear-GitHub-Automatik bliebe es still liegen. Erst nach
+        # der Karenzzeit (merged_settled), sonst alarmiert jeder tick direkt nach dem eigenen Merge.
+        for settled in (True, False):
+            p = dict(pr(merged=True), merged_settled=settled)
+            for acts in (reviewed("MERGE", pr_=p),
+                         decide(state([ticket("EX-1", status="In Review", pr=p)],
+                                      [terminal("t1", "EX-1", status="done", report=DONE)]))):
+                self.assertEqual(kinds(acts), ["needs_human"] if settled else [], acts)
+                if settled:
+                    self.assertIn("Linear-GitHub-Automatik", acts[0]["reason"])
 
     def test_ticket_already_ready_gets_no_action(self):
         t = ticket("EX-1", status="In Review", labels=["M", "slickfab:ready"], pr=pr())
@@ -565,9 +569,8 @@ class PrComments(unittest.TestCase):
         acts = with_comments(gh_comment(), verdict="REPLAN")
         self.assertEqual([(a["action"], a.get("label")) for a in acts], [("label", "slickfab:replan")])
 
-    def test_comment_on_merged_pr_starts_no_round(self):
-        # bleibt das Ticket offen, meldet der Merge sich beim Menschen, der Kommentar löst nichts aus
-        self.assertEqual(kinds(with_comments(gh_comment(), merged=True)), ["needs_human"])
+    def test_comment_on_merged_pr_does_nothing(self):
+        self.assertEqual(with_comments(gh_comment(), merged=True), [])
 
     def test_comment_with_red_ci_or_conflict_names_every_cause(self):
         acts = with_comments(gh_comment(), ci="red", mergeable="CONFLICTING")

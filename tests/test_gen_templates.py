@@ -101,10 +101,10 @@ class GenTemplates(unittest.TestCase):
         studio = r'/^---$/{n++; next} n==1 && /^command:/{sub(/^command:[ ]*/,""); print; exit}'
         res = subprocess.run(["awk", studio, os.path.join(CHECKED_IN, "implementer.md")],
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual(res.stdout.strip(), "claude --model opus")
+        self.assertEqual(res.stdout.strip(), "claude --agent slickfab:implementer --model opus")
         res = subprocess.run(["awk", studio, os.path.join(CHECKED_IN, "reviewer.md")],
                              capture_output=True, text=True, timeout=10)
-        self.assertRegex(res.stdout.strip(), r"^claude --disallowedTools \S+ --model \S+$")
+        self.assertRegex(res.stdout.strip(), r"^claude --agent slickfab:reviewer --disallowedTools \S+ --model \S+$")
 
     def test_herdr_rule_rejects_comment_line(self):
         # Die Nachbildung selbst ist scharf: genau der alte Fehler fällt durch.
@@ -226,7 +226,7 @@ class GenTemplates(unittest.TestCase):
         out = os.path.join(tmp, "out")
         self.assertEqual(run(["--agents", agents, "--out", out], tmp).returncode, 0)
         with open(os.path.join(out, "debugger.md"), encoding="utf-8") as f:
-            self.assertIn("command: claude --model sonnet", f.read().splitlines())
+            self.assertIn("command: claude --agent slickfab:debugger --model sonnet", f.read().splitlines())
 
     def test_broken_encoding_fails_cleanly(self):
         tmp = scratch(self)
@@ -304,13 +304,13 @@ class GenTemplates(unittest.TestCase):
     def test_tool_boundary_of_hull_is_in_command(self):
         # Werte aus docs/features/agent-rollen.md (Werkzeuggrenzen je Rolle).
         expected = {
-            "planner": "claude --disallowedTools Bash,Edit,Write,NotebookEdit --model opus",
-            "challenger": "claude --disallowedTools Bash,Edit,Write,NotebookEdit,Agent,Task --model opus",
-            "verifier": "claude --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "retro": "claude --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "reviewer": "claude --disallowedTools Write,NotebookEdit --model opus",
-            "implementer": "claude --model opus",
-            "debugger": "claude --model opus",
+            "planner": "claude --agent slickfab:planner --disallowedTools Bash,Edit,Write,NotebookEdit --model opus",
+            "challenger": "claude --agent slickfab:challenger --disallowedTools Bash,Edit,Write,NotebookEdit,Agent,Task --model opus",
+            "verifier": "claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit --model opus",
+            "retro": "claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit --model opus",
+            "reviewer": "claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit --model opus",
+            "implementer": "claude --agent slickfab:implementer --model opus",
+            "debugger": "claude --agent slickfab:debugger --model opus",
         }
         tmp = scratch(self)
         out = os.path.join(tmp, "out")

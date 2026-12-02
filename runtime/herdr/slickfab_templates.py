@@ -64,6 +64,8 @@ def load(role, agents=AGENTS):
     missing = [k for k in REQUIRED if not fields.get(k)]
     if missing:
         raise Fail("%s: Pflichtfeld fehlt oder ist leer: %s" % (where, ", ".join(missing)))
+    if fields["name"] != role:   # --agent nimmt name; eine fremde Identität umginge den Bash-Wächter
+        raise Fail("%s: name %r passt nicht zum Dateinamen" % (where, fields["name"]))
     if not MODEL_RE.match(fields["model"]):
         raise Fail("%s: ungültiges model %r" % (where, fields["model"]))
     # Felder mit Wirkung müssen mit in den Start, sonst sind sie in Herdr still weg (etwa eine
@@ -82,8 +84,9 @@ def load(role, agents=AGENTS):
 
 def claude_args(fields, model=None):
     """Startbefehl als Argumentliste. --disallowedTools nimmt mehrere Werte und steht deshalb vor
-    --model, damit es nicht den Auftrag dahinter als Werkzeugnamen verschluckt."""
-    args = ["claude"]
+    --model, damit es nicht den Auftrag dahinter als Werkzeugnamen verschluckt. --agent gibt der
+    Rolle ihre Identität (agent_type), ohne die der Bash-Wächter nicht greift."""
+    args = ["claude", "--agent", "slickfab:" + fields["name"]]
     if fields["disallowedTools"]:
         args += ["--disallowedTools", fields["disallowedTools"]]
     return args + ["--model", model or fields["model"]]

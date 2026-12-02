@@ -183,7 +183,7 @@ class Paths:
     def is_inside(self, real):
         if real != self.root and not real.startswith(self.root + os.sep):
             return False
-        return ".git" not in os.path.relpath(real, self.root).split(os.sep)
+        return ".git" not in fold(os.path.relpath(real, self.root)).split(os.sep)   # APFS: .GIT
 
     def inside(self, word, cwd, what):
         """Pfad muss im Worktree liegen (nicht unter .git); Globs werden nicht geraten."""
@@ -723,7 +723,17 @@ def strict_options(name, args):
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
     Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; nur als Text gelesen,
-    nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen."""
+    nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen. Im Worktree aus
+    dem Haupt-Checkout: Ein PR könnte sonst über seine config.sh Befehle freischalten."""
+    git = os.path.join(root, ".git")
+    if os.path.isfile(git):   # Worktree; .git kann der Reviewer per Edit ändern: git muss zurückzeigen
+        with open(git, encoding="utf-8", errors="replace") as f:
+            m = re.fullmatch(r"gitdir: ((.+)/\.git/worktrees/[^/\n]+)\n?", f.read())
+        back = os.path.join(root, m.group(1) if m else os.devnull, "gitdir")
+        with open(back if os.path.isfile(back) else os.devnull, encoding="utf-8") as f:
+            same = os.path.realpath(os.path.join(os.path.dirname(back), f.read().strip())) \
+                == os.path.realpath(git)
+        root = os.path.join(root, m.group(2)) if same else os.devnull
     for rel in (os.path.join(".slickrails", "config.sh"), os.path.join(".slickfab", "config")):
         path = os.path.join(root, rel)
         if not os.path.isfile(path):

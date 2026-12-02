@@ -122,11 +122,8 @@ class SlickfabRun(unittest.TestCase):
         self.assertEqual(argv[argv.index("--cwd") + 1], e.work)
         self.assertEqual(sorted(labels(argv)), sorted([
             "studio.role=implementer", "studio.issue=EX-126", "herdr.space=sp1", "slickfab.dispatch=1"]))
-        self.assertEqual(argv[-4:-1], ["claude", "--model", "opus"])
-        prompt = argv[-1]
-        self.assertTrue(prompt.endswith("\n\n## Auftrag\nBaue EX-126."), prompt[-80:])
-        self.assertIn("You are the implementer.", prompt)
-        self.assertNotIn("model: opus", prompt, "Frontmatter gehört nicht in die erste Nachricht")
+        self.assertEqual(argv[-6:-1], ["claude", "--agent", "slickfab:implementer", "--model", "opus"])
+        self.assertEqual(argv[-1], "## Auftrag\nBaue EX-126.")
 
     def test_without_issue_and_space_only_role_and_dispatch(self):
         e = Env(self)
@@ -139,7 +136,7 @@ class SlickfabRun(unittest.TestCase):
         res = e.run(["--model", "sonnet", "implementer", "impl-1", e.work, "-", "Klein.", "EX-9"])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
-        self.assertEqual(argv[-4:-1], ["claude", "--model", "sonnet"])
+        self.assertEqual(argv[-6:-1], ["claude", "--agent", "slickfab:implementer", "--model", "sonnet"])
         self.assertEqual(argv.count("--model"), 1)
         self.assertNotIn("opus", argv[:-1])
 
@@ -148,7 +145,8 @@ class SlickfabRun(unittest.TestCase):
         e = Env(self)
         res = e.run(["--effort", "high", "--model", "opus", "implementer", "impl-1", e.work, "-", "R3.", "EX-9"])
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(e.call()[-6:-1], ["claude", "--model", "opus", "--effort", "high"])
+        self.assertEqual(e.call()[-8:-1], ["claude", "--agent", "slickfab:implementer", "--model", "opus",
+                                           "--effort", "high"])
         res = e.run(["implementer", "impl-1", e.work, "-", "Ohne.", "EX-9"])
         self.assertNotIn("--effort", e.call())
 
@@ -231,12 +229,16 @@ class SlickfabRun(unittest.TestCase):
         for args in (["--agents", agents], ["--agents", agents, "--model", "haiku"], ["--model", "haiku", "--agents", agents]):
             res = e.run(args + ["debugger", "dbg-1", e.work, "-", "x"])
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertEqual(e.call()[-4:-1], ["claude", "--model", "haiku" if "--model" in args else "sonnet"])
+            self.assertEqual(e.call()[-6:-1], ["claude", "--agent", "slickfab:debugger", "--model",
+                                               "haiku" if "--model" in args else "sonnet"])
 
     def test_broken_hull_fails_cleanly(self):
         e = Env(self)
         for old, new, word in (("model: opus\n", "model: opus; x\n", "model"),
-                               ("model: opus\n", "model: opus\npermissionMode: plan\n", "permissionMode")):
+                               ("model: opus\n", "model: opus\npermissionMode: plan\n", "permissionMode"),
+                               # --agent nimmt name: Weicht er von der Datei ab, liefe die Rolle unter
+                               # fremder Identität, ein Reviewer etwa ohne Bash-Wächter (Pre-Push-Review).
+                               ("name: implementer\n", "name: debugger\n", "name")):
             agents = self.copy_agents(e, "implementer", old, new)
             res = e.run(["--agents", agents, "implementer", "n1", e.work, "-", "x"])
             self.assert_refused(e, res, 1, "Hülle nicht lesbar", "implementer.md", word)
@@ -292,7 +294,7 @@ class SlickfabRun(unittest.TestCase):
         res = e.run(["implementer", "n1", e.work, "-", task, "EX-1"])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
-        self.assertTrue(argv[-1].endswith("\n## Auftrag\n" + task))
+        self.assertEqual(argv[-1], "## Auftrag\n" + task)
         self.assertEqual(labels(argv).count("studio.role=implementer"), 1)
         self.assertNotIn("studio.role=reviewer", labels(argv))
         for root, _, files in os.walk(e.tmp):
@@ -309,8 +311,20 @@ class SlickfabRun(unittest.TestCase):
         res = e.run(["--model", "sonnet", "reviewer", "rev-2", e.work, "-", "Prüfe PR 8.", "EX-8"])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
-        self.assertEqual(argv[-6:-1], ["claude", "--disallowedTools", "Write,NotebookEdit", "--model", "sonnet"])
-        self.assertTrue(argv[-1].endswith("## Auftrag\nPrüfe PR 8."))
+        self.assertEqual(argv[-8:-1], ["claude", "--agent", "slickfab:reviewer", "--disallowedTools",
+                                       "Write,NotebookEdit", "--model", "sonnet"])
+        self.assertEqual(argv[-1], "## Auftrag\nPrüfe PR 8.")
+
+    def test_role_starts_as_plugin_agent(self):
+        # Ohne --agent sieht der Bash-Wächter kein agent_type und lässt einen Reviewer alles tun.
+        # Die Hülle kommt aus der Agent-Definition; der Prompt trägt nur noch den Auftrag.
+        e = Env(self)
+        res = e.run(["reviewer", "rev-3", e.work, "-", "Prüfe PR 9."])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        argv = e.call()
+        claude = argv[argv.index("claude"):]
+        self.assertEqual(claude[1:3], ["--agent", "slickfab:reviewer"])
+        self.assertEqual(argv[-1], "## Auftrag\nPrüfe PR 9.")
 
     def test_ctrl_c_also_stops_hc(self):
         e = Env(self)

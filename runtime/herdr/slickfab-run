@@ -3,9 +3,9 @@
 
   slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
 
-Nachfolger von dem früheren privaten Startskript studio-run. Rollenanweisung ist der Text der Hülle
-agents/<rolle>.md (dieselbe Quelle wie gen-templates), darunter `## Auftrag` und der
-Auftrag. Beides geht als Argument an claude, nicht über `hc run <vorlage>`: ein nacktes
+Nachfolger von dem früheren privaten Startskript studio-run. Die Rolle startet als Plugin-Agent
+(`claude --agent slickfab:<rolle>`), die Hülle agents/<rolle>.md liefert Modell und Werkzeuggrenze;
+die erste Nachricht ist `## Auftrag` und der Auftrag. Sie geht als Argument an claude, nicht über `hc run <vorlage>`: ein nacktes
 `claude` öffnet seit v2.1.32x die Sitzungsübersicht, die erste Nachricht käme nicht an.
 
 Labels: studio.role, studio.issue (falls Issue), herdr.space (falls nicht "-"),
@@ -125,7 +125,7 @@ def main(argv):
     try:
         model, effort, agents, role, name, folder, space, task, issue = parse(argv)
         timeout = hc_timeout()
-        fields, body = st.load(role, agents)
+        fields, _ = st.load(role, agents)
     except Usage as e:
         log(str(e))
         print(USAGE, file=sys.stderr)
@@ -133,7 +133,7 @@ def main(argv):
     except (st.Fail, OSError) as e:
         log("Hülle nicht lesbar: %s" % e)
         return 1
-    prompt = body.rstrip("\n") + "\n\n## Auftrag\n" + task
+    prompt = "## Auftrag\n" + task   # die Hülle kommt über --agent aus der Agent-Definition
     cmd = ["hc", "run", "--bg", "--name", name, "--cwd", folder, "--label", "studio.role=" + role]
     # Die Labels liest das Studio-Board (Herdr-Mod), um Agent und Linear-Issue zusammenzuführen;
     # slickfab.dispatch=1 markiert Terminals, die der Autopilot anfassen darf.

@@ -235,7 +235,10 @@ class SlickfabRun(unittest.TestCase):
     def test_broken_hull_fails_cleanly(self):
         e = Env(self)
         for old, new, word in (("model: opus\n", "model: opus; x\n", "model"),
-                               ("model: opus\n", "model: opus\npermissionMode: plan\n", "permissionMode")):
+                               ("model: opus\n", "model: opus\npermissionMode: plan\n", "permissionMode"),
+                               # --agent nimmt name: Weicht er von der Datei ab, liefe die Rolle unter
+                               # fremder Identität, ein Reviewer etwa ohne Bash-Wächter (Pre-Push-Review).
+                               ("name: implementer\n", "name: debugger\n", "name")):
             agents = self.copy_agents(e, "implementer", old, new)
             res = e.run(["--agents", agents, "implementer", "n1", e.work, "-", "x"])
             self.assert_refused(e, res, 1, "Hülle nicht lesbar", "implementer.md", word)

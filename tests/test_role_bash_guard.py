@@ -337,22 +337,39 @@ class ForbiddenTest(unittest.TestCase):
     def test_worktree_config_unlocks_nothing(self):
         # Im Worktree (.git ist eine Datei) gelten die Prüfbefehle des Haupt-Checkouts. Ein PR,
         # der .slickrails/config.sh ändert, darf sich damit keinen Befehl freischalten.
+        # Die .git-Datei kann der Reviewer mit Edit umschreiben (der Wächter sieht nur Bash).
+        # Darum zählt ein Ziel nur, wenn es außerhalb liegt und git von dort zurückzeigt.
         p = Project(self)
-        main = os.path.join(p.outside, "haupt")
-        for folder, check in ((main, "make test"), (p.root, "make deploy")):
+        git = os.path.join(p.root, ".git")
+        main, other, evil = (os.path.join(p.outside, "haupt"), os.path.join(p.outside, "fremd"),
+                             os.path.join(p.root, "evil"))
+        for folder, check, back in ((main, "make test", git), (other, "make deploy", "/x/.git"),
+                                    (evil, "make deploy", git), (p.root, "make deploy", None)):
             os.makedirs(os.path.join(folder, ".slickrails"))
             with open(os.path.join(folder, ".slickrails", "config.sh"), "w") as f:
                 f.write('CHECK_TEST="%s"\n' % check)
-        os.rmdir(os.path.join(p.root, ".git"))
-        git = os.path.join(p.root, ".git")
+            if back:
+                os.makedirs(os.path.join(folder, ".git", "worktrees", "wt"))
+                with open(os.path.join(folder, ".git", "worktrees", "wt", "gitdir"), "w") as f:
+                    f.write(back + "\n")
+        os.makedirs(os.path.join(other, ".git", "worktrees", "ohne"))
+        os.rmdir(git)
         for gitdir, allowed in ((main + "/.git/worktrees/wt", "pass"),
-                                ("../../haupt/.git/worktrees/wt", "pass"), ("kaputt", "deny")):
+                                ("../../haupt/.git/worktrees/wt", "pass"), ("kaputt", "deny"),
+                                ("evil/.git/worktrees/wt", "deny"), (other + "/.git/worktrees/wt", "deny"),
+                                (other + "/.git/worktrees/ohne", "deny")):
             with self.subTest(gitdir=gitdir):
                 with open(git, "w") as f:
                     f.write("gitdir: %s\n" % gitdir)
                 self.assertEqual(p.decide("make deploy"), "deny")
                 self.assertEqual(p.decide("make test"), allowed)
                 self.assertEqual(p.decide("ls"), "pass")
+        # git schreibt den Rückweg mit worktree.useRelativePaths relativ zum gitdir-Ordner.
+        with open(os.path.join(main, ".git", "worktrees", "wt", "gitdir"), "w") as f:
+            f.write(os.path.relpath(git, os.path.join(main, ".git", "worktrees", "wt")) + "\n")
+        with open(git, "w") as f:
+            f.write("gitdir: %s/.git/worktrees/wt\n" % main)
+        self.assertEqual(p.decide("make test"), "pass")
 
     def test_git_file_cannot_be_rewritten_in_other_case(self):
         # Pre-Push-Review: Die .git-Datei zeigt auf den Haupt-Checkout. Über `.GIT` (APFS ohne

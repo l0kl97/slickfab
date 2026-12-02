@@ -149,7 +149,7 @@ Answer in the user's language.
 ### Project configuration: check commands with slickrails
 
 <!-- vertrag:config-slickrails -->
-If the repo has `.slickrails/config.sh`, the check commands come from there: all non-empty `CHECK_*` values, the same way slickrails uses them in its hooks. `CHECK_*` entries in `.slickfab/config` are then not used; if they hold different values, the step names the contradiction once and follows slickrails. `.slickrails/config.sh` is also read only as text.
+If the repo has `.slickrails/config.sh`, the check commands come from there: the non-empty values of `CHECK_TYPECHECK`, `CHECK_TEST` and `CHECK_LINT`, the same way slickrails uses them in its hooks; other `CHECK_*` keys such as `CHECK_PREPUSH_REVIEW` are hook switches, not commands. `CHECK_*` entries in `.slickfab/config` are then not used; if they hold different values, the step names the contradiction once and follows slickrails. `.slickrails/config.sh` is also read only as text.
 
 Answer in the user's language.
 <!-- /vertrag:config-slickrails -->

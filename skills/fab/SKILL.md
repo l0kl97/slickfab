@@ -56,7 +56,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | # | If (seen, not assumed) | Then |
 |---|---|---|
 | 1 | The argument or the human describes a bug with an unknown cause | `/slickfab:debug <bug>` |
-| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link |
+| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link; the label holds until the human removes it |
 | 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
@@ -65,7 +65,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | 8 | Ticket in `In Review` without an open PR | no step: the human checks whether the PR is merged (then ticket to `Done`) or missing; name the ticket and the last PR with link |
 | 9 | Ticket in `In Progress` without an open PR | `/slickfab:implement <ticket>` (reads a handoff on the ticket first) |
 | 10 | Ticket in `Todo`, no open blocker | `/slickfab:implement <ticket>` |
-| 11 | Ticket in `Todo`, its blocker is still in `Backlog` | no step: the human approves the blocker (`Todo`); name both tickets |
+| 11 | Ticket in `Todo` with an open blocker | no step for this ticket: if the blocker is in `Backlog`, the human approves it (`Todo`), otherwise the blocker comes first; name both tickets |
 | 12 | Spec issue still open, all tickets closed, at least one `Done`, no `verify` result after the last merge | `/slickfab:verify <spec issue>` |
 | 13 | Spec issue still open, all tickets closed, at least one `Done`, last `verify` result `bestanden` (passed) | `/slickfab:retro <spec issue>`; after that the human sets the spec to `Done` (retro writes nothing to the tracker, that is the end), with the next piece of work `/slickfab:grill` |
 | 14 | Spec issue still open, all tickets closed, at least one `Done`, last `verify` result `Lücken gefunden` (gaps found) | `/slickfab:verify <spec issue>`: proposes the fix tickets and creates them after the human's yes |

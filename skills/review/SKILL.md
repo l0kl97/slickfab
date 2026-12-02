@@ -254,7 +254,7 @@ Re-Review:
 ```
 ## Ergebnis review (Re-Review)
 
-**PR:** <number> · **Fix diff:** <old head>..<new head>
+**PR:** <number> · **Checked at commit:** <new head SHA> · **Fix diff:** <old head>..<new head>
 
 | Finding (old) | Result | Evidence |
 |---|---|---|

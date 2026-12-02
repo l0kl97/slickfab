@@ -534,6 +534,15 @@ class ManualModeWithoutDeadEndsTest(unittest.TestCase):
                       "force push, because no review has seen the new state yet.", self.text)
         self.assertNotIn("committer", self.text)
 
+    def test_both_review_templates_name_the_checked_commit(self):
+        # Pre-Push-Review: Das Re-Review-Template nannte nur den Fix-Diff. Ohne `Checked at commit`
+        # hielte fab jedes Re-Review-Verdict für veraltet und schickte endlos zu Re-Review (Zeile 4).
+        review = read(os.path.join(ROOT, "skills", "review", "SKILL.md"))
+        heads = re.findall(r"^## Ergebnis review.*\n\n(\*\*PR:\*\*[^\n]*)", review, re.M)
+        self.assertEqual(len(heads), 2, heads)
+        for head in heads:
+            self.assertIn("**Checked at commit:** <", head)
+
     def test_revised_spec_goes_back_to_challenge_after_any_verdict(self):
         # Vorher griff die Revisionsprüfung nur nach `nicht bauen`; nach `bauen` erbte die
         # überarbeitete Spec das alte Urteil und ging direkt zu tickets.

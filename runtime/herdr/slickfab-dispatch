@@ -28,7 +28,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from slickfab_dispatch import decide, parse_marker  # noqa: E402
+from slickfab_dispatch import decide, is_report, parse_marker  # noqa: E402
 
 RUN = os.path.join(HERE, "slickfab-run")
 WORKTREE = os.path.join(HERE, "slickfab-worktree")
@@ -57,13 +57,16 @@ ISSUES_QUERY = ("query($project: String!, $after: String) { issues(first: 100, a
                 "filter: { project: { name: { eq: $project } } }) "
                 "{ pageInfo { hasNextPage endCursor } nodes { %s } } }" % ISSUE_FIELDS)
 GITHUB_QUERY = """query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-  defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } }
+  defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } }
   merged: pullRequests(states: MERGED) { totalCount }
-  pullRequests(first: 100, states: [OPEN, MERGED], orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { number headRefName headRefOid state mergedAt mergeable files(first: 100) { totalCount nodes { path changeType } }
+  open: pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) { ...prs }
+  pullRequests(first: 100, states: MERGED, orderBy: { field: UPDATED_AT, direction: DESC }) { ...prs } } }
+fragment prs on PullRequestConnection {
+    nodes { number headRefName headRefOid state mergedAt mergeable isCrossRepository baseRefName
+            files(first: 100) { totalCount nodes { path changeType } }
             comments(last: 30) { nodes { author { login } body createdAt url } }
             reviews(last: 30) { nodes { author { login } body submittedAt url } }
-            commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"""
+            commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }"""
 
 
 class ConfigError(Exception):
@@ -291,11 +294,6 @@ def files_from(description):
     return sorted(set(out))
 
 
-def is_marker_comment(body):
-    lines = (body or "").rstrip().splitlines()
-    return bool(lines) and lines[-1].startswith("SLICKFAB-STATUS:")
-
-
 def read_linear(cfg, project):
     issues, after = [], None
     for _ in range(20):
@@ -338,7 +336,9 @@ def read_github(cfg, github):
         target = repo["defaultBranchRef"]["target"]
         main = {"sha": target["oid"], "ci": _ci(target.get("statusCheckRollup"))}
         prs = {}
-        for p in repo["pullRequests"]["nodes"]:
+        for p in repo["open"]["nodes"] + repo["pullRequests"]["nodes"]:
+            if p["isCrossRepository"] or p["baseRefName"] != repo["defaultBranchRef"]["name"]:
+                continue   # Fork-PR oder fremder Zielzweig: der Branchname allein ordnet keinem Ticket zu
             files = p["files"]
             paths = [f["path"] for f in files["nodes"]]
             commits = p["commits"]["nodes"]
@@ -515,7 +515,7 @@ def read_state(cfg, book):
         seq = term_seq(t)
         report = None
         for at, body in reversed(comments.get(labels.get("studio.issue"), [])):
-            if at >= seq and is_marker_comment(body):
+            if at >= seq and is_report(body):
                 report = body
                 break
         state["terminals"].append({"id": t["address"], "labels": labels, "status": term_status(t),
@@ -788,12 +788,12 @@ def do_start_reviewer(ctx, a):
     if code != 0:
         raise ActionError("slickfab-worktree review %d endete mit %d: %s" % (number, code, err.strip()[-300:]))
     folder = last_line(out)
+    head = call_ok(["git", "-C", folder, "rev-parse", "HEAD"], CALL_TIMEOUT, "git rev-parse").strip()   # echter Stand
     task = ("Prüfe Pull Request #%d (%s) zu Linear %s, Stand %s. Du bist im Worktree %s am PR-Head. %s "
             "Als Reviewer schreibst du beide Zeilen: vorletzte SLICKFAB-VERDICT: MERGE|REWORK|REPLAN, letzte "
             "SLICKFAB-STATUS. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
-            % (number, p["github"], ticket, a.get("head"), folder, report_hint(ticket)))
-    labels = {"slickfab.head": a["head"]} if a.get("head") else {}
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels=labels)
+            % (number, p["github"], ticket, head, folder, report_hint(ticket)))
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels={"slickfab.head": head})
 
 
 def do_send_rework(ctx, a):
@@ -1010,7 +1010,8 @@ def linear_comment(ctx, ident, body):
 def execute(ctx, actions):
     """Jede Aktion für sich: scheitert eine, bekommt ihr Ticket needs-human mit Grund, die übrigen laufen weiter."""
     failed = 0
-    for a in actions:
+    # Merges zuerst (stabil): ein Menschen-Gate, das während des Ticks dazukommt, verpasst sie nur um Sekunden
+    for a in sorted(actions, key=lambda a: a.get("action") != "merge"):
         text = json.dumps(a, ensure_ascii=False, sort_keys=True)
         handler = HANDLERS.get(a.get("action"))
         try:
@@ -1150,17 +1151,17 @@ def _wait(events, interval, log):
         ready, _, _ = select.select([events.stdout], [], [], left)
         if not ready:
             return events
-        line = events.stdout.readline()
-        if not line:
-            events.wait()
+        chunk = os.read(events.stdout.fileno(), 65536)   # nie readline: eine halbe Zeile hielte es fest
+        if not chunk:
+            _kill(events)   # Ende der Ausgabe: abräumen statt unbegrenzt warten
             log("hc events beendet; bis zum Ersatz-tick ohne Ereignisse")
             events = None
             continue
-        if b"heartbeat" in line:
+        if all(b"heartbeat" in l for l in chunk.splitlines()):
             continue
         settle = time.monotonic() + EVENT_SETTLE
         while select.select([events.stdout], [], [], max(0, settle - time.monotonic()))[0]:
-            if not events.stdout.readline():
+            if not os.read(events.stdout.fileno(), 65536):
                 break
         return events
 

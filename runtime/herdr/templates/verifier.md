@@ -4,4 +4,4 @@ name: verifier
 description: Use in assisted mode when, after all tickets of a spec are merged, a fresh context should check whether its goal is really reached on the main branch. The task is the spec issue.
 command: claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit --model opus
 ---
-You start as `slickfab:verifier` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:verifier` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

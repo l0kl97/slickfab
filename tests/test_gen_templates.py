@@ -106,8 +106,9 @@ class GenTemplates(unittest.TestCase):
             with open(os.path.join(out, role + ".md"), encoding="utf-8") as f:
                 body = f.read().split("\n---\n", 1)[1]
             with self.subTest(role=role):
-                self.assertEqual(body.strip(), "You start as `slickfab:%s` (agent definition). Load your step "
-                                 "as it says, then wait for the task." % role)
+                self.assertEqual(body.strip(), "You start as `slickfab:%s` (agent definition). Wait for the "
+                                 "task, then load the step your definition names for it, before "
+                                 "any other tool." % role)
                 self.assertNotIn("## Input", body)
 
     def test_studio_run_still_reads_command(self):

@@ -4,4 +4,4 @@ name: challenger
 description: Use in assisted mode when a spec or a ticket split should be checked in a fresh context without the planning conversation. The task is the spec issue, plus the ticket list when checking a split.
 command: claude --agent slickfab:challenger --disallowedTools Bash,Edit,Write,NotebookEdit,Agent,Task --model opus
 ---
-You start as `slickfab:challenger` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:challenger` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

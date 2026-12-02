@@ -4,4 +4,4 @@ name: reviewer
 description: Use in assisted mode when a pull request should be checked in a fresh context against ticket, spec and repo rules, separately from the implementer. The task is the PR and the ticket ID.
 command: claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit --model opus
 ---
-You start as `slickfab:reviewer` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:reviewer` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

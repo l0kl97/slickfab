@@ -101,7 +101,8 @@ def render(role, agents=AGENTS):
               "(change the wrapper, regenerate)" % role)
     head = ["---", notice, "name: " + fields["name"], "description: " + fields["description_raw"],
             "command: " + " ".join(claude_args(fields)), "---"]
-    start = "You start as `slickfab:%s` (agent definition). Load your step as it says, then wait for the task." % role
+    start = ("You start as `slickfab:%s` (agent definition). Wait for the task, then load the step "
+             "your definition names for it, before any other tool." % role)
     return "\n".join(head) + "\n" + start + "\n"
 
 

@@ -4,4 +4,4 @@ name: planner
 description: Use in assisted mode when a spec should be created in the tracker from a clarified conversation, or a reviewed spec should be split into tickets. The task is `spec` with its basis or `tickets` with the spec issue.
 command: claude --agent slickfab:planner --disallowedTools Bash,Edit,Write,NotebookEdit --model opus
 ---
-You start as `slickfab:planner` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:planner` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

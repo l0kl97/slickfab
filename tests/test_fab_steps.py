@@ -586,6 +586,9 @@ class ManualModeWithoutDeadEndsTest(unittest.TestCase):
         self.assertIn("blocker is in `Backlog`, the human approves it", self.rows[n][1])
         self.assertIn("name both tickets", self.rows[n][1])
         self.assertNotIn("its blocker is still in `Backlog`", self.text)
+        # Review: Die Bedingung selbst darf nicht wieder auf `Backlog` eingeengt werden.
+        self.assertEqual(self.rows[n][0], "Ticket in `Todo` with an open blocker")
+        self.assertNotIn("Backlog", self.rows[n][0])
 
     def test_needs_human_names_how_it_is_released(self):
         # Externes Review: Nach BLOCKED hält `slickfab:needs-human` Zeile 2, bis der Mensch das Label

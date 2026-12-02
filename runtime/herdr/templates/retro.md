@@ -4,4 +4,4 @@ name: retro
 description: Use in assisted mode when, after a feature or a series of pull requests, recurring mistakes should be collected in a fresh context and checks proposed. The task is the time period.
 command: claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit --model opus
 ---
-You start as `slickfab:retro` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:retro` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

@@ -4,4 +4,4 @@ name: debugger
 description: Use in assisted mode when a bug with an unknown cause should be found and fixed in a fresh context, for example after three failed fix attempts by the implementer. The task is the bug description.
 command: claude --agent slickfab:debugger --model opus
 ---
-You start as `slickfab:debugger` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:debugger` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

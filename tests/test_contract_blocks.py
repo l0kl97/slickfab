@@ -97,6 +97,18 @@ class EmbeddedBlocksTest(unittest.TestCase):
                 self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", read("skills/%s/SKILL.md" % step))
 
 
+class SlickrailsKeysTest(unittest.TestCase):
+    # Review: slickrails kennt kein `CHECK_LINT`, sondern `CHECK_LINT_STAGED` und `CHECK_SESSION`.
+    def test_contract_names_the_keys_slickrails_really_has(self):
+        body = source_blocks()["config-slickrails"][0][1]
+        self.assertNotIn("the same way slickrails uses them", body)
+        self.assertIn("slickrails itself writes only `CHECK_TYPECHECK` and `CHECK_TEST`", body)
+        self.assertIn("`CHECK_LINT` is a slickfab key", body)
+        for key in ("CHECK_LINT_STAGED", "CHECK_SESSION", "CHECK_PREPUSH_REVIEW"):
+            self.assertIn("`%s`" % key, body)
+        self.assertIn("are not run by the steps", body)
+
+
 class ReviewerExampleTest(unittest.TestCase):
     """Das Reviewer-Beispiel im Marker-Vertrag zeigte REWORK mit DONE_WITH_CONCERNS.
     Ein Review-Lauf ging danach mit DONE_WITH_CONCERNS aus, obwohl er vollständig war. STATUS

@@ -4,4 +4,4 @@ name: implementer
 description: Use in assisted mode when an approved ticket should be built up to the pull request in a fresh context. The task is the ticket ID.
 command: claude --agent slickfab:implementer --model opus
 ---
-You start as `slickfab:implementer` (agent definition). Load your step as it says, then wait for the task.
+You start as `slickfab:implementer` (agent definition). Wait for the task, then load the step your definition names for it, before any other tool.

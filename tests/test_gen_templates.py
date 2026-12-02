@@ -96,6 +96,21 @@ class GenTemplates(unittest.TestCase):
                 self.assertEqual(fields["name"], role)
                 self.assertTrue(fields["command"].startswith("claude "), role)
 
+    def test_body_is_a_short_start_prompt_not_the_hull(self):
+        # Seit dem Start mit --agent kommt die Hülle als Agent-Definition; als Body kam sie doppelt.
+        # Leer darf der Body nicht sein: Ein nacktes `claude` öffnet die Sitzungsübersicht.
+        tmp = scratch(self)
+        out = os.path.join(tmp, "out")
+        self.assertEqual(run(["--out", out], tmp).returncode, 0)
+        for role in ROLES:
+            with open(os.path.join(out, role + ".md"), encoding="utf-8") as f:
+                body = f.read().split("\n---\n", 1)[1]
+            with self.subTest(role=role):
+                self.assertEqual(body.strip(), "You start as `slickfab:%s` (agent definition). Wait for the "
+                                 "task, then load the step your definition names for it, before "
+                                 "any other tool." % role)
+                self.assertNotIn("## Input", body)
+
     def test_studio_run_still_reads_command(self):
         # awk-Ausdruck aus dem früheren privaten Startskript studio-run (liest command: aus der Vorlage).
         studio = r'/^---$/{n++; next} n==1 && /^command:/{sub(/^command:[ ]*/,""); print; exit}'

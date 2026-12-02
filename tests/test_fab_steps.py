@@ -578,5 +578,23 @@ class ManualModeWithoutDeadEndsTest(unittest.TestCase):
                       "on it since", self.rows[n][0])
 
 
+    def test_todo_ticket_waits_for_any_open_blocker(self):
+        # Externes Review: Ein Blocker in `Todo`, `In Progress` oder `In Review` passte weder zu
+        # Zeile 10 (kein offener Blocker) noch zur Wartezeile (nur `Backlog`), fab landete in Zeile 23.
+        n = self.row("Ticket in `Todo` with an open blocker")
+        self.assertTrue(self.rows[n][1].startswith("no step for this ticket"), self.rows[n])
+        self.assertIn("blocker is in `Backlog`, the human approves it", self.rows[n][1])
+        self.assertIn("name both tickets", self.rows[n][1])
+        self.assertNotIn("its blocker is still in `Backlog`", self.text)
+        # Review: Die Bedingung selbst darf nicht wieder auf `Backlog` eingeengt werden.
+        self.assertEqual(self.rows[n][0], "Ticket in `Todo` with an open blocker")
+        self.assertNotIn("Backlog", self.rows[n][0])
+
+    def test_needs_human_names_how_it_is_released(self):
+        # Externes Review: Nach BLOCKED hält `slickfab:needs-human` Zeile 2, bis der Mensch das Label
+        # entfernt; fab sagte das nicht.
+        n = self.row("`slickfab:needs-human`")
+        self.assertIn("the label holds until the human removes it", self.rows[n][1])
+
 if __name__ == "__main__":
     unittest.main()

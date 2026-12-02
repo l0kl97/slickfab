@@ -496,7 +496,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | # | If (seen, not assumed) | Then |
 |---|---|---|
 | 1 | The argument or the human describes a bug with an unknown cause | `/slickfab:debug <bug>` |
-| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link |
+| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link; the label holds until the human removes it |
 | 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
@@ -505,7 +505,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | 8 | Ticket in `In Review` without an open PR | no step: the human checks whether the PR is merged (then ticket to `Done`) or missing; name the ticket and the last PR with link |
 | 9 | Ticket in `In Progress` without an open PR | `/slickfab:implement <ticket>` (reads a handoff on the ticket first) |
 | 10 | Ticket in `Todo`, no open blocker | `/slickfab:implement <ticket>` |
-| 11 | Ticket in `Todo`, its blocker is still in `Backlog` | no step: the human approves the blocker (`Todo`); name both tickets |
+| 11 | Ticket in `Todo` with an open blocker | no step for this ticket: if the blocker is in `Backlog`, the human approves it (`Todo`), otherwise the blocker comes first; name both tickets |
 | 12 | Spec issue still open, all tickets closed, at least one `Done`, no `verify` result after the last merge | `/slickfab:verify <spec issue>` |
 | 13 | Spec issue still open, all tickets closed, at least one `Done`, last `verify` result `bestanden` (passed) | `/slickfab:retro <spec issue>`; after that the human sets the spec to `Done` (retro writes nothing to the tracker, that is the end), with the next piece of work `/slickfab:grill` |
 | 14 | Spec issue still open, all tickets closed, at least one `Done`, last `verify` result `Lücken gefunden` (gaps found) | `/slickfab:verify <spec issue>`: proposes the fix tickets and creates them after the human's yes |
@@ -2175,6 +2175,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/planner/ausgang -->
 
+<!-- regel:agents/planner/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/planner/marker -->
+
 <!-- regel:agents/planner/modell -->
 Opus 5.5 (`opus`): mistakes in the spec and the split cost in every ticket afterwards.
 <!-- /regel:agents/planner/modell -->
@@ -2221,6 +2225,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/challenger/ausgang -->
 
+<!-- regel:agents/challenger/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/challenger/marker -->
+
 <!-- regel:agents/challenger/modell -->
 Opus 5.5 (`opus`): objections to a spec need the strongest model, because every overlooked mistake travels into all tickets.
 <!-- /regel:agents/challenger/modell -->
@@ -2265,6 +2273,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/implementer/ausgang -->
+
+<!-- regel:agents/implementer/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/implementer/marker -->
 
 <!-- regel:agents/implementer/modell -->
 By ticket size: `S` Sonnet 5.5 (`sonnet`), `M` and `L` Opus 5.5 (`opus`, default). The caller chooses at start; without a size, the default applies.
@@ -2314,6 +2326,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/reviewer/ausgang -->
 
+<!-- regel:agents/reviewer/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/reviewer/marker -->
+
 <!-- regel:agents/reviewer/modell -->
 Opus 5.5 (`opus`) for every size: the checker is never weaker than the implementer.
 <!-- /regel:agents/reviewer/modell -->
@@ -2359,6 +2375,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/debugger/ausgang -->
+
+<!-- regel:agents/debugger/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/debugger/marker -->
 
 <!-- regel:agents/debugger/modell -->
 Opus 5.5 (`opus`): the debugger comes in when an implementer has failed; a weaker model repeats its assumptions.
@@ -2407,6 +2427,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/verifier/ausgang -->
 
+<!-- regel:agents/verifier/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/verifier/marker -->
+
 <!-- regel:agents/verifier/modell -->
 Opus 5.5 (`opus`): the verifier checks the whole feature and is never weaker than the implementers.
 <!-- /regel:agents/verifier/modell -->
@@ -2451,6 +2475,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/retro/ausgang -->
+
+<!-- regel:agents/retro/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/retro/marker -->
 
 <!-- regel:agents/retro/modell -->
 Opus 5.5 (`opus`): the retro reads many pull requests and has to bring causes together across them.
@@ -2592,7 +2620,7 @@ Answer in the user's language.
 <!-- /regel:docs/project-config.md/vertrag:config-format -->
 
 <!-- regel:docs/project-config.md/vertrag:config-slickrails -->
-If the repo has `.slickrails/config.sh`, the check commands come from there: all non-empty `CHECK_*` values, the same way slickrails uses them in its hooks. `CHECK_*` entries in `.slickfab/config` are then not used; if they hold different values, the step names the contradiction once and follows slickrails. `.slickrails/config.sh` is also read only as text.
+If the repo has `.slickrails/config.sh`, the check commands come from there: the non-empty values of `CHECK_TYPECHECK`, `CHECK_TEST` and `CHECK_LINT`. slickrails itself writes only `CHECK_TYPECHECK` and `CHECK_TEST` of these; `CHECK_LINT` is a slickfab key and counts here only if someone adds it to `.slickrails/config.sh`. slickrails' own `CHECK_LINT_STAGED` (pre-commit, staged files), `CHECK_SESSION` (Stop hook) and switches such as `CHECK_PREPUSH_REVIEW` belong to its hooks and are not run by the steps. `CHECK_*` entries in `.slickfab/config` are then not used; if they hold different values, the step names the contradiction once and follows slickrails. `.slickrails/config.sh` is also read only as text.
 
 Answer in the user's language.
 <!-- /regel:docs/project-config.md/vertrag:config-slickrails -->

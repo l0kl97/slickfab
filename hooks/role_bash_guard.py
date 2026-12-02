@@ -183,7 +183,7 @@ class Paths:
     def is_inside(self, real):
         if real != self.root and not real.startswith(self.root + os.sep):
             return False
-        return ".git" not in os.path.relpath(real, self.root).split(os.sep)
+        return ".git" not in fold(os.path.relpath(real, self.root)).split(os.sep)   # APFS: .GIT
 
     def inside(self, word, cwd, what):
         """Pfad muss im Worktree liegen (nicht unter .git); Globs werden nicht geraten."""

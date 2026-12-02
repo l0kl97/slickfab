@@ -354,6 +354,16 @@ class ForbiddenTest(unittest.TestCase):
                 self.assertEqual(p.decide("make test"), allowed)
                 self.assertEqual(p.decide("ls"), "pass")
 
+    def test_git_file_cannot_be_rewritten_in_other_case(self):
+        # Pre-Push-Review: Die .git-Datei zeigt auf den Haupt-Checkout. Über `.GIT` (APFS ohne
+        # Groß/klein) hätte die Rolle sie auf eine eigene Konfiguration im Worktree umgebogen.
+        p = Project(self)
+        for cmd in ("printf 'gitdir: evil/.git/worktrees/x' > .GIT", "printf a > .Git",
+                    "printf a > sub/.GIT/x", "printf a > .git"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(p.decide(cmd), "deny")
+        self.assertEqual(p.decide("printf a > .gitignore"), "pass")
+
     def test_slickfab_config_counts_only_without_slickrails(self):
         p = Project(self)
         os.makedirs(os.path.join(p.root, ".slickfab"))

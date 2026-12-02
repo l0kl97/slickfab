@@ -422,6 +422,24 @@ class ForbiddenTest(unittest.TestCase):
         self.assertEqual(p.decide("make deploy"), "deny")
         self.assertEqual(p.decide("make test"), "pass")
 
+    def test_role_cannot_repoint_the_fixed_ref(self):
+        # Security-Review: Seit die Prüfbefehle aus origin/HEAD kommen, darf die Rolle diesen
+        # Namen nicht umbiegen. `--refmap=<quelle>:<ziel>` hätte refs/remotes/origin/main auf
+        # den PR gesetzt; ein Tag `origin/HEAD` (per `git fetch --tags`) ginge vor.
+        p = Project(self)
+        for cmd in ("git fetch --refmap=+refs/pull/7/head:refs/remotes/origin/main origin x",
+                    "git fetch --refm=+refs/heads/pr:refs/tags/origin/HEAD origin pr",
+                    "git ls-remote --refmap=a:b origin"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(p.decide(cmd), "deny")
+        on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        with open(os.path.join(p.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make deploy"\n')
+        git(p.root, "commit", "-qam", "pr")
+        git(p.root, "tag", "origin/HEAD")
+        self.assertEqual(p.decide("make deploy"), "deny")
+        self.assertEqual(p.decide("make test"), "pass")
+
     def test_no_readable_main_means_no_checks(self):
         # Ohne lesbaren festen Stand gibt es keine Prüfbefehle: sperren statt freischalten.
         p = Project(self)

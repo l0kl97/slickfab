@@ -511,7 +511,7 @@ class Checker:
                 raise Unsafe("git-Option %s schreibt oder startet ein Programm" % a)
         if sub in ("fetch", "ls-remote"):
             for a in rest:
-                if not a.startswith("-") and (":" in a or a.startswith((".", "/"))):
+                if ":" in a or a.startswith((".", "/")):   # auch --refmap=<quelle>:<ziel>
                     raise Unsafe("git %s nur mit benanntem Remote, ohne URL, Pfad oder "
                                  "Ziel-Refspec: %s" % (sub, a))
         if sub in GIT_READ:
@@ -736,7 +736,7 @@ def project_checks(root):
                 == os.path.realpath(git)
         root = os.path.join(root, m.group(2)) if same else os.devnull
     for rel in (".slickrails/config.sh", ".slickfab/config"):   # fester Stand, nie Arbeitsstand
-        r = subprocess.run(["git", "-C", root, "cat-file", "blob", "origin/HEAD:" + rel],
+        r = subprocess.run(["git", "-C", root, "cat-file", "blob", "refs/remotes/origin/HEAD:" + rel],
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
         if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue

@@ -43,7 +43,7 @@ Only if `.slickfab/config` is complete and the tracker is reachable (the session
 
 - status of the spec issue, status of every ticket, and labels (`slickfab:needs-human`, `slickfab:rework`, `slickfab:replan`, `slickfab:ready`),
 - “blocked by” relations,
-- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), aborts of `tickets` (first line `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
+- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), results of `tickets` (first line `## Ergebnis tickets` or `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
 
 If the configuration is missing or the tracker is unreachable, you do not read it and guess nothing about it: no spec, no ticket and no status you have not seen. You then decide only with what the repo and the conversation show, and name under “Missing for setup” what is missing. You do not abort.
 <!-- /regel:tracker-lesen -->
@@ -60,7 +60,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
-| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` comment on the spec is `## Ergebnis tickets (abort)` | `/slickfab:tickets <spec issue>` |
+| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` result on the spec is `## Ergebnis tickets (abort)` (a later `## Ergebnis tickets` lifts it) | `/slickfab:tickets <spec issue>` |
 | 7 | Open PR, last verdict `MERGE`, no commits after it | no step: the human merges |
 | 8 | Ticket in `In Review` without an open PR | no step: the human checks whether the PR is merged (then ticket to `Done`) or missing; name the ticket and the last PR with link |
 | 9 | Ticket in `In Progress` without an open PR | `/slickfab:implement <ticket>` (reads a handoff on the ticket first) |

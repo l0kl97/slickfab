@@ -483,7 +483,7 @@ Only if `.slickfab/config` is complete and the tracker is reachable (the session
 
 - status of the spec issue, status of every ticket, and labels (`slickfab:needs-human`, `slickfab:rework`, `slickfab:replan`, `slickfab:ready`),
 - “blocked by” relations,
-- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), aborts of `tickets` (first line `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
+- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), results of `tickets` (first line `## Ergebnis tickets` or `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
 
 If the configuration is missing or the tracker is unreachable, you do not read it and guess nothing about it: no spec, no ticket and no status you have not seen. You then decide only with what the repo and the conversation show, and name under “Missing for setup” what is missing. You do not abort.
 <!-- /regel:fab/tracker-lesen -->
@@ -500,7 +500,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
-| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` comment on the spec is `## Ergebnis tickets (abort)` | `/slickfab:tickets <spec issue>` |
+| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` result on the spec is `## Ergebnis tickets (abort)` (a later `## Ergebnis tickets` lifts it) | `/slickfab:tickets <spec issue>` |
 | 7 | Open PR, last verdict `MERGE`, no commits after it | no step: the human merges |
 | 8 | Ticket in `In Review` without an open PR | no step: the human checks whether the PR is merged (then ticket to `Done`) or missing; name the ticket and the last PR with link |
 | 9 | Ticket in `In Progress` without an open PR | `/slickfab:implement <ticket>` (reads a handoff on the ticket first) |
@@ -1515,7 +1515,7 @@ Verbatim from `tracker/linear.md` and `docs/project-config.md` of the slickfab p
 ```
 ## Ergebnis review
 
-**PR:** <number> · **Checked at commit:** <head SHA> · **Task:** <ticket> (<spec>)
+**PR:** <number> · **Checked at commit:** <full head SHA> · **Task:** <ticket> (<spec>)
 
 ### Task
 - [<severity>] missing | beyond the task | wrong: <what>
@@ -1550,7 +1550,7 @@ Re-Review:
 ```
 ## Ergebnis review (Re-Review)
 
-**PR:** <number> · **Checked at commit:** <new head SHA> · **Fix diff:** <old head>..<new head>
+**PR:** <number> · **Checked at commit:** <new full head SHA> · **Fix diff:** <old head>..<new head>
 
 | Finding (old) | Result | Evidence |
 |---|---|---|
@@ -1935,7 +1935,7 @@ Ask: Is the size of the slices right? Are the dependencies right? Merge or split
 Only after the yes, and in dependency order (tracer first), so that every relation points to a real issue ID:
 
 - one sub-issue of the spec per ticket, status `Backlog`, labels as in step 3, relations as in step 4,
-- after that a comment on the spec issue with the list of tickets and the marker line according to the tracker contract.
+- after that a comment on the spec issue with the template “Ergebnis tickets” (list of tickets) and the marker line according to the tracker contract.
 
 You set no ticket to `Todo`; that is the human's approval. You do not change the spec itself. If the tracker breaks off in the middle of creating, stop and report which tickets are created and which are not, with the error message (template “abort” below, `BLOCKED`), and post that result as a comment on the spec issue, as far as the tracker still takes it. You create no file as a substitute.
 <!-- /regel:tickets/anlegen -->

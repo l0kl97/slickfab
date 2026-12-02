@@ -125,7 +125,7 @@ Ask: Is the size of the slices right? Are the dependencies right? Merge or split
 Only after the yes, and in dependency order (tracer first), so that every relation points to a real issue ID:
 
 - one sub-issue of the spec per ticket, status `Backlog`, labels as in step 3, relations as in step 4,
-- after that a comment on the spec issue with the list of tickets and the marker line according to the tracker contract.
+- after that a comment on the spec issue with the template “Ergebnis tickets” (list of tickets) and the marker line according to the tracker contract.
 
 You set no ticket to `Todo`; that is the human's approval. You do not change the spec itself. If the tracker breaks off in the middle of creating, stop and report which tickets are created and which are not, with the error message (template “abort” below, `BLOCKED`), and post that result as a comment on the spec issue, as far as the tracker still takes it. You create no file as a substitute.
 <!-- /regel:anlegen -->

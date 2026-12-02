@@ -1349,6 +1349,29 @@ class Reading(unittest.TestCase):
             e.hc["terminals"] = [term("t5", "EX-5", "reviewer", seq=B + 3, labels={"slickfab.head": "h5"})]
             self.assertEqual([a["action"] for a in self.plan(e)], expected, age)
 
+    def test_merge_grace_period_ends_after_exactly_ten_minutes(self):
+        # Grenzwert mit eingefrorener Uhr: bis einschließlich 10 Minuten still, eine Millisekunde später der Mensch
+        import importlib.util
+        from importlib.machinery import SourceFileLoader
+        from unittest import mock
+        e = Env(self)
+        merged = pr(5, "ex-5", head="h5", state="MERGED")
+        merged["mergedAt"] = "2026-12-02T10:00:00.000Z"
+        e.gh["repos"]["o/alpha"] = repo_data(prs=[merged])
+        e.write_state()
+        loader = SourceFileLoader("slickfab_dispatch_grace", SCRIPT)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        at = mod.ms(merged["mergedAt"])
+        ten_minutes = 10 * 60 * 1000
+        with mock.patch.dict(os.environ, e.env()):
+            cfg = mod.load_config(e.config_path)
+            for age, settled in ((ten_minutes - 30000, False), (ten_minutes, False),
+                                 (ten_minutes + 1, True), (ten_minutes + 30000, True)):
+                with mock.patch.object(mod, "now_ms", return_value=at + age):
+                    _, _, prs = mod.read_github(cfg, "o/alpha")
+                self.assertEqual(prs["ex-5"]["merged_settled"], settled, age)
+
     def test_first_message_not_sent_counts_as_dead(self):
         e = Env(self)
         e.linear.issues["Alpha"] = [issue("EX-8", "In Progress", "started")]

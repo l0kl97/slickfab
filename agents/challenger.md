@@ -36,36 +36,9 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 
 ## Marker
 
-<!-- vertrag:marker -->
-Every comment that a slickfab step or role writes, and every report to a caller, ends with the marker block, with no text after it:
-
-- Last line, always: `SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT`
-- Second-to-last line, only for the reviewer: `SLICKFAB-VERDICT: MERGE|REWORK|REPLAN`
-
-All other steps and roles write only the STATUS line. Each line holds exactly one value.
-
-| Value | Meaning |
-|---|---|
-| `DONE` | task fulfilled, nothing open |
-| `DONE_WITH_CONCERNS` | fulfilled, but with stated concerns |
-| `BLOCKED` | cannot continue; the reason is stated above |
-| `NEEDS_CONTEXT` | information or context is missing; what is missing is stated above |
-
-Example (every step):
-
-```
-SLICKFAB-STATUS: BLOCKED
-```
-
-Example (reviewer):
-
-```
-SLICKFAB-VERDICT: REWORK
-SLICKFAB-STATUS: DONE
-```
-
-Answer in the user's language.
-<!-- /vertrag:marker -->
+<!-- regel:marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:marker -->
 
 ## Model
 

@@ -79,7 +79,7 @@ class EmbeddedBlocksTest(unittest.TestCase):
 
     def test_embedded_blocks_equal_source(self):
         src = source_blocks()
-        # Agent-Rollen betten den Marker-Vertrag ebenso wörtlich ein.
+        # Agent-Rollen verweisen nur auf den Marker-Vertrag; bettet eine doch einen Block ein, gilt die Quelle.
         paths = glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md")) + \
             glob.glob(os.path.join(ROOT, "agents", "*.md"))
         for path in sorted(paths):
@@ -100,8 +100,7 @@ class EmbeddedBlocksTest(unittest.TestCase):
 class ReviewerExampleTest(unittest.TestCase):
     """Das Reviewer-Beispiel im Marker-Vertrag zeigte REWORK mit DONE_WITH_CONCERNS.
     Ein Review-Lauf ging danach mit DONE_WITH_CONCERNS aus, obwohl er vollständig war. STATUS
-    beschreibt den Lauf; das Beispiel zeigt REWORK mit DONE, in der Quelle und in jeder Kopie,
-    auch in den erzeugten Herdr-Vorlagen."""
+    beschreibt den Lauf; das Beispiel zeigt REWORK mit DONE, in der Quelle und in jeder Kopie."""
 
     OLD = "SLICKFAB-VERDICT: REWORK\nSLICKFAB-STATUS: DONE_WITH_CONCERNS\n"
     NEW = "SLICKFAB-VERDICT: REWORK\nSLICKFAB-STATUS: DONE\n"
@@ -116,7 +115,7 @@ class ReviewerExampleTest(unittest.TestCase):
     def test_example_shows_rework_with_done_everywhere(self):
         copies = self.copies()
         self.assertIn("tracker/linear.md", copies)
-        self.assertTrue(any(c.startswith("runtime/herdr/templates/") for c in copies))
+        self.assertTrue(any(c.startswith("skills/") for c in copies))
         for rel in copies:
             marker = blocks(read(rel))["marker"][0]
             with self.subTest(file=rel):

@@ -142,9 +142,9 @@ class BrokenRolesTest(unittest.TestCase):
         self.fails_with(self.text.replace(eingang, eingang.replace("NEEDS_CONTEXT", "BLOCKED")),
                         "NEEDS_CONTEXT")
 
-    def test_marker_contract_missing(self):
-        self.fails_with(self.text.replace("<!-- vertrag:marker -->", "<!-- vertrag:markierung -->"),
-                        "bettet den Vertrag 'marker' nicht ein")
+    def test_marker_reference_missing(self):
+        self.fails_with(self.text.replace(cr.MARKER_REF, cr.MARKER_REF.replace("`marker`", "`markierung`")),
+                        "verweist nicht auf den Vertrag 'marker'")
 
     def test_excuse_table_too_short(self):
         table = cr.sections(cr.parse_frontmatter(self.text)[1])["Excuse → Reality"]
@@ -252,11 +252,11 @@ class BrokenRolesTest(unittest.TestCase):
         write(path, text)
         self.assertIn("wiederholt den Schritt tickets wörtlich", "\n".join(cr.check(self.tmp)))
 
-    def test_marker_contract_in_wrong_section(self):
+    def test_marker_reference_in_wrong_section(self):
         body = cr.sections(cr.parse_frontmatter(self.text)[1])
         block = body["Marker"].strip("\n") + "\n"
         moved = self.text.replace(block, "").replace("## Model\n", "## Model\n\n" + block, 1)
-        self.fails_with(moved, "Abschnitt Marker bettet den Vertrag 'marker' nicht ein")
+        self.fails_with(moved, "Abschnitt Marker verweist nicht auf den Vertrag 'marker'")
 
     def test_challenger_may_not_regain_bash(self):
         # Re-Review PR #10, F9.

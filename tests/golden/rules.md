@@ -2175,6 +2175,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/planner/ausgang -->
 
+<!-- regel:agents/planner/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/planner/marker -->
+
 <!-- regel:agents/planner/modell -->
 Opus 5.5 (`opus`): mistakes in the spec and the split cost in every ticket afterwards.
 <!-- /regel:agents/planner/modell -->
@@ -2221,6 +2225,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/challenger/ausgang -->
 
+<!-- regel:agents/challenger/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/challenger/marker -->
+
 <!-- regel:agents/challenger/modell -->
 Opus 5.5 (`opus`): objections to a spec need the strongest model, because every overlooked mistake travels into all tickets.
 <!-- /regel:agents/challenger/modell -->
@@ -2265,6 +2273,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/implementer/ausgang -->
+
+<!-- regel:agents/implementer/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/implementer/marker -->
 
 <!-- regel:agents/implementer/modell -->
 By ticket size: `S` Sonnet 5.5 (`sonnet`), `M` and `L` Opus 5.5 (`opus`, default). The caller chooses at start; without a size, the default applies.
@@ -2314,6 +2326,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/reviewer/ausgang -->
 
+<!-- regel:agents/reviewer/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/reviewer/marker -->
+
 <!-- regel:agents/reviewer/modell -->
 Opus 5.5 (`opus`) for every size: the checker is never weaker than the implementer.
 <!-- /regel:agents/reviewer/modell -->
@@ -2359,6 +2375,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/debugger/ausgang -->
+
+<!-- regel:agents/debugger/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/debugger/marker -->
 
 <!-- regel:agents/debugger/modell -->
 Opus 5.5 (`opus`): the debugger comes in when an implementer has failed; a weaker model repeats its assumptions.
@@ -2407,6 +2427,10 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/verifier/ausgang -->
 
+<!-- regel:agents/verifier/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/verifier/marker -->
+
 <!-- regel:agents/verifier/modell -->
 Opus 5.5 (`opus`): the verifier checks the whole feature and is never weaker than the implementers.
 <!-- /regel:agents/verifier/modell -->
@@ -2451,6 +2475,10 @@ Nächster Schritt: …
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 <!-- /regel:agents/retro/ausgang -->
+
+<!-- regel:agents/retro/marker -->
+The marker block follows the contract `marker` that your step embeds: `SLICKFAB-STATUS` is always the last line, and nothing comes after it.
+<!-- /regel:agents/retro/marker -->
 
 <!-- regel:agents/retro/modell -->
 Opus 5.5 (`opus`): the retro reads many pull requests and has to bring causes together across them.

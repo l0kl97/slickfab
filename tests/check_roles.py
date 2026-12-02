@@ -47,6 +47,9 @@ NO_AGENT = {"challenger": ("Agent", "Task")}
 # Schritt deshalb als Erstes per Skill-Werkzeug und behauptet nicht, er sei schon da (Punkt 2).
 LOAD_FIRST = "first, before any other tool, with the Skill tool"
 PRELOAD_CLAIM = re.compile(r"\b(is|are) (already )?(preloaded|in your context) (at|on) start")
+# Den Marker-Vertrag bettet der Schritt ein, den jede Hülle als Erstes lädt; die Hülle verweist nur darauf.
+MARKER_REF = ("The marker block follows the contract `marker` that your step embeds: "
+              "`SLICKFAB-STATUS` is always the last line, and nothing comes after it.")
 CONTRACT = re.compile(r"<!-- vertrag:([a-z-]+) -->\n.*?<!-- /vertrag:\1 -->\n?", re.S)
 COMMENT = re.compile(r"<!--.*?-->")
 RULE = re.compile(r"<!-- regel:([a-z0-9-]+) -->\n.*?<!-- /regel:\1 -->\n?", re.S)
@@ -149,8 +152,8 @@ def check_role(root, name, text, fails):
         fails.append("%s: '## Ablauf' gehört in den Schritt, nicht in die Hülle" % rel)
     if "NEEDS_CONTEXT" not in found.get("Input", ""):
         fails.append("%s: Eingang sagt nicht, dass ein fehlender Pflicht-Eingang mit NEEDS_CONTEXT endet" % rel)
-    if "<!-- vertrag:marker -->" not in found.get("Marker", ""):
-        fails.append("%s: Abschnitt Marker bettet den Vertrag 'marker' nicht ein" % rel)
+    if MARKER_REF not in found.get("Marker", "").splitlines():
+        fails.append("%s: Abschnitt Marker verweist nicht auf den Vertrag 'marker' des Schritts" % rel)
     rows = [l for l in found.get("Excuse → Reality", "").splitlines()
             if l.startswith("|") and not re.fullmatch(r"\|[\s|:-]*\|", l.strip())][1:]
     if not TABLE_ROWS[0] <= len(rows) <= TABLE_ROWS[1]:

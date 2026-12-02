@@ -79,7 +79,8 @@ def npm_lock_version(repo, pkg):
         data = json.loads(text)
     except ValueError as e:
         raise LockError("not valid JSON (%s)" % e)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not all(isinstance(data.get(k) or {}, dict)
+                                             for k in ("packages", "dependencies")):
         raise LockError("unexpected structure")
     entry = (data.get("packages") or {}).get("node_modules/" + pkg) \
         or (data.get("dependencies") or {}).get(pkg) or {}
@@ -114,12 +115,14 @@ def yarn_lock_version(repo, pkg):
 
 
 def pnpm_lock_version(repo, pkg):
-    """Schlüssel `/pkg@1.2.3:` (v6+), `pkg@1.2.3:` (v9) oder `/pkg/1.2.3:` (v5)."""
+    """Zuerst der direkte Pin des Importers (`pkg:` / `specifier:` / `version:`, v6+), sonst die
+    Schlüssel `/pkg@1.2.3:` (v6+), `pkg@1.2.3:` (v9) oder `/pkg/1.2.3:` (v5)."""
     text = read_text(repo, "pnpm-lock.yaml")
     if text is None:
         return None
     esc = re.escape(pkg)
-    m = re.search(r"^\s+['\"]?/?%s[@/](\d[^:('\"\s]*)" % esc, text, re.M)
+    m = re.search(r"^\s+['\"]?%s['\"]?:\n\s+specifier:[^\n]*\n\s+version: ['\"]?(\d[^('\"\s]*)" % esc, text, re.M) \
+        or re.search(r"^\s+['\"]?/?%s[@/](\d[^:('\"\s]*)" % esc, text, re.M)
     return m.group(1) if m else None
 
 

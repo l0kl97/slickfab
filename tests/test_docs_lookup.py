@@ -170,6 +170,24 @@ class LookupTest(unittest.TestCase):
                 r = self.lookup(pkg, "anything")
                 self.assertIn("Version: %s (%s)" % (version, lockfile), r.stdout)
 
+    def test_pnpm_takes_the_direct_pin_of_the_importer(self):
+        # Externes Review: bei pnpm v9 kam die transitive Version (1.0.0) statt des direkten Pins.
+        self.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n"
+                   "      zod:\n        specifier: ^2.0.0\n        version: 2.0.0(react@18.2.0)\n\n"
+                   "packages:\n\n  zod@1.0.0:\n    resolution: {}\n\n  zod@2.0.0:\n    resolution: {}\n")
+        r = self.lookup("zod", "anything")
+        self.assertIn("Version: 2.0.0 (pnpm-lock.yaml)", r.stdout)
+
+    def test_npm_lock_with_wrong_shape_is_reported_not_a_crash(self):
+        # Externes Review: `packages` als Liste brachte lookup.py mit AttributeError zum Absturz.
+        for content in ('{"packages":[1]}', '{"dependencies":"x"}'):
+            with self.subTest(content=content):
+                self.write("package-lock.json", content)
+                r = self.lookup("zod", "anything")
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertIn("package-lock.json not readable: unexpected structure", r.stdout)
+                self.assertIn("UNVERIFIED", r.stdout)
+
     # --- AK 5: was fehlt, wird gemeldet, nicht geraten -------------------------
 
     def test_unknown_package_is_unverified_and_uses_no_network(self):

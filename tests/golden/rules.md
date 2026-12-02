@@ -471,7 +471,7 @@ Read-only commands only, each with its result recorded:
 
 - `git rev-parse --show-toplevel`, `git branch --show-current`, `git status --short`, `git remote -v`.
 - Whether `.slickfab/config` exists and has the required values (format in the contract), and whether `.slickrails/config.sh` exists. You read both as text.
-- Open pull requests with `gh pr list --state open --json number,title,headRefName,url`. For every PR that names a ticket (ticket ID in the title or branch name), you read with `gh pr view <PR> --json commits,comments,reviews` the last `SLICKFAB-VERDICT:` line with its time, and whether commits came after it (committer date).
+- Open pull requests with `gh pr list --state open --json number,title,headRefName,headRefOid,url`. For every PR that names a ticket (ticket ID in the title or branch name), you read with `gh pr view <PR> --json comments,reviews` the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its `Checked at commit`; a verdict line in any other comment does not count.
 
 If a command fails (not a Git repo, `gh` missing or not logged in, no remote), you record that as a gap with the error message and carry on with the rest. What you could not read counts as unknown, not as empty.
 <!-- /regel:fab/repo-lesen -->
@@ -483,7 +483,7 @@ Only if `.slickfab/config` is complete and the tracker is reachable (the session
 
 - status of the spec issue, status of every ticket, and labels (`slickfab:needs-human`, `slickfab:rework`, `slickfab:replan`, `slickfab:ready`),
 - “blocked by” relations,
-- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
+- the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), aborts of `tickets` (first line `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
 
 If the configuration is missing or the tracker is unreachable, you do not read it and guess nothing about it: no spec, no ticket and no status you have not seen. You then decide only with what the repo and the conversation show, and name under “Missing for setup” what is missing. You do not abort.
 <!-- /regel:fab/tracker-lesen -->
@@ -496,11 +496,11 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | # | If (seen, not assumed) | Then |
 |---|---|---|
 | 1 | The argument or the human describes a bug with an unknown cause | `/slickfab:debug <bug>` |
-| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` | no step: the human decides; name what is open, with link |
+| 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link |
 | 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
-| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan` | `/slickfab:tickets <spec issue>` |
+| 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` comment on the spec is `## Ergebnis tickets (abort)` | `/slickfab:tickets <spec issue>` |
 | 7 | Open PR, last verdict `MERGE`, no commits after it | no step: the human merges |
 | 8 | Ticket in `In Review` without an open PR | no step: the human checks whether the PR is merged (then ticket to `Done`) or missing; name the ticket and the last PR with link |
 | 9 | Ticket in `In Progress` without an open PR | `/slickfab:implement <ticket>` (reads a handoff on the ticket first) |
@@ -512,14 +512,14 @@ Go through the table from top to bottom; the first row that applies counts. Work
 | 15 | Spec issue still open, all tickets closed, at least one `Done`, last `verify` result `Mensch nötig` (human needed) | no step: the human checks the points from the `verify` comment, then `/slickfab:verify <spec issue>` |
 | 16 | Spec has tickets in `Backlog`, none in `Todo`, `In Progress` or `In Review` | no step: the human approves the next ticket (`Todo`) |
 | 17 | All tickets of the spec `Canceled` or `Duplicate` | no step: the human decides whether the spec is split again (`/slickfab:tickets <spec issue>`) or ends; status `NEEDS_CONTEXT` |
-| 18 | Spec without tickets and without a `challenge` comment, or last `challenge` verdict `nicht bauen` and after it a comment `## Spec überarbeitet` (later than the last `challenge` comment) | `/slickfab:challenge <spec issue>` |
+| 18 | Spec without tickets and without a `challenge` comment, or with a comment `## Spec überarbeitet` later than the last `challenge` comment, whatever its verdict | `/slickfab:challenge <spec issue>` |
 | 19 | Spec without tickets, last `challenge` verdict `nicht bauen`, no comment `## Spec überarbeitet` after it | no step: the human decides whether the work ends (spec to `Canceled`) or whether they change the spec with `/slickfab:spec <spec issue>` and have it checked again; name the `challenge` comment with link; status `NEEDS_CONTEXT` |
 | 20 | Spec without tickets, `challenge` comment present, last verdict `bauen` or `kleiner bauen` | `/slickfab:tickets <spec issue>` |
 | 21 | This conversation contains a confirmed `Ergebnis grill` | `/slickfab:spec` |
 | 22 | No open spec seen and nothing from above | `/slickfab:grill [topic]` |
 | 23 | An open spec seen, but no row fits | no command: name the state with links and what you cannot place; status `NEEDS_CONTEXT` |
 
-“Closed” means `Done`, `Canceled` or `Duplicate` (status flow in the tracker contract). “New commits after it” means: a commit of the PR has a committer date after the time of the last verdict. This also applies after a rebase, because no review has seen the new state yet.
+“Closed” means `Done`, `Canceled` or `Duplicate` (status flow in the tracker contract). “New commits after it” means: the PR's head commit (`headRefOid`) is not the `Checked at commit` of the last verdict. This also applies after a rebase or a force push, because no review has seen the new state yet.
 
 Rows that need the tracker you do not check without the tracker; they then count as not applicable, and you say so. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID. If you reach row 22 without the tracker, you add that open specs are unknown.
 <!-- /regel:fab/entscheiden -->
@@ -1937,7 +1937,7 @@ Only after the yes, and in dependency order (tracer first), so that every relati
 - one sub-issue of the spec per ticket, status `Backlog`, labels as in step 3, relations as in step 4,
 - after that a comment on the spec issue with the list of tickets and the marker line according to the tracker contract.
 
-You set no ticket to `Todo`; that is the human's approval. You do not change the spec itself. If the tracker breaks off in the middle of creating, stop and report which tickets are created and which are not, with the error message (template “abort” below, `BLOCKED`). You create no file as a substitute.
+You set no ticket to `Todo`; that is the human's approval. You do not change the spec itself. If the tracker breaks off in the middle of creating, stop and report which tickets are created and which are not, with the error message (template “abort” below, `BLOCKED`), and post that result as a comment on the spec issue, as far as the tracker still takes it. You create no file as a substitute.
 <!-- /regel:tickets/anlegen -->
 
 <!-- regel:tickets/vertrag-quelle -->
@@ -2064,7 +2064,7 @@ Answer in the user's language. Tracker rules and project configuration are below
 - You need the spec issue (argument). If it is missing, ask for it and stop.
 - Read `.slickfab/config` and the spec issue with all comments and sub-issues, with the session's Linear tools (in Claude Code, load them via tool search `+linear`). If the configuration is missing, the contract below applies (section “when it is missing”). If the tracker is unreachable, say so with the error message. If the spec is available as text in the argument, you check against it and show the result in the chat; fix tickets then stay a list in the chat (step 5). The result then ends with `DONE_WITH_CONCERNS` and states “Tracker not checked” above it, even with `bestanden`, provided checking was possible, otherwise with `BLOCKED` (contract, section access). If it is not available, you stop and report that with `SLICKFAB-STATUS: NEEDS_CONTEXT`. You write no plan, ticket or result file into the repo as a substitute.
 - If tickets are still open, name them. Continue only if the human explicitly wants to check anyway; open tickets then do not explain gaps away.
-- Check on the current main branch with a clean working state (`git status --short` empty). Name the commit you check. If your session is not already cleanly on the main branch, you do not move anyone else's checkout (no `git checkout`); instead, after `git fetch`, you create a worktree in detached state in the working directory as in review (`git worktree add --detach .slickfab-verify-<spec> origin/<main branch>`), run the check commands there and remove it afterwards in any case (`git worktree remove --force`).
+- Check on the current main branch with a clean working state. Always run `git fetch` first and name the commit you check. You check in place only if `HEAD` equals `origin/<main branch>` and `git status --short` is empty; otherwise you do not move anyone else's checkout (no `git checkout`) and instead create a worktree in detached state in the working directory as in review (`git worktree add --detach .slickfab-verify-<spec> origin/<main branch>`), run the check commands there and remove it afterwards in any case (`git worktree remove --force`).
 
 ### 2. Collect statements
 
@@ -2391,6 +2391,7 @@ You are the verifier. You work exactly according to the step `/slickfab:verify`.
 - Required: the spec issue (ID) or, without a tracker, the spec as text. You read tickets, comments and code yourself.
 - A report, a summary or a self-assessment by whoever built the artifact is not an input. If the caller passes something like that along (PR texts, “all done”, completion reports by the implementers), you explicitly ignore it, say so in the result, and base no level on it. Evidence is the code on the main branch and your own runs.
 - You run as a fresh subagent and cannot ask the human. Where the step asks or waits for a yes (such as before creating fix tickets), you end with `SLICKFAB-STATUS: NEEDS_CONTEXT` and state exactly above it what is missing or needs to be confirmed.
+- If fix tickets are waiting for a yes, the line `Nächster Schritt` reads `/slickfab:verify <spec issue>` in the main session, which asks for the yes and then creates them.
 - If both are missing, you end with `NEEDS_CONTEXT` and state what is missing. You do not guess a spec from the branch or project.
 <!-- /regel:agents/verifier/eingang -->
 

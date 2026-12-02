@@ -370,5 +370,17 @@ class EnglishRolesTest(unittest.TestCase):
                     self.assertIn(name, steps)
 
 
+class VerifierHandsCreationToMainSessionTest(unittest.TestCase):
+    """Handbetrieb ohne Sackgassen: Der Verifier kann nicht fragen und legt ohne Ja nichts an.
+    Ohne Hinweis auf den nächsten Schritt wurden Fix-Tickets im Assistiert-Betrieb nie angelegt."""
+
+    def test_next_step_with_waiting_fix_tickets_is_verify_in_main_session(self):
+        text = read(os.path.join(ROOT, "agents", "verifier.md"))
+        entry = text.split("<!-- regel:eingang -->")[1].split("<!-- /regel:eingang -->")[0]
+        self.assertIn("- If fix tickets are waiting for a yes, the line `Nächster Schritt` reads "
+                      "`/slickfab:verify <spec issue>` in the main session, which asks for the yes "
+                      "and then creates them.", entry)
+
+
 if __name__ == "__main__":
     unittest.main()

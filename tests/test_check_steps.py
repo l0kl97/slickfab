@@ -227,6 +227,16 @@ class PrePushRound2Test(unittest.TestCase):
         self.assertIn("you do not move anyone else's checkout", pre)
         self.assertIn("`git worktree add --detach .slickfab-verify-<spec> origin/<main branch>`", pre)
 
+    def test_verify_always_fetches_and_checks_in_place_only_on_fresh_main(self):
+        # Handbetrieb ohne Sackgassen: verify holte den Stand nur, wenn die Session nicht sauber
+        # auf main stand. Ein Haupt-Checkout, den nie jemand nachzieht, galt als „sauber auf main“
+        # und wurde veraltet geprüft. Widerlegt, wenn der fetch wieder an eine Bedingung gebunden ist.
+        pre = subsection(read("skills/verify/SKILL.md"), "1. Check the precondition")
+        self.assertIn("Always run `git fetch` first and name the commit you check. You check in place "
+                      "only if `HEAD` equals `origin/<main branch>` and `git status --short` is empty; "
+                      "otherwise you do not move anyone else's checkout", pre)
+        self.assertNotIn("after `git fetch`", pre)
+
     def test_n_surviving_mutation_on_added_condition_is_at_least_required(self):
         probe = subsection(self.text, "7. Mutation probe")
         self.assertIn("formulas, return values), "

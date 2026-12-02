@@ -17,6 +17,7 @@ import importlib.machinery
 import json
 import os
 import re
+import subprocess
 import sys
 import sysconfig
 import unicodedata
@@ -510,7 +511,7 @@ class Checker:
                 raise Unsafe("git-Option %s schreibt oder startet ein Programm" % a)
         if sub in ("fetch", "ls-remote"):
             for a in rest:
-                if not a.startswith("-") and (":" in a or a.startswith((".", "/"))):
+                if ":" in a or a.startswith((".", "/")):   # auch --refmap=<quelle>:<ziel>
                     raise Unsafe("git %s nur mit benanntem Remote, ohne URL, Pfad oder "
                                  "Ziel-Refspec: %s" % (sub, a))
         if sub in GIT_READ:
@@ -722,7 +723,7 @@ def strict_options(name, args):
 
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
-    Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; nur als Text gelesen,
+    Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; als Text aus origin/HEAD,
     nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen. Im Worktree aus
     dem Haupt-Checkout: Ein PR könnte sonst über seine config.sh Befehle freischalten."""
     git = os.path.join(root, ".git")
@@ -734,23 +735,25 @@ def project_checks(root):
             same = os.path.realpath(os.path.join(os.path.dirname(back), f.read().strip())) \
                 == os.path.realpath(git)
         root = os.path.join(root, m.group(2)) if same else os.devnull
-    for rel in (os.path.join(".slickrails", "config.sh"), os.path.join(".slickfab", "config")):
-        path = os.path.join(root, rel)
-        if not os.path.isfile(path):
+    run = lambda *a: subprocess.run(["git", "-C", root, *a], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+    head = re.fullmatch(r"refs/remotes/origin/\S+ (\w+)\n", run(   # nur ein Symref nach origin/*, ohne DWIM
+        "for-each-ref", "--format=%(symref) %(objectname)", "refs/remotes/origin/HEAD").stdout.decode("ascii", "replace"))
+    for rel in (".slickrails/config.sh", ".slickfab/config") if head else ():   # fester Stand, nie Arbeitsstand
+        r = run("cat-file", "blob", head.group(1) + ":" + rel)   # Objekt-ID statt Name
+        if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue
         checks = []
-        with open(path, encoding="utf-8", errors="replace") as f:   # tolerant: Repo-Datei
-            for line in f:
-                m = CHECK_KEY.match(line.strip())
-                if not m:
-                    continue
-                try:
-                    segments = lex(m.group(2))
-                except Unsafe:
-                    continue
-                if any(redirects for _, redirects, _ in segments):
-                    continue
-                checks.extend([w.text for w in words] for words, _, _ in segments if words)
+        for line in r.stdout.decode("utf-8", "replace").splitlines():   # tolerant: Repo-Datei
+            m = CHECK_KEY.match(line.strip())
+            if not m:
+                continue
+            try:
+                segments = lex(m.group(2))
+            except Unsafe:
+                continue
+            if any(redirects for _, redirects, _ in segments):
+                continue
+            checks.extend([w.text for w in words] for words, _, _ in segments if words)
         return checks
     return []
 

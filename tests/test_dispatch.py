@@ -882,7 +882,8 @@ class AfterMerge(unittest.TestCase):
     def test_all_tickets_of_spec_done_starts_verify(self):
         done = [ticket("EX-1", status="Done"), ticket("EX-2", status="Canceled", assignee=KIM),
                 ticket("EX-3", status="Done", assignee=KIM)]
-        self.assertEqual(decide(state(done)), [{"action": "start_verify", "project": "slickfab", "spec": "EX-100"}])
+        self.assertEqual(decide(state(done)), [{"action": "start_verify", "project": "slickfab", "spec": "EX-100",
+                                                "tickets": ["EX-1", "EX-2", "EX-3"]}])
 
     def test_verify_waits_for_open_tickets_and_runs_once(self):
         open_ = [ticket("EX-1", status="Done"), ticket("EX-2", status="In Review", assignee=KIM)]
@@ -894,6 +895,23 @@ class AfterMerge(unittest.TestCase):
         only_canceled = [ticket("EX-1", status="Canceled")]
         self.assertEqual(decide(state(only_canceled)), [])
 
+    def test_new_fix_ticket_after_verify_starts_exactly_one_more_verify(self):
+        # Gebucht ist die Menge der Kind-Tickets beim Verify-Start; ein neues Fix-Ticket prüft einmal nach
+        booked = {"EX-100": {"project": "slickfab", "verified": True, "verified_tickets": ["EX-1"]}}
+        first = [ticket("EX-1", status="Done")]
+        self.assertEqual(decide(state(first, specs=booked)), [])
+        fix_open = first + [ticket("EX-2", status="In Progress", assignee=KIM)]
+        self.assertEqual(decide(state(fix_open, specs=booked)), [])
+        fixed = first + [ticket("EX-2", status="Done", assignee=KIM)]
+        self.assertEqual(decide(state(fixed, specs=booked)),
+                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100",
+                           "tickets": ["EX-1", "EX-2"]}])
+        rebooked = {"EX-100": dict(booked["EX-100"], verified_tickets=["EX-1", "EX-2"])}
+        self.assertEqual(decide(state(fixed, specs=rebooked)), [])        # kein Dauerstart
+        self.assertEqual(decide(state(fixed[1:], specs=rebooked)), [])    # archiviertes Kind: kein Anlass
+        old = {"EX-100": {"project": "slickfab", "verified": True, "verified_tickets": None}}
+        self.assertEqual(decide(state(fixed, specs=old)), [])             # alte Buchung ohne Menge gilt weiter
+
     def test_closed_spec_gets_no_verify(self):
         # Eine Spec, die in Linear schon Done oder Canceled ist, wurde von Hand oder ohne
         # Autopilot abgeschlossen: kein Verify-Lauf, auch wenn die Buchführung nichts weiß.
@@ -903,7 +921,7 @@ class AfterMerge(unittest.TestCase):
             self.assertEqual(decide(state(done, specs=specs)), [], state_type)
         open_spec = {"EX-100": {"project": "slickfab", "verified": False, "state_type": "started"}}
         self.assertEqual(decide(state(done, specs=open_spec)),
-                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100"}])
+                         [{"action": "start_verify", "project": "slickfab", "spec": "EX-100", "tickets": ["EX-1"]}])
 
     def test_dead_verify_agent_of_foreign_project_is_not_restarted(self):
         # Re-Review PR #8 R-neu-1: Wächter-Projektfilter

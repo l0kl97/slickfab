@@ -506,6 +506,7 @@ def read_state(cfg, book):
                     # Status der Spec in Linear: erledigte oder abgebrochene Specs bekommen keinen
                     # Verifier, auch wenn sie ohne Dispatcher abgeschlossen wurden.
                     state["specs"].setdefault(spec, {"project": name, "verified": spec in b.get("verified", []),
+                                                     "verified_tickets": b.get("verified_tickets", {}).get(spec),
                                                      "state_type": i["parent"]["state"]["type"]})
         except (KeyError, TypeError, AttributeError, ValueError) as e:
             raise ReadError("Linear-Issue im Projekt %s unlesbar: %s" % (name, e))
@@ -950,7 +951,8 @@ def do_start_verify(ctx, a):
     task = ("Ziel-Prüfung der Spec Linear %s (%s): alle Tickets sind fertig. Prüfe „Muss wahr sein“ und lege für "
             "Lücken Fix-Tickets an. %s" % (spec, p["github"], report_hint(spec)))
     verified = sorted(set(ctx.book.get(a["project"], {}).get("verified", [])) | {spec})
-    booked_start(ctx, a["project"], {"verified": verified},
+    sets = dict(ctx.book.get(a["project"], {}).get("verified_tickets", {}), **{spec: a["tickets"]})
+    booked_start(ctx, a["project"], {"verified": verified, "verified_tickets": sets},
                  lambda: start_role(ctx, p, "verify", spec, folder, task, spec))
 
 

@@ -381,13 +381,14 @@ def _project_actions(name, proj, specs, tickets, by_issue, bad_issues):
         if not isinstance(spec.get("verified"), bool):
             actions.append(_needs_human({"id": spec_id, "project": name}, "Spec unlesbar: verified fehlt"))
             continue
-        if spec["verified"] or spec.get("state_type") in CLOSED_SPEC_STATE_TYPES:
-            continue  # selbst verifiziert oder in Linear schon geschlossen
         children = [t for t in tickets if t.get("spec") == spec_id]
+        ids, booked = [t["id"] for t in children], spec.get("verified_tickets")   # None: alte Buchung ohne Menge
+        if spec["verified"] and (booked is None or set(ids) <= set(booked)) or spec.get("state_type") in CLOSED_SPEC_STATE_TYPES:
+            continue  # für diese Tickets verifiziert oder in Linear schon geschlossen; neues Fix-Ticket prüft nach
         statuses = [t.get("status") for t in children]
         if ("Done" in statuses and all(st in CLOSED_STATUSES for st in statuses)
                 and not busy("verify", spec_id)):
-            actions.append({"action": "start_verify", "project": name, "spec": spec_id})
+            actions.append({"action": "start_verify", "project": name, "spec": spec_id, "tickets": ids})
     return actions
 
 

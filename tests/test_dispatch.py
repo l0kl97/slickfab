@@ -433,8 +433,15 @@ class MergeRule(unittest.TestCase):
     def test_reviewer_blocked_with_verdict_needs_human(self):
         self.assertEqual(kinds(reviewed("MERGE", status="BLOCKED")), ["needs_human"])
 
-    def test_ticket_already_ready_or_merged_gets_no_action(self):
-        self.assertEqual(reviewed("MERGE", pr_=pr(merged=True)), [])
+    def test_merged_pr_with_open_ticket_needs_human(self):
+        # Gemergt, Ticket noch offen: ohne Linear-GitHub-Automatik bliebe es still liegen
+        for acts in (reviewed("MERGE", pr_=pr(merged=True)),
+                     decide(state([ticket("EX-1", status="In Review", pr=pr(merged=True))],
+                                  [terminal("t1", "EX-1", status="done", report=DONE)]))):
+            self.assertEqual(kinds(acts), ["needs_human"], acts)
+            self.assertIn("Linear-GitHub-Automatik", acts[0]["reason"])
+
+    def test_ticket_already_ready_gets_no_action(self):
         t = ticket("EX-1", status="In Review", labels=["M", "slickfab:ready"], pr=pr())
         acts = decide(state([t], [terminal("t2", "EX-1", role="reviewer", status="done",
                                            report=review_verdict("MERGE"))]))
@@ -558,8 +565,9 @@ class PrComments(unittest.TestCase):
         acts = with_comments(gh_comment(), verdict="REPLAN")
         self.assertEqual([(a["action"], a.get("label")) for a in acts], [("label", "slickfab:replan")])
 
-    def test_comment_on_merged_pr_does_nothing(self):
-        self.assertEqual(with_comments(gh_comment(), merged=True), [])
+    def test_comment_on_merged_pr_starts_no_round(self):
+        # bleibt das Ticket offen, meldet der Merge sich beim Menschen, der Kommentar löst nichts aus
+        self.assertEqual(kinds(with_comments(gh_comment(), merged=True)), ["needs_human"])
 
     def test_comment_with_red_ci_or_conflict_names_every_cause(self):
         acts = with_comments(gh_comment(), ci="red", mergeable="CONFLICTING")

@@ -39,6 +39,7 @@ CLOSED_STATUSES = ("Done", "Canceled", "Duplicate")
 GROUP_LABELS = ("slickfab:rework", "slickfab:ready", "slickfab:needs-human", "slickfab:replan")
 HALT_LABELS = ("slickfab:ready", "slickfab:needs-human", "slickfab:replan")
 ONE_WAY = "door:one-way"
+MERGED_OPEN = "PR gemergt, Ticket noch offen: Linear-GitHub-Automatik prüfen (docs/autopilot.md)"
 # Pfade, die nie automatisch gemergt werden (Auth, Migration, .env, RLS, CI-Workflows,
 # dazu die Bremsen selbst: Git-Hooks, slickrails-, Claude- und Codex-Konfiguration, das ganze
 # Plugin-Verzeichnis hooks/ mit seinen Wächtern und der Autopilot selbst: diese Regeln, sein
@@ -422,7 +423,7 @@ def _in_flight(t, terms, proj):
             if not pr or not pr.get("number"):
                 return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
             if pr.get("merged"):
-                return []
+                return [_needs_human(t, MERGED_OPEN)]
             return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
                      "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
     return []
@@ -498,7 +499,7 @@ def _after_review(t, terms, reviewer, status, verdict, proj):
     if verdict == "REWORK":
         return _rework(t, terms, pr, t.get("rework_rounds"))
     if pr.get("merged"):
-        return []
+        return [_needs_human(t, MERGED_OPEN)]
     # Rotes CI und Konflikte mit main gehen nie als ready zum Menschen, sondern zurück an den
     # Umsetzer, als eigene Runde unter derselben Obergrenze (die Ausführung bucht sie am Ticket).
     cause = _pr_causes(pr)

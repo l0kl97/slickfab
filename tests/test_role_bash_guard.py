@@ -440,6 +440,26 @@ class ForbiddenTest(unittest.TestCase):
         self.assertEqual(p.decide("make deploy"), "deny")
         self.assertEqual(p.decide("make test"), "pass")
 
+    def test_missing_ref_is_not_replaced_by_tag_or_plain_ref(self):
+        # Review: Fehlt der Symref refs/remotes/origin/HEAD, griff git per DWIM auf einen Tag
+        # refs/tags/refs/remotes/origin/HEAD zurück; ein Branch `HEAD` auf origin legt per
+        # erlaubtem `git fetch` einen normalen Ref origin/HEAD an. Beides darf nichts freischalten.
+        for name, plant in (
+                ("tag", lambda root: git(root, "tag", "refs/remotes/origin/HEAD")),
+                ("plain", lambda root: git(root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")),
+                ("dangling", lambda root: (git(root, "symbolic-ref", "refs/remotes/origin/HEAD",
+                                               "refs/remotes/origin/gone"),
+                                           git(root, "tag", "refs/remotes/origin/gone")))):
+            with self.subTest(name):
+                p = Project(self)
+                on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+                with open(os.path.join(p.root, CONFIG), "w") as f:
+                    f.write('CHECK_TEST="make deploy"\n')
+                git(p.root, "commit", "-qam", "pr")
+                git(p.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+                plant(p.root)
+                self.assertEqual(p.decide("make deploy"), "deny")
+
     def test_no_readable_main_means_no_checks(self):
         # Ohne lesbaren festen Stand gibt es keine Prüfbefehle: sperren statt freischalten.
         p = Project(self)

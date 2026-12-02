@@ -735,9 +735,11 @@ def project_checks(root):
             same = os.path.realpath(os.path.join(os.path.dirname(back), f.read().strip())) \
                 == os.path.realpath(git)
         root = os.path.join(root, m.group(2)) if same else os.devnull
-    for rel in (".slickrails/config.sh", ".slickfab/config"):   # fester Stand, nie Arbeitsstand
-        r = subprocess.run(["git", "-C", root, "cat-file", "blob", "refs/remotes/origin/HEAD:" + rel],
-                           stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    run = lambda *a: subprocess.run(["git", "-C", root, *a], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+    head = re.fullmatch(r"refs/remotes/origin/\S+ (\w+)\n", run(   # nur ein Symref nach origin/*, ohne DWIM
+        "for-each-ref", "--format=%(symref) %(objectname)", "refs/remotes/origin/HEAD").stdout.decode("ascii", "replace"))
+    for rel in (".slickrails/config.sh", ".slickfab/config") if head else ():   # fester Stand, nie Arbeitsstand
+        r = run("cat-file", "blob", head.group(1) + ":" + rel)   # Objekt-ID statt Name
         if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue
         checks = []

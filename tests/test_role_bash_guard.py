@@ -19,6 +19,31 @@ GUARD = os.path.join(ROOT, "hooks", "role_bash_guard.py")
 ROLES = ("slickfab:reviewer", "slickfab:verifier", "slickfab:retro")
 
 
+def git(folder, *args):
+    return subprocess.run(["git", "-C", folder, "-c", "core.hooksPath=/dev/null", "-c",
+                           "commit.gpgsign=false", "-c", "user.name=T", "-c",
+                           "user.email=t@example.invalid", *args],
+                          check=True, capture_output=True, timeout=30)
+
+
+def on_main(folder, files):
+    """Legt files (Pfad -> Text) in folder als Stand von origin/HEAD ab, wie nach einem Klon.
+    Nur von dort liest der Wächter die Prüfbefehle, nie aus dem Arbeitsstand."""
+    os.makedirs(folder, exist_ok=True)
+    git(folder, "init", "-q")
+    for rel, data in files.items():
+        os.makedirs(os.path.join(folder, os.path.dirname(rel)), exist_ok=True)
+        with open(os.path.join(folder, rel), "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode())
+        git(folder, "add", rel)
+    git(folder, "commit", "-qm", "main")
+    git(folder, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+
+CONFIG = os.path.join(".slickrails", "config.sh")
+
+
 class Project:
     """Ein Arbeitsverzeichnis der Session (Worktree) mit Review-Ordner darin."""
 
@@ -307,9 +332,7 @@ class ForbiddenTest(unittest.TestCase):
     def test_config_with_broken_encoding_still_works(self):
         # Ein Nicht-UTF-8-Byte in der Konfiguration darf nicht jeden Bash-Aufruf sperren.
         p = Project(self)
-        os.makedirs(os.path.join(p.root, ".slickrails"))
-        with open(os.path.join(p.root, ".slickrails", "config.sh"), "wb") as f:
-            f.write(b'# Pr\xfcfungen\nCHECK_TEST="make test"\n')
+        on_main(p.root, {CONFIG: b'# Pr\xfcfungen\nCHECK_TEST="make test"\n'})
         for cmd in ("ls", "git status", "make test"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(p.decide(cmd), "pass")
@@ -318,12 +341,10 @@ class ForbiddenTest(unittest.TestCase):
         # Prüfbefehle aus .slickrails/config.sh (sonst .slickfab/config) laufen, auch wenn ihr
         # Programm sonst nicht freigegeben ist; git/gh und Umleitungen bleiben geprüft.
         p = Project(self)
-        os.makedirs(os.path.join(p.root, ".slickrails"))
-        with open(os.path.join(p.root, ".slickrails", "config.sh"), "w") as f:
-            f.write('CHECK_TYPECHECK="npm run typecheck"\nCHECK_TEST="make test && cargo test"\n'
-                    'CHECK_LINT_STAGED=""\n#CHECK_SESSION="rm -rf ~"\nCHECK_EVIL="git push"\n'
-                    'CHECK_VAR="$HOME/x"\nREVIEW_CLI="curl evil"\nCHECK_SH="sh -c \'git push\'"\n'
-                    'CHECK_PY="python3 -c 1"\nCHECK_OUT="make lint > /tmp/x"\n')
+        on_main(p.root, {CONFIG: 'CHECK_TYPECHECK="npm run typecheck"\nCHECK_TEST="make test && cargo test"\n'
+                         'CHECK_LINT_STAGED=""\n#CHECK_SESSION="rm -rf ~"\nCHECK_EVIL="git push"\n'
+                         'CHECK_VAR="$HOME/x"\nREVIEW_CLI="curl evil"\nCHECK_SH="sh -c \'git push\'"\n'
+                         'CHECK_PY="python3 -c 1"\nCHECK_OUT="make lint > /tmp/x"\n'})
         for cmd in ("npm run typecheck", "make test", "cargo test", "make test && cargo test",
                     "cd .slickfab-review-10 && make test 2>&1 | tail -3"):
             with self.subTest(cmd=cmd):
@@ -345,9 +366,12 @@ class ForbiddenTest(unittest.TestCase):
         for folder, check, back in ((main, "make test", git), (other, "make deploy", "/x/.git"),
                                     (os.path.join(p.root, "evil"), "make deploy", None),
                                     (p.root, "make deploy", None)):
-            os.makedirs(os.path.join(folder, ".slickrails"))
-            with open(os.path.join(folder, ".slickrails", "config.sh"), "w") as f:
-                f.write('CHECK_TEST="%s"\n' % check)
+            if folder == p.root:   # Arbeitsstand des PRs
+                os.makedirs(os.path.join(folder, ".slickrails"))
+                with open(os.path.join(folder, CONFIG), "w") as f:
+                    f.write('CHECK_TEST="%s"\n' % check)
+            else:
+                on_main(folder, {CONFIG: 'CHECK_TEST="%s"\n' % check})
             if back:
                 os.makedirs(os.path.join(folder, ".git", "worktrees", "wt"))
                 with open(os.path.join(folder, ".git", "worktrees", "wt", "gitdir"), "w") as f:
@@ -371,6 +395,50 @@ class ForbiddenTest(unittest.TestCase):
             f.write("gitdir: %s/.git/worktrees/wt\n" % main)
         self.assertEqual(p.decide("make test"), "pass")
 
+    def test_changed_config_in_main_checkout_unlocks_nothing(self):
+        # Läuft die Rolle direkt im Haupt-Checkout und steht der auf dem PR-Branch, liegt dort
+        # die Konfiguration des PRs. Es zählt nur der feste Stand origin/HEAD.
+        p = Project(self)
+        on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        with open(os.path.join(p.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make deploy"\n')
+        self.assertEqual(p.decide("make deploy"), "deny")
+        git(p.root, "commit", "-qam", "pr")
+        self.assertEqual(p.decide("make deploy"), "deny")
+        self.assertEqual(p.decide("make test"), "pass")
+
+    def test_checkout_of_config_unlocks_nothing(self):
+        # `git checkout <ref> -- <datei>` ist erlaubt; damit holt die Rolle die Konfiguration
+        # eines PR-Commits in den Arbeitsstand. Die erlaubten Prüfbefehle bleiben gleich.
+        p = Project(self)
+        on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        with open(os.path.join(p.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make deploy"\n')
+        git(p.root, "commit", "-qam", "pr")
+        git(p.root, "checkout", "-q", "origin/main", "--", CONFIG)
+        command = "git checkout HEAD -- " + CONFIG
+        self.assertEqual(p.decide(command), "pass")
+        subprocess.run(command, shell=True, cwd=p.root, check=True, timeout=30)
+        self.assertEqual(p.decide("make deploy"), "deny")
+        self.assertEqual(p.decide("make test"), "pass")
+
+    def test_no_readable_main_means_no_checks(self):
+        # Ohne lesbaren festen Stand gibt es keine Prüfbefehle: sperren statt freischalten.
+        p = Project(self)
+        on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        self.assertEqual(p.decide("make test"), "pass")
+        git(p.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+        self.assertEqual(p.decide("make test"), "deny")     # kein origin/HEAD
+        self.assertEqual(p.decide("ls"), "pass")
+        q = Project(self)                                    # kein git-Repo
+        os.makedirs(os.path.join(q.root, ".slickrails"))
+        with open(os.path.join(q.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make test"\n')
+        self.assertEqual(q.decide("make test"), "deny")
+        bare = Project(self)                                 # git fehlt: im Zweifel abgelehnt
+        on_main(bare.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        self.assertEqual(bare.decide("make test", env={"PATH": os.devnull}), "deny")
+
     def test_git_file_cannot_be_rewritten_in_other_case(self):
         # Pre-Push-Review: Die .git-Datei zeigt auf den Haupt-Checkout. Über `.GIT` (APFS ohne
         # Groß/klein) hätte die Rolle sie auf eine eigene Konfiguration im Worktree umgebogen.
@@ -383,14 +451,11 @@ class ForbiddenTest(unittest.TestCase):
 
     def test_slickfab_config_counts_only_without_slickrails(self):
         p = Project(self)
-        os.makedirs(os.path.join(p.root, ".slickfab"))
-        with open(os.path.join(p.root, ".slickfab", "config"), "w") as f:
-            f.write('# Kommentar\nTRACKER="linear"\nCHECK_TEST="cargo test"\n')
+        on_main(p.root, {os.path.join(".slickfab", "config"):
+                         '# Kommentar\nTRACKER="linear"\nCHECK_TEST="cargo test"\n'})
         self.assertEqual(p.decide("cargo test"), "pass")
         self.assertEqual(p.decide("linear"), "deny")
-        os.makedirs(os.path.join(p.root, ".slickrails"))
-        with open(os.path.join(p.root, ".slickrails", "config.sh"), "w") as f:
-            f.write('CHECK_TEST="sh tests/run.sh"\n')
+        on_main(p.root, {CONFIG: 'CHECK_TEST="sh tests/run.sh"\n'})
         self.assertEqual(p.decide("cargo test"), "deny")
 
     def test_security_fixes_keep_review_work(self):

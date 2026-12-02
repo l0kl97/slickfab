@@ -17,6 +17,7 @@ import importlib.machinery
 import json
 import os
 import re
+import subprocess
 import sys
 import sysconfig
 import unicodedata
@@ -722,7 +723,7 @@ def strict_options(name, args):
 
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
-    Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; nur als Text gelesen,
+    Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; als Text aus origin/HEAD,
     nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen. Im Worktree aus
     dem Haupt-Checkout: Ein PR könnte sonst über seine config.sh Befehle freischalten."""
     git = os.path.join(root, ".git")
@@ -734,23 +735,23 @@ def project_checks(root):
             same = os.path.realpath(os.path.join(os.path.dirname(back), f.read().strip())) \
                 == os.path.realpath(git)
         root = os.path.join(root, m.group(2)) if same else os.devnull
-    for rel in (os.path.join(".slickrails", "config.sh"), os.path.join(".slickfab", "config")):
-        path = os.path.join(root, rel)
-        if not os.path.isfile(path):
+    for rel in (".slickrails/config.sh", ".slickfab/config"):   # fester Stand, nie Arbeitsstand
+        r = subprocess.run(["git", "-C", root, "cat-file", "blob", "origin/HEAD:" + rel],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue
         checks = []
-        with open(path, encoding="utf-8", errors="replace") as f:   # tolerant: Repo-Datei
-            for line in f:
-                m = CHECK_KEY.match(line.strip())
-                if not m:
-                    continue
-                try:
-                    segments = lex(m.group(2))
-                except Unsafe:
-                    continue
-                if any(redirects for _, redirects, _ in segments):
-                    continue
-                checks.extend([w.text for w in words] for words, _, _ in segments if words)
+        for line in r.stdout.decode("utf-8", "replace").splitlines():   # tolerant: Repo-Datei
+            m = CHECK_KEY.match(line.strip())
+            if not m:
+                continue
+            try:
+                segments = lex(m.group(2))
+            except Unsafe:
+                continue
+            if any(redirects for _, redirects, _ in segments):
+                continue
+            checks.extend([w.text for w in words] for words, _, _ in segments if words)
         return checks
     return []
 

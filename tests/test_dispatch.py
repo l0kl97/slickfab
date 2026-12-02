@@ -253,8 +253,15 @@ class Markers(unittest.TestCase):
         self.assert_needs_human(self.finished(review_verdict("MERGE")), "Marker")
 
     def test_reviewer_finished_without_verdict_needs_human(self):
-        for report in ("Stopp.\nSLICKFAB-STATUS: BLOCKED", "SLICKFAB-STATUS: DONE", None):
+        for report in ("SLICKFAB-STATUS: DONE", "x\nSLICKFAB-STATUS: DONE_WITH_CONCERNS", None):
             self.assert_needs_human(self.finished(report, role="reviewer"), "VERDICT" if report else "Marker")
+
+    def test_reviewer_blocked_or_needs_context_without_verdict_is_a_valid_report(self):
+        # Die Reviewer-Rolle lässt VERDICT dort weg; das ist eine Übergabe, kein kaputter Marker
+        self.assert_needs_human(self.finished("Stopp.\nSLICKFAB-STATUS: BLOCKED", role="reviewer"),
+                                "reviewer meldet BLOCKED")
+        acts = self.finished("Frage.\nSLICKFAB-STATUS: NEEDS_CONTEXT", role="reviewer")
+        self.assertEqual([(a["action"], a["role"]) for a in acts], [("restart_agent", "reviewer")])
 
     def test_reviewer_unknown_verdict_needs_human(self):
         self.assert_needs_human(self.finished(review_verdict("SHIP"), role="reviewer"), "Marker")

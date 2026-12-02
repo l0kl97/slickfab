@@ -130,6 +130,7 @@ class ExecuteEveryKind(unittest.TestCase):
         self.assertEqual(t["labels"]["slickfab.head"], self.head3)
         self.assertEqual(t["cwd"], os.path.join(self.e.wt_root, "alpha", "pr-3"))
         self.assertIn("SLICKFAB-VERDICT", t["argv"][-1])
+        self.assertIn("VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT", t["argv"][-1])
 
     def test_send_rework_types_into_same_implementer_without_if_or_force(self):
         sends = [c for c in self.e.calls("hc") if c[0] == "send"]

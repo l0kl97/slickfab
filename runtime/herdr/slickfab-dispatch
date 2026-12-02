@@ -790,7 +790,7 @@ def do_start_reviewer(ctx, a):
     folder = last_line(out)
     task = ("Prüfe Pull Request #%d (%s) zu Linear %s, Stand %s. Du bist im Worktree %s am PR-Head. %s "
             "Als Reviewer schreibst du beide Zeilen: vorletzte SLICKFAB-VERDICT: MERGE|REWORK|REPLAN, letzte "
-            "SLICKFAB-STATUS. Ohne VERDICT wird das Ticket zum Fall für den Menschen."
+            "SLICKFAB-STATUS. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, a.get("head"), folder, report_hint(ticket)))
     labels = {"slickfab.head": a["head"]} if a.get("head") else {}
     start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels=labels)

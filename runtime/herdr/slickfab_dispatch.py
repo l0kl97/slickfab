@@ -93,8 +93,9 @@ def parse_marker(report, role):
     status = m.group(1)
     v = VERDICT_RE.match(lines[-2]) if len(lines) > 1 else None
     if role == "reviewer":
-        if not v:
-            return status, None, "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status
+        if not v:   # ohne VERDICT nur als Übergabe (BLOCKED, NEEDS_CONTEXT), so die Reviewer-Rolle
+            ok = status in ("BLOCKED", "NEEDS_CONTEXT")
+            return status, None, None if ok else "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status
         if v.group(1) not in VERDICTS:
             return status, None, "unbekannter Marker SLICKFAB-VERDICT: %s" % v.group(1)
         return status, v.group(1), None

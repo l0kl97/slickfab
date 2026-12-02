@@ -10,7 +10,7 @@ Helpful in a report: what you ran, what happened, what should have happened, and
 
 slickfab runs inside Claude Code with your permissions. These parts are meant to hold a line, and a way around them is in scope:
 
-- **The guard hooks** (`hooks/hooks.json`, `hooks/guard_start.py`). `hooks/role_bash_guard.py` lets the reviewer, verifier and retro roles run only approved programs and write only in their worktree. `hooks/docs_lookup_guard.py` lets the docs agent run nothing but its lookup script. A command that gets past them, or a guard that fails open, is a finding.
+- **The guard hooks** (`hooks/hooks.json`, `hooks/guard_start.py`). `hooks/role_bash_guard.py` lets the reviewer, verifier and retro roles run only approved programs and write only in their worktree. `hooks/docs_lookup_guard.py` lets the docs agent run nothing but its lookup script. A command that gets past them, or a guard that fails open, is a finding. The guards limit the agent, not the code under review: a pull request's tests run with your local rights, so only pull requests from trusted authors should be checked automatically.
 - **docs-lookup** (`skills/docs-lookup/lookup.py`). It reads third-party docs. Text in those docs that makes the docs agent run a command or write a file is a finding.
 - **The dispatcher** (`runtime/herdr/slickfab-dispatch` and the tools next to it in `runtime/herdr/`). Anything that makes it start work, write to the tracker or push beyond what its configuration allows is a finding.
 

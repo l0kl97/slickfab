@@ -82,8 +82,9 @@ def load(role, agents=AGENTS):
 
 def claude_args(fields, model=None):
     """Startbefehl als Argumentliste. --disallowedTools nimmt mehrere Werte und steht deshalb vor
-    --model, damit es nicht den Auftrag dahinter als Werkzeugnamen verschluckt."""
-    args = ["claude"]
+    --model, damit es nicht den Auftrag dahinter als Werkzeugnamen verschluckt. --agent gibt der
+    Rolle ihre Identität (agent_type), ohne die der Bash-Wächter nicht greift."""
+    args = ["claude", "--agent", "slickfab:" + fields["name"]]
     if fields["disallowedTools"]:
         args += ["--disallowedTools", fields["disallowedTools"]]
     return args + ["--model", model or fields["model"]]

@@ -632,5 +632,25 @@ class ImplementWithoutTrackerTest(unittest.TestCase):
                 self.assertIn(sentence, paragraphs[0])
 
 
+class ImplementReworkAndBlockersTest(unittest.TestCase):
+    """Handbetrieb ohne Sackgassen. Nach dem PR steht das Ticket auf `In Review`, und
+    review und fab schicken bei `REWORK` zu implement; implement hielt dort an, weil
+    nur `Todo` und `In Progress` als freigegeben galten. Und ein offener Blocker
+    („blocked by“) hielt implement im Handbetrieb nicht auf. Widerlegt, wenn die
+    Nachbesserung einen neuen Branch oder PR erlaubt oder der Blocker-Stopp fehlt."""
+
+    def setUp(self):
+        self.pre = part(IMPLEMENT, "### 1. Check the precondition")
+
+    def test_rework_in_review_goes_into_the_same_pull_request(self):
+        self.assertIn("- Exception, rework: `In Review` with an open pull request whose last verdict "
+                      "is `REWORK` is rework; you work on its branch, push into the same pull request, "
+                      "and the ticket stays in `In Review`.", self.pre)
+
+    def test_open_blocker_stops_and_is_named(self):
+        self.assertIn("- If a ticket that blocks this one (“blocked by”) is not `Done`, stop and name "
+                      "the blocker.", self.pre)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -644,7 +644,8 @@ class ImplementReworkAndBlockersTest(unittest.TestCase):
 
     def test_rework_in_review_goes_into_the_same_pull_request(self):
         self.assertIn("- Exception, rework: `In Review` with an open pull request whose last verdict "
-                      "(in a comment with `## Ergebnis review`) is `REWORK` is rework; you work on its "
+                      "(in a comment with `## Ergebnis review`; its author is not checked, because a human "
+                      "merges anyway) is `REWORK` is rework; you work on its "
                       "branch and push into the same pull request instead of opening a new one, and the "
                       "ticket stays in `In Review` instead of going to `In Progress`.", self.pre)
 

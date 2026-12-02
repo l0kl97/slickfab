@@ -723,7 +723,12 @@ def strict_options(name, args):
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
     Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; nur als Text gelesen,
-    nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen."""
+    nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen. Im Worktree aus
+    dem Haupt-Checkout: Ein PR könnte sonst über seine config.sh Befehle freischalten."""
+    if os.path.isfile(os.path.join(root, ".git")):
+        with open(os.path.join(root, ".git"), encoding="utf-8", errors="replace") as f:
+            m = re.fullmatch(r"gitdir: (.+)/\.git/worktrees/[^/\n]+\n?", f.read())
+        root = os.path.join(root, m.group(1)) if m else os.devnull   # unlesbar: keine Prüfbefehle
     for rel in (os.path.join(".slickrails", "config.sh"), os.path.join(".slickfab", "config")):
         path = os.path.join(root, rel)
         if not os.path.isfile(path):

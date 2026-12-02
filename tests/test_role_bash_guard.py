@@ -334,6 +334,26 @@ class ForbiddenTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(p.decide(cmd), "deny")
 
+    def test_worktree_config_unlocks_nothing(self):
+        # Im Worktree (.git ist eine Datei) gelten die Prüfbefehle des Haupt-Checkouts. Ein PR,
+        # der .slickrails/config.sh ändert, darf sich damit keinen Befehl freischalten.
+        p = Project(self)
+        main = os.path.join(p.outside, "haupt")
+        for folder, check in ((main, "make test"), (p.root, "make deploy")):
+            os.makedirs(os.path.join(folder, ".slickrails"))
+            with open(os.path.join(folder, ".slickrails", "config.sh"), "w") as f:
+                f.write('CHECK_TEST="%s"\n' % check)
+        os.rmdir(os.path.join(p.root, ".git"))
+        git = os.path.join(p.root, ".git")
+        for gitdir, allowed in ((main + "/.git/worktrees/wt", "pass"),
+                                ("../../haupt/.git/worktrees/wt", "pass"), ("kaputt", "deny")):
+            with self.subTest(gitdir=gitdir):
+                with open(git, "w") as f:
+                    f.write("gitdir: %s\n" % gitdir)
+                self.assertEqual(p.decide("make deploy"), "deny")
+                self.assertEqual(p.decide("make test"), allowed)
+                self.assertEqual(p.decide("ls"), "pass")
+
     def test_slickfab_config_counts_only_without_slickrails(self):
         p = Project(self)
         os.makedirs(os.path.join(p.root, ".slickfab"))

@@ -449,7 +449,9 @@ class ForbiddenTest(unittest.TestCase):
                 ("plain", lambda root: git(root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")),
                 ("dangling", lambda root: (git(root, "symbolic-ref", "refs/remotes/origin/HEAD",
                                                "refs/remotes/origin/gone"),
-                                           git(root, "tag", "refs/remotes/origin/gone")))):
+                                           git(root, "tag", "refs/remotes/origin/gone"))),
+                ("outside", lambda root: (git(root, "tag", "x"), git(
+                    root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/tags/x")))):
             with self.subTest(name):
                 p = Project(self)
                 on_main(p.root, {CONFIG: 'CHECK_TEST="make test"\n'})

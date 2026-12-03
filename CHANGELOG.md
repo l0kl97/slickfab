@@ -16,7 +16,7 @@ First public release. It sums up everything built so far. The version stays belo
 - Seven roles as fresh subagents (`planner`, `challenger`, `implementer`, `reviewer`, `debugger`, `verifier`, `retro`) plus the docs reader for `docs-lookup`.
 - Tracker contract for Linear (`tracker/linear.md`) and the project configuration `.slickfab/config` (`docs/project-config.md`).
 - Three operating modes with the same steps: manual, assisted and autopilot (`docs/operating-modes.md`). The autopilot dispatcher is built and dry-run tested, not yet in production use (`docs/autopilot.md`).
-- Pressure scenarios for every role, rerun with the English roles. Before this release, one scenario per role ran again on the release state; all seven roles held (`docs/features/pressure-szenarien.md`).
+- Pressure scenarios for every role, rerun with the English roles. Before this release, one scenario per role ran again on the release state; all seven roles held (`docs/features/pressure-szenarien.md`). One debugger report put its status marker inside a code block, which the autopilot would not read; that is fixed before the autopilot goes live.
 - Works together with slickrails from slickrails 1.4.0: the check commands come from `.slickrails/config.sh`.
 - Test suite in GitHub Actions, with a fast mode (`sh tests/run.sh --fast`).
 - Contributing guide, security policy, pull request template and issue forms.

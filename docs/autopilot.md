@@ -67,8 +67,8 @@ Example without real values:
 | `linear_project` | if enabled | Name of the Linear project that holds specs and tickets. |
 | `repo` | if enabled | Existing folder: the main checkout of the repo. |
 | `github` | if enabled | GitHub repo as `owner/name`. |
-| `auto_merge` | no | `true` or `false`, default `false`. Even with `true`, only a size `S` ticket whose review passed without concerns is merged automatically; `door:one-way`, sensitive paths or a ticket that was already back with you always wait for you. |
-| `max_parallel` | no | How many roles run at the same time in this project, a number from 1, default 3. |
+| `auto_merge` | no | `true` or `false`, default `false`. Even with `true`, only a size `S` ticket whose review passed without concerns is merged automatically; `door:one-way`, sensitive paths or a ticket that was already back with you always wait for you. Only pull requests from the repo itself into its default branch count; a fork pull request with a ticket's branch name gets neither review nor merge. A tick carries out merges first, so a label you set during a tick misses a merge by seconds at most. |
+| `max_parallel` | no | How many tickets are worked on at the same time in this project, a number from 1, default 3. Debug, retro and verify come on top, at most one each. |
 | `space` | no | Herdr space ID, or `-` for no space (default `-`). |
 | `github_ci` | no | `use` (default: GitHub checks count) or `ignore`. |
 
@@ -78,7 +78,11 @@ If a field is missing or wrong, a tick does nothing, names every wrong field and
 
 ## Check commands
 
-The baseline of a new worktree and the post-merge check of the main branch both run through `runtime/herdr/slickfab-worktree`. It takes the check commands `CHECK_TYPECHECK` and `CHECK_TEST` from the repo's `.slickrails/config.sh` (see `docs/project-config.md`). A red post-merge check makes the dispatcher start a debugger.
+The baseline of a new worktree and the post-merge check of the main branch both run through `runtime/herdr/slickfab-worktree`. It takes the check commands `CHECK_TYPECHECK` and `CHECK_TEST` from the repo's `.slickrails/config.sh` (see `docs/project-config.md`). A red post-merge check makes the dispatcher start a debugger. If a post-merge check ends without a result, the next tick runs it again.
+
+To catch silently skipped tests, a new worktree's test count is compared with the main checkout. Only the test command runs again there, not the typecheck. If the main checkout reports no test count while the worktree does, the reference is broken: the dispatcher then creates the worktree with `--no-compare` and notes that on the ticket. The implementer's own baseline runs on top of this on purpose. Files ignored by Git inside a worktree are throwaway; removing the worktree does not keep them.
+
+A tick reads at most 2000 Linear issues per project; with more, it stops with a read error and carries out nothing.
 
 ## State
 

@@ -123,8 +123,15 @@ elif cmd == "send":
     save()
     print(json.dumps({"turn": 1}))
 elif cmd == "events":
-    for _ in range(int(st.get("events", 1))):
-        print(json.dumps({"event": {"kind": "status"}}), flush=True)
+    lines = ['{"heartbeat": true}'] * int(st.get("events_heartbeats", 0))
+    lines += [json.dumps({"event": {"kind": "status"}})] * int(st.get("events", 1))
+    if lines:   # ein Block: Herzschläge und Ereignisse kommen in einem Lesen an
+        sys.stdout.write("\n".join(lines) + "\n"); sys.stdout.flush()
+    if st.get("events_partial"):   # halbe Zeile ohne Zeilenende (nach events_partial_delay s), danach Stille
+        time.sleep(float(st.get("events_partial_delay", 0)))
+        sys.stdout.write('{"event": '); sys.stdout.flush()
+    if st.get("events_close"):     # Ausgabe zu, Prozess läuft weiter
+        os.close(1)
     time.sleep(float(st.get("events_sleep", 30)))
 else:
     print("unbekannt", file=sys.stderr); sys.exit(2)
@@ -157,12 +164,18 @@ if cmd == "api graphql":
         print("Could not resolve to a Repository", file=sys.stderr); sys.exit(1)
     import re
     query = next((a[6:] for a in args if a.startswith("query=")), "")
-    for node in (repo.get("pullRequests") or {}).get("nodes") or []:
-        for key in ("comments", "reviews"):   # Fenster wie GitHub: first = älteste, last = neueste
-            m = re.search(key + r"\((first|last): (\d+)\)", query)
-            if m and isinstance(node.get(key), dict):
-                n, items = int(m.group(2)), node[key]["nodes"]
-                node[key] = {"nodes": items[:n] if m.group(1) == "first" else items[-n:]}
+    # PR-Listen wie GitHub: je Alias nach Status gefiltert und auf first: N gekürzt (neueste zuerst)
+    every = (repo.get("pullRequests") or {}).get("nodes") or []
+    for alias, n, states in re.findall(r"(?:(\w+): )?pullRequests\(first: (\d+), states: \[?([A-Z, ]+)\]?", query):
+        wanted = [s.strip() for s in states.split(",")]
+        repo[alias or "pullRequests"] = {"nodes": [dict(p) for p in every if p.get("state") in wanted][:int(n)]}
+    for conn in [v for v in repo.values() if isinstance(v, dict) and isinstance(v.get("nodes"), list)]:
+        for node in conn["nodes"]:
+            for key in ("comments", "reviews"):   # Fenster wie GitHub: first = älteste, last = neueste
+                m = re.search(key + r"\((first|last): (\d+)\)", query)
+                if m and isinstance(node.get(key), dict):
+                    n, items = int(m.group(2)), node[key]["nodes"]
+                    node[key] = {"nodes": items[:n] if m.group(1) == "first" else items[-n:]}
     print(json.dumps({"data": {"repository": repo}}))
 elif args[0] == "api" and args[1] in st.get("rest", {}):
     print(json.dumps(st["rest"][args[1]]))
@@ -207,9 +220,11 @@ def gh_note(login, at_ms, body="Bitte anders lösen.", n=1, review=False):
 
 
 def pr(number, branch, head="h1", state="OPEN", ci="SUCCESS", paths=("src/app.py",), renamed=(),
-       mergeable="MERGEABLE", comments=(), reviews=()):
-    """renamed: neue Pfade, die GitHub als Umbenennung meldet (changeType RENAMED)."""
+       mergeable="MERGEABLE", comments=(), reviews=(), cross=False, base="main"):
+    """renamed: neue Pfade, die GitHub als Umbenennung meldet (changeType RENAMED).
+    cross: PR aus einem Fork; base: Zielzweig des PRs."""
     return {"number": number, "headRefName": branch, "headRefOid": head, "state": state, "mergeable": mergeable,
+            "isCrossRepository": cross, "baseRefName": base,
             "comments": {"nodes": list(comments)}, "reviews": {"nodes": list(reviews)},
             "files": {"totalCount": len(paths), "nodes": [
                 {"path": p, "changeType": "RENAMED" if p in renamed else "MODIFIED"} for p in paths]},
@@ -217,7 +232,7 @@ def pr(number, branch, head="h1", state="OPEN", ci="SUCCESS", paths=("src/app.py
 
 
 def repo_data(sha="m1", ci="SUCCESS", merged=0, prs=()):
-    return {"defaultBranchRef": {"target": {"oid": sha, "statusCheckRollup": {"state": ci} if ci else None}},
+    return {"defaultBranchRef": {"name": "main", "target":{"oid": sha, "statusCheckRollup": {"state": ci} if ci else None}},
             "merged": {"totalCount": merged}, "pullRequests": {"nodes": list(prs)}}
 
 

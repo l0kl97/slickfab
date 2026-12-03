@@ -629,6 +629,31 @@ class WorktreeTest(unittest.TestCase):
         self.assertFails(r, "Haupt-Checkout steht auf", "--no-compare")
         self.assertNoTrace(p, "ex-26")
 
+    def test_reference_run_repeats_only_the_test_command(self):
+        p = self.project()
+        p.write("typecheck.sh", 'case "$(pwd -P)" in */demo) touch ../typecheck-im-haupt-checkout;; esac\n')
+        p.write(".slickrails/config.sh", 'CHECK_TYPECHECK="sh typecheck.sh"\n'
+                                         'CHECK_TEST="python3 -m unittest discover -s tests"\n')
+        p.git(p.main, "add", "-A")
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "typecheck")
+        p.git(p.main, "push", "-q", "origin", "main")
+        r = p.run("add", "ex-30")
+        self.assertOk(r)
+        self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(p.tmp, "typecheck-im-haupt-checkout")),
+                         "Typecheck lief im Vergleichslauf mit")
+
+    def test_reference_without_test_count_fails_with_no_compare_hint(self):
+        p = self.project()
+        check = 'case "$(pwd -P)" in */demo) echo kaputt;; *) echo "Ran 1 test";; esac'
+        r = p.run("add", "ex-31", "--check", check)
+        self.assertFails(r, "Haupt-Checkout", "--no-compare")
+        self.assertNoTrace(p, "ex-31")
+        # Gegenprobe: verrät keine der beiden Ausgaben eine Zahl, bleibt es bei der Warnung
+        r = p.run("add", "ex-32", "--check", "true")
+        self.assertOk(r)
+        self.assertIn("Testanzahl nicht erkennbar", r.stderr)
+
     def test_no_compare_skips_reference_run_with_warning(self):
         p = self.project()
         marker = os.path.join(p.tmp, "lief-im-haupt-checkout")

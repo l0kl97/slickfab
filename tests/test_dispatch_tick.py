@@ -152,6 +152,16 @@ class ExecuteEveryKind(unittest.TestCase):
         merges = [c for c in self.e.calls("gh") if c[:2] == ["pr", "merge"]]
         self.assertEqual(merges, [["pr", "merge", "5", "--repo", "o/alpha", "--squash", "--match-head-commit", "h5"]])
 
+    def test_merges_run_before_every_other_action(self):
+        # Ein Menschen-Gate, das während des Ticks dazukommt, soll keinen Merge mehr erleben, der
+        # erst nach Minuten Worktree-Arbeit an der Reihe wäre: Merges zuerst, sonst Planreihenfolge.
+        plan = [a["action"] for a in planned(self.r.stdout)]
+        done = [json.loads(l.split("ausführen: ", 1)[1])["action"] for l in self.e.log().splitlines()
+                if "ausführen: " in l]
+        self.assertEqual(plan.count("merge"), 1)
+        self.assertNotEqual(plan[0], "merge")   # sonst prüft der Test nichts
+        self.assertEqual(done, ["merge"] + [k for k in plan if k != "merge"])
+
     def test_label_ready_with_reason(self):
         self.assertIn(("uuid-EX-6", "L-ready"), self.e.linear.labels_set())
         self.assertTrue(any("Größe M" in c for c in self.e.linear.comments("EX-6")))
@@ -186,6 +196,72 @@ class ExecuteEveryKind(unittest.TestCase):
     def test_new_terminals_are_labelled_by_their_own_name(self):
         labelled = {c[1] for c in self.e.calls("hc") if c[0] == "label"}
         self.assertEqual(labelled - {"t2"}, {t["name"] for t in self.new})
+
+
+class MergeGate(unittest.TestCase):
+    """Review am echten Head, nur PRs aus dem eigenen Repo auf den Hauptzweig, alte offene PRs bleiben sichtbar."""
+
+    def setup(self, prs, auto_merge=True):
+        e = Env(self)
+        e.config["projects"]["alpha"]["auto_merge"] = auto_merge
+        e.linear.issues["Alpha"] = [
+            issue("EX-3", "In Progress", "started", files=["a3.py"], comments=[(marker("DONE"), B + 2)]),
+            issue("EX-5", "In Review", "started", files=["a5.py"], comments=[(marker("DONE", "MERGE"), B + 4)])]
+        e.gh["repos"]["o/alpha"] = repo_data(prs=prs)
+        e.hc["terminals"] = [term("t1", "EX-3", seq=B + 1), term("t4", "EX-5", seq=B + 1),
+                             term("t5", "EX-5", "reviewer", seq=B + 3, labels={"slickfab.head": "h5"})]
+        return e
+
+    def plan(self, e):
+        r = e.run("tick", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return [(a["action"], a.get("ticket"), a.get("pr")) for a in planned(r.stdout)
+                if a["action"] in ("start_reviewer", "merge")]
+
+    def test_fork_pr_or_foreign_base_with_ticket_branch_gets_no_review_and_no_merge(self):
+        own = self.plan(self.setup([pr(3, "ex-3", head="h3"), pr(5, "ex-5", head="h5")]))
+        self.assertEqual(own, [("start_reviewer", "EX-3", 3), ("merge", "EX-5", 5)])   # Gegenprobe
+        for kw in ({"cross": True}, {"base": "release"}):
+            with self.subTest(**kw):
+                e = self.setup([pr(3, "ex-3", head="h3", **kw), pr(5, "ex-5", head="h5", **kw)])
+                self.assertEqual(self.plan(e), [])
+
+    def test_merged_fork_pr_or_foreign_base_with_ticket_branch_triggers_nothing(self):
+        def acts(prs):
+            for p in prs:
+                p["mergedAt"] = "2026-01-01T00:00:00Z"   # lange her: Linear-Automatik hätte längst gezogen
+            r = self.setup(prs).run("tick", "--dry-run")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return [a for a in planned(r.stdout) if a.get("ticket") == "EX-5"]
+        merged = acts([pr(5, "ex-5", head="h5", state="MERGED")])
+        self.assertIn("PR gemergt", str(merged))   # Gegenprobe: eigener gemergter PR löst etwas aus
+        for kw in ({"cross": True}, {"base": "release"}):
+            with self.subTest(**kw):
+                self.assertEqual(acts([pr(5, "ex-5", head="h5", state="MERGED", **kw)]), acts([]))
+
+    def test_own_pr_wins_over_fork_pr_with_same_branch(self):
+        e = self.setup([pr(95, "ex-5", head="fremd", cross=True), pr(5, "ex-5", head="h5")])
+        self.assertEqual(self.plan(e), [("merge", "EX-5", 5)])
+
+    def test_old_open_pr_behind_100_newer_merged_ones_is_still_seen(self):
+        newer = [pr(100 + n, "other-%d" % n, state="MERGED") for n in range(100)]
+        e = self.setup(newer + [pr(3, "ex-3", head="h3")], auto_merge=False)
+        self.assertEqual(self.plan(e), [("start_reviewer", "EX-3", 3)])
+
+    def test_reviewer_gets_the_head_it_really_checks_out(self):
+        # Geplant wird mit dem Head aus dem Lesen; bis der Worktree steht, kann der PR weiter sein.
+        e = Env(self)
+        e.linear.issues["Alpha"] = [issue("EX-3", "In Progress", "started", files=["a3.py"],
+                                          comments=[(marker("DONE"), B + 2)])]
+        real, old = e.make_pr_head(3), "0" * 40
+        e.gh["repos"]["o/alpha"] = repo_data(prs=[pr(3, "ex-3", head=old)])
+        e.hc["terminals"] = [term("t1", "EX-3", seq=B + 1, cwd=e.repo)]
+        r = e.run("tick")
+        self.assertIn(("start_reviewer", old), [(a["action"], a.get("head")) for a in planned(r.stdout)])
+        t = one(self, started(e), **{"studio.issue": "EX-3", "studio.role": "reviewer"})
+        self.assertEqual(t["labels"]["slickfab.head"], real)
+        self.assertIn(real, t["argv"][-1])
+        self.assertNotIn(old, t["argv"][-1])
 
 
 def no_writes(test, e):
@@ -1016,6 +1092,19 @@ class NoCompare(unittest.TestCase):
         self.assertIn("ohne Vergleich der Testanzahl (--no-compare)", e.log())
         self.assertTrue(any("--no-compare" in c for c in e.linear.comments("EX-1")))
         one(self, started(e), **{"studio.issue": "EX-1"})
+        self.assertTrue(any("steht auf" in c for c in e.linear.comments("EX-1")))   # Grund aus slickfab-worktree
+
+    def test_broken_reference_names_the_real_reason_at_the_ticket(self):
+        # Haupt-Checkout am Startcommit und sauber, liefert aber keine Testanzahl (unversionierte Datei)
+        e = Env(self, check='CHECK_TEST="[ -f kaputt ] || echo Ran 1 test"')
+        todo(e, "EX-1")
+        open(os.path.join(e.repo, "kaputt"), "w").close()
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ex-1", e.worktrees())
+        note = [c for c in e.linear.comments("EX-1") if "--no-compare" in c]
+        self.assertTrue(note and "Referenz kaputt" in note[0], e.linear.comments("EX-1"))
+        self.assertNotIn("Startcommit", note[0])
 
 
 class FreshImplementer(unittest.TestCase):
@@ -1653,6 +1742,35 @@ class Watch(unittest.TestCase):
         todo(e, "EX-1")
         e.hc["events"], e.hc["events_sleep"] = 0, 30  # hc events läuft, meldet aber nichts
         self.assert_fallback_cadence(e)
+
+    def test_half_line_from_herdr_does_not_stall_the_fallback_tick(self):
+        e = Env(self)
+        todo(e, "EX-1")
+        e.hc["events"], e.hc["events_sleep"], e.hc["events_partial"] = 0, 30, True
+        self.assert_fallback_cadence(e)
+
+    def test_half_line_right_after_an_event_does_not_stall_the_fallback_tick(self):
+        # Die halbe Zeile kommt erst beim Sammeln nach dem Ereignis an
+        e = Env(self)
+        todo(e, "EX-1")
+        e.hc.update(events=1, events_sleep=30, events_partial=True, events_partial_delay=0.5)
+        self.assert_fallback_cadence(e)
+
+    def test_herdr_closing_its_output_but_running_on_does_not_stall_the_fallback_tick(self):
+        e = Env(self)
+        todo(e, "EX-1")
+        e.hc.update(events=0, events_sleep=30, events_close=True)
+        self.assert_fallback_cadence(e)
+
+    def test_heartbeats_alone_trigger_no_tick_but_with_an_event_they_do(self):
+        for events, ticks in ((0, 1), (1, 2)):   # nur Herzschläge: nur der Start-tick
+            with self.subTest(events=events):
+                e = Env(self)
+                todo(e, "EX-1")
+                e.hc.update(events=events, events_heartbeats=2, events_sleep=30)
+                times, err, code = run_watch(self, e, ticks, interval=60, limit=30, quiet=4)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(len(times), ticks)
 
     def test_fallback_tick_without_events(self):
         e = Env(self)

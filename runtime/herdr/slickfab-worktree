@@ -257,9 +257,11 @@ def ensure_comparable(main, want, start):
 def compare_with_main(checks, main, wt_output, timeout):
     """Laufen im Worktree weniger Tests als im Haupt-Checkout, wurden welche still übersprungen."""
     here = executed_tests(wt_output)
-    outs = [run(cmd, main, timeout, "Vergleichslauf im Haupt-Checkout", shell=True)[1]
-            for cmd in checks]
-    there = executed_tests("\n".join(outs))
+    # nur der Testbefehl (der letzte): ein Typecheck zählt keine Tests
+    there = executed_tests(run(checks[-1], main, timeout, "Vergleichslauf im Haupt-Checkout", shell=True)[1])
+    if here is not None and there is None:
+        raise Fail("Haupt-Checkout liefert keine Testanzahl (Worktree %d): Referenz kaputt, Vergleich nicht "
+                   "möglich. Haupt-Checkout reparieren oder ausdrücklich ohne Vergleich: --no-compare" % here)
     if here is None or there is None:
         log("WARNUNG: Testanzahl nicht erkennbar (Worktree %s, Haupt-Checkout %s); "
             "Vergleich auf übersprungene Tests nicht möglich" % (here, there))

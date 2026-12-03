@@ -957,10 +957,11 @@ class AfterMerge(unittest.TestCase):
 
     def test_dead_project_agent_is_watched_even_without_due_work(self):
         # main geprüft, grün, keine Retro fällig: der tote Agent wird trotzdem gemeldet (Review A2)
-        for role, issue in (("check", "slickfab"), ("debug", "slickfab"), ("retro", "slickfab"),
-                            ("verify", "EX-100")):
+        for role, issue in (("debug", "slickfab"), ("retro", "slickfab"), ("verify", "EX-100")):
             acts = decide(state(terminals=[terminal("c1", issue, role=role, status="dead")]))
             self.assertEqual([(a["action"], a["terminal"]) for a in acts], [("restart_agent", "c1")], role)
+        # check ist keine Agentenrolle: ein totes Terminal mit diesem Label wird nicht neu gestartet
+        self.assertEqual(decide(state(terminals=[terminal("c1", "slickfab", role="check", status="dead")])), [])
 
     def test_garbled_project_agent_reported_once(self):
         bad = terminal("c1", "slickfab", role="check", seq="x")
@@ -969,22 +970,22 @@ class AfterMerge(unittest.TestCase):
         self.assertEqual(kinds(acts), ["needs_human"])
 
     def test_project_agent_restart_cap_and_obsolete_terminals(self):
-        capped = [terminal("c1", "slickfab", role="check", status="dead", seq=1, **{"slickfab.restarts": "1"}),
-                  terminal("c2", "slickfab", role="check", status="dead", seq=2)]
+        capped = [terminal("c1", "slickfab", role="debug", status="dead", seq=1, **{"slickfab.restarts": "1"}),
+                  terminal("c2", "slickfab", role="debug", status="dead", seq=2)]
         self.assertEqual(kinds(decide(state(terminals=capped))), ["needs_human"])
-        obsolete = [terminal("c1", "slickfab", role="check", status="dead", seq=1),
-                    terminal("c2", "slickfab", role="check", status="done", seq=2)]
+        obsolete = [terminal("c1", "slickfab", role="debug", status="dead", seq=1),
+                    terminal("c2", "slickfab", role="debug", status="done", seq=2)]
         self.assertEqual(decide(state(terminals=obsolete)), [])
         # ein überholtes totes Terminal hält neue Arbeit nicht auf
         due = decide(state(terminals=obsolete, projects={"slickfab": project(main=main_())}))
         self.assertEqual(kinds(due), ["post_merge_check"])
 
     def test_dead_project_agent_restarts_once(self):
-        p = {"slickfab": project(main=main_())}
-        first = decide(state(terminals=[terminal("c1", "slickfab", role="check", status="dead")], projects=p))
+        p = {"slickfab": project(main=main_(checked="m2"))}
+        first = decide(state(terminals=[terminal("c1", "slickfab", role="debug", status="dead")], projects=p))
         self.assertEqual([(a["action"], a["terminal"], a["ticket"]) for a in first],
                          [("restart_agent", "c1", None)])
-        second = decide(state(terminals=[terminal("c1", "slickfab", role="check", status="dead",
+        second = decide(state(terminals=[terminal("c1", "slickfab", role="debug", status="dead",
                                                   **{"slickfab.restarts": "1"})], projects=p))
         self.assertEqual([(a["action"], a["ticket"]) for a in second], [("needs_human", None)])
 

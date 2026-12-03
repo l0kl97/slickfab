@@ -34,7 +34,7 @@ WAITING = ("working", "blocked")
 DEAD = "dead"
 MAX_RESTARTS = 1
 RETRO_EVERY = 10
-PROJECT_ROLES = ("check", "debug", "retro", "verify")
+PROJECT_ROLES = ("debug", "retro", "verify")
 CLOSED_STATUSES = ("Done", "Canceled", "Duplicate")
 GROUP_LABELS = ("slickfab:rework", "slickfab:ready", "slickfab:needs-human", "slickfab:replan")
 HALT_LABELS = ("slickfab:ready", "slickfab:needs-human", "slickfab:replan")
@@ -431,7 +431,7 @@ def _in_flight(t, terms, proj):
     return []
 
 
-def _is_report(body):
+def is_report(body):
     """Bericht einer Rolle (Marker-Block am Ende), kein Kommentar eines Menschen."""
     lines = body.rstrip().splitlines()
     return bool(lines) and lines[-1].startswith("SLICKFAB-STATUS:")
@@ -451,7 +451,7 @@ def _fresh_comments(t, terms, proj):
     since = _youngest(impls or terms)["seq"]
     return [c["url"] for c in sorted(pr.get("comments") or [], key=lambda c: (c["at"], c["url"]))
             if isinstance(c["author"], str) and c["author"].lower() in allowed and c["at"] > since
-            and not _is_report(c["body"])]
+            and not is_report(c["body"])]
 
 
 def _on_comments(t, terms, role, verdict, fresh):

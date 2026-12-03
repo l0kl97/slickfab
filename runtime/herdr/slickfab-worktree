@@ -244,14 +244,14 @@ def ensure_comparable(main, want, start):
     andere Tests als der Worktree."""
     _, head = git(["rev-parse", "HEAD"], main, "HEAD des Haupt-Checkouts")
     hint = ("Vergleich auf übersprungene Tests nicht möglich. Haupt-Checkout auf %s bringen "
-            "oder ausdrücklich ohne Vergleich: --no-compare" % start)
+            "oder ausdrücklich ohne Vergleich: --no-compare." % start)
     if head != want:
         raise Fail("Haupt-Checkout steht auf %s, der Worktree startet auf %s (%s). %s"
                    % (head[:12], want[:12], start, hint))
     _, dirty = git(["status", "--porcelain", "--untracked-files=no"], main,
                    "Änderungen im Haupt-Checkout prüfen")
     if dirty:
-        raise Fail("Haupt-Checkout hat Änderungen an eingecheckten Dateien:\n%s\n%s" % (dirty, hint))
+        raise Fail("Haupt-Checkout hat Änderungen an eingecheckten Dateien: %s. %s" % ("; ".join(dirty.splitlines()), hint))
 
 
 def compare_with_main(checks, main, wt_output, timeout):
@@ -261,7 +261,7 @@ def compare_with_main(checks, main, wt_output, timeout):
     there = executed_tests(run(checks[-1], main, timeout, "Vergleichslauf im Haupt-Checkout", shell=True)[1])
     if here is not None and there is None:
         raise Fail("Haupt-Checkout liefert keine Testanzahl (Worktree %d): Referenz kaputt, Vergleich nicht "
-                   "möglich. Haupt-Checkout reparieren oder ausdrücklich ohne Vergleich: --no-compare" % here)
+                   "möglich. Haupt-Checkout reparieren oder ausdrücklich ohne Vergleich: --no-compare." % here)
     if here is None or there is None:
         log("WARNUNG: Testanzahl nicht erkennbar (Worktree %s, Haupt-Checkout %s); "
             "Vergleich auf übersprungene Tests nicht möglich" % (here, there))

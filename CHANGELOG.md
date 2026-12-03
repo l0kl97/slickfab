@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- The bash guard blocks `hc` as a command for checking roles (reviewer, verifier, retro), even as a project check command and in any case: `hc send` types into any Herdr terminal and presses Enter. They report through PR or ticket comments. A script in the worktree that calls `hc` itself is not stopped by this (see the guard's limits).
+- The dispatcher reads a report whose status marker is followed directly by a closing code fence.
+- Error texts of `slickfab-worktree` end with a full stop before the dispatcher's note, and name the changed files on the same line.
+
 ## [0.2.0] - 2026-12-03
 
 First public release. It sums up everything built so far. The version stays below 1.0.0 while the autopilot is still in its pilot.

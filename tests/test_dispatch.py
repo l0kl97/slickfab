@@ -18,7 +18,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "runtime", "herdr"))
 
-from slickfab_dispatch import decide  # noqa: E402
+from slickfab_dispatch import decide, is_report  # noqa: E402
 
 BOT = "bot@example.com"
 KIM = "kim@example.com"
@@ -268,6 +268,23 @@ class Markers(unittest.TestCase):
 
     def test_marker_with_trailing_whitespace_is_read(self):
         self.assertEqual(kinds(self.finished(DONE + "\n\n  ")), ["start_reviewer"])
+
+    def test_closing_fence_right_after_marker_is_read(self):
+        # Eine Rolle setzt ihr ganzes Ergebnis in einen Codeblock; die schließende Zaunzeile folgt dem Marker.
+        for fence in ("```", "~~~", "  ```  "):
+            with self.subTest(fence=fence):
+                self.assertEqual(kinds(self.finished("```\n## Ergebnis\n" + DONE + "\n" + fence + "\n")),
+                                 ["start_reviewer"])
+                self.assertEqual(self.finished("```\n" + review_verdict("REWORK") + "\n" + fence, role="reviewer"),
+                                 self.finished(review_verdict("REWORK"), role="reviewer"))
+        for report in (DONE + "\n```\n```", DONE + "\n```python", "Fertig.\n```", DONE + "\n\n```",
+                       "SLICKFAB-STATUS: DONE\n```\nNoch ein Satz danach"):
+            with self.subTest(report=report):
+                self.assert_needs_human(self.finished(report), "Marker")
+        # Kommentare: nur ein Bericht mit Marker am Ende wird gelesen, auch im Codeblock
+        self.assertTrue(is_report("```\n" + DONE + "\n~~~\n"))
+        self.assertFalse(is_report("Fertig.\n```"))
+        self.assertFalse(is_report(DONE + "\n```\nDanach ein Satz"))
 
 
 def reviewed(verdict, status="DONE", rounds=0, labels=("S",), pr_=None, impl_status="done",

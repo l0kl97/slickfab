@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to slickfab are recorded in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and slickfab uses [Semantic Versioning](https://semver.org/). The version in `.claude-plugin/plugin.json` always matches the newest release below; Claude Code only offers an update when that version changes. How a release is made: [docs/releasing.md](docs/releasing.md).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-03
+
+First public release. It sums up everything built so far. The version stays below 1.0.0 while the autopilot is still in its pilot.
+
+### Added
+
+- 13 steps as Claude Code skills, from `fab` and `grill` to `verify` and `retro`, each with an input, a procedure, stop rules and a fixed result that names the next step.
+- Seven roles as fresh subagents (`planner`, `challenger`, `implementer`, `reviewer`, `debugger`, `verifier`, `retro`) plus the docs reader for `docs-lookup`.
+- Tracker contract for Linear (`tracker/linear.md`) and the project configuration `.slickfab/config` (`docs/project-config.md`).
+- Three operating modes with the same steps: manual, assisted and autopilot (`docs/operating-modes.md`). The autopilot dispatcher is built and dry-run tested, not yet in production use (`docs/autopilot.md`).
+- Pressure scenarios for every role, rerun with the English roles.
+- Works together with slickrails from slickrails 1.4.0: the check commands come from `.slickrails/config.sh`.
+- Test suite in GitHub Actions, with a fast mode (`sh tests/run.sh --fast`).
+- Contributing guide, security policy, pull request template and issue forms.
+- This changelog, a release checklist (`docs/releasing.md`) and an Update section in both READMEs.
+- Manual mode without a tracker: without `.slickfab/config`, `implement` takes a ticket given as text instead of stopping. A configured tracker that cannot be reached still stops it.
+- Manual mode without dead ends: `implement` continues on the same branch and pull request when the last review asked for rework, and stops with `BLOCKED` while a blocking ticket is not done.
+- Autopilot: it reports a merged pull request whose ticket stays open, verifies a spec again once a new fix ticket is done, accepts `BLOCKED` and `NEEDS_CONTEXT` from the reviewer, and `docs/autopilot.md` explains how to release a parked ticket.
+
+### Changed
+
+- English version: steps, roles, the tracker contract, templates and the user docs are in English. The README is also available in German; the development record under `docs/features/` and `docs/research/` stays German.
+- The version now lives only in `.claude-plugin/plugin.json`; the marketplace entry carries none of its own.
+- `verify` fetches first and checks the latest main branch, in a separate worktree if the checkout is not clean or not on it.
+- `fab` counts a review verdict only from a review result, and treats it as stale once the pull request has a newer commit than the one reviewed.
+- Slimmer role wrappers: they no longer copy the marker contract, and Herdr templates send a one-line start prompt instead of the whole wrapper.
+- The check-command contract names exactly the keys the steps run: `CHECK_TYPECHECK`, `CHECK_TEST` and `CHECK_LINT`.
+- `docs-lookup` takes the version pnpm pins for the project itself, and reports an unexpected `package-lock.json` as unreadable instead of crashing.
+- Autopilot dispatcher: merges run first in each tick, the reviewer is told the commit its worktree really has, and old open pull requests are no longer dropped behind newer ones.
+
+### Security
+
+- Roles started through Herdr start as plugin agents (`claude --agent slickfab:<role>`), so the bash guard of the checking roles applies there too.
+- The bash guard reads the allowed check commands from `origin/HEAD`, not from a working tree, so a pull request cannot unlock commands for itself by editing `.slickrails/config.sh`.
+- The autopilot ignores pull requests from forks and pull requests against a branch other than the default one; a branch name alone no longer ties a pull request to a ticket.
+- `SECURITY.md` says that the guards limit the agent, not the code under review, and names a known macOS limit with branch names that differ only in case.
+
+[Unreleased]: https://github.com/l0kl97/slickfab/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/l0kl97/slickfab/releases/tag/v0.2.0

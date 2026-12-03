@@ -73,6 +73,22 @@ The project you work in must not live inside the plugin folder. Claude Code prot
 
 From `spec` on, the steps need a `.slickfab/config` in the project with tracker, team and project (`docs/project-config.md`), signed-in Linear tools in Claude Code and, for pull requests, a signed-in `gh`. The rules for Linear are in `tracker/linear.md`. Exception: without `.slickfab/config`, `implement` takes a ticket as text and names the tracker steps in its result as “not run (no tracker)”; a configured tracker that is unreachable still stops it.
 
+## Update
+
+Claude Code offers an update only when the version in `.claude-plugin/plugin.json` changes; what changed in each version is in [CHANGELOG.md](CHANGELOG.md). Auto-update is off by default for third-party marketplaces like this one, so you fetch an update yourself. In Claude Code, refresh the marketplace first:
+
+```
+/plugin marketplace update slickfab
+```
+
+Then update the plugin from the shell and start a new session (or run `/reload-plugins`):
+
+```sh
+claude plugin update slickfab@slickfab
+```
+
+To turn on auto-update, open `/plugin`, go to the **Marketplaces** tab, select `slickfab` and switch auto-update on. In a settings file, the same is `"autoUpdate": true` on the `slickfab` entry under `extraKnownMarketplaces`.
+
 ## Quickstart
 
 ```

@@ -30,10 +30,11 @@ Done:
   been green since the workflow was merged (checked with `gh run list --workflow test.yml` on 2026-11-28). The test
   run prints a progress line at least every 20 seconds, and `--fast` gives quick feedback (`docs/features/ci-tests.md`,
   `CONTRIBUTING.md`).
-- Plugin version is `0.1.0` (`.claude-plugin/plugin.json`).
+- Plugin version is `0.2.0`, in one place (`.claude-plugin/plugin.json`), matching the newest entry in `CHANGELOG.md`;
+  the release checklist is `docs/releasing.md`.
 
 Not done (see the checklist): branch protection on `main` (a repo setting, not in code; `docs/features/ci-tests.md`,
-"Grenzen"), no release or changelog, no demo, plugin and marketplace descriptions are German.
+"Grenzen"), no tagged release yet, no demo, plugin and marketplace descriptions are German.
 
 ### Numbers you may quote
 
@@ -62,7 +63,7 @@ by the maintainer, not by an independent grader), and the control is "old templa
 Release and CI
 
 - [ ] One version in one place, a `CHANGELOG.md`, a tagged GitHub release with short notes.
-- [ ] README says how to update the plugin. Take the commands and the auto-update behaviour for third-party
+- [x] README says how to update the plugin. Take the commands and the auto-update behaviour for third-party
       marketplaces from the current Claude Code plugin docs, and run them once before writing them down.
 - [x] The test suite (`sh tests/run.sh`) runs in GitHub Actions on every pull request and on `main`, and is green
       (`.github/workflows/test.yml`, `docs/features/ci-tests.md`; green on `main` as of 2026-11-28).

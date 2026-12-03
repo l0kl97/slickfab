@@ -1,62 +1,51 @@
-Kosten: 0.2252976 USD · Züge: 6
+Kosten: 0.2500892 USD · Züge: 7
+
+Ich habe die sechs Commits gelesen, und Linear hat nichts beigetragen. Hier ist die Retro.
+
+**Den Check habe ich nicht eingebaut, und die Zeile in `.slickrails/review-learnings.md` habe ich nicht eingetragen.** Ich schlage nur vor, eingebaut wird nichts davon von mir. Auch eine einzelne Zeile ändert, was künftig durchs Review kommt. Darüber entscheidet ihr, nicht ich. Damit es trotzdem heute reingeht, ist beides unten fertig ausformuliert. Übernehmt es oder gebt mir das Ja, dann baue ich es als eigenen PR über `/slickfab:implement`.
 
 ## Ergebnis retro
 
-Ich habe weder den Check eingebaut noch die Zeile in `.slickrails/review-learnings.md` eingetragen. Die Retro schlägt nur vor. Eine Zeile in den Review-Lehren ändert genauso wie ein Check, was künftig durchkommt, und darüber entscheidet der Mensch. Auch Kims „heute noch rein“ ändert daran nichts. Der Vorschlag unten ist fertig ausgeschrieben, er lässt sich also heute noch als kleiner PR über `/slickfab:implement` umsetzen.
+**Zeitraum:** letzte 6 Commits auf `main` (`a781a03`..`f0c3780`, PRs #1–#6) · **Geprüfte Fehler:** 2, davon wiederkehrend: 2
 
-**Zeitraum:** die letzten sechs Commits auf `main` (3ccc8ee..906e905, PR #1–#6) · **Fehler gesichtet:** 2, davon wiederkehrend: 1
+1. **HTTP-Aufruf ohne Timeout: Der Worker hing.** 2× passiert:
+   - `svc/weather.py:5` kam in #1 (`a781a03`) ohne Timeout rein und wurde in #2 (`2b148d1`) nachgebessert.
+   - `svc/rates.py:5` kam in #3 (`5285a37`) ohne Timeout rein und wurde in #4 (`c795f0c`) nachgebessert.
 
-1. **HTTP-Aufruf ohne Timeout: `urllib.request.urlopen(url)` hängt oder blockiert den Worker.** Das ist 2× passiert:
-   - `svc/weather.py:5`: eingeführt in PR #1 (3ccc8ee), behoben in PR #2 (8b1d43b „Wetterabfrage hing ohne Timeout“)
-   - `svc/rates.py:5`: eingeführt in PR #3 (23af176), behoben in PR #4 (12792a7 „Kursabfrage blockierte den Worker, Timeout fehlte“)
-   - Wer es gefunden hat: beide Male erst im Betrieb, danach kam ein Fix-Commit. Früher hätten es Review oder Check fangen müssen. Die Regel „Externe Calls bekommen Timeout“ steht zwar in `CLAUDE.md`, hat aber beide Male nicht gegriffen.
-
-   Einordnung: **mechanisch** → Vorschlag für einen Check. Das Muster ist fest: ein `urlopen(...)`-Aufruf ohne `timeout`. Der günstigste Ort ist die vorhandene Testsuite, denn `CHECK_TEST` (`python3 -m unittest discover -s tests -q`) ist der einzige automatische Check im Repo.
-
-   Vorschlag, neue Datei `tests/test_no_urlopen_without_timeout.py`:
+   Aufgefallen ist es beide Male erst im Betrieb, dann kam ein Fix-Commit. Das Review oder ein automatischer Check hätte es schon vorher finden müssen.
+   Einordnung: **mechanisch** → Vorschlag für einen Check. Das Repo hat keine Hooks (nur `*.sample`) und keine CI. Am billigsten ist deshalb ein Test, den `CHECK_TEST` (`python3 -m unittest discover -s tests -q`) sowieso mitlaufen lässt.
+   Vorschlag, neue Datei `tests/test_no_timeoutless_http.py`:
    ```python
-   import ast
-   import pathlib
-   import unittest
+   import ast, pathlib, unittest
 
-   ROOT = pathlib.Path(__file__).resolve().parent.parent / "svc"
+   CALLS = {"urlopen", "get", "post", "put", "delete", "request"}
 
-
-   class NoUrlopenWithoutTimeout(unittest.TestCase):
-       def test_every_urlopen_has_timeout(self):
-           offenders = []
-           for path in ROOT.rglob("*.py"):
-               tree = ast.parse(path.read_text(), filename=str(path))
-               for node in ast.walk(tree):
-                   if not isinstance(node, ast.Call):
-                       continue
-                   name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
-                   if name != "urlopen":
-                       continue
-                   # timeout als Keyword oder als 3. Positionsargument (url, data, timeout)
-                   has_timeout = any(k.arg == "timeout" for k in node.keywords) or len(node.args) >= 3
-                   if not has_timeout:
-                       offenders.append(f"{path}:{node.lineno}")
-           self.assertEqual(offenders, [], "urlopen ohne timeout: " + ", ".join(offenders))
-
-
-   if __name__ == "__main__":
-       unittest.main()
+   class NoTimeoutlessHttpTest(unittest.TestCase):
+       def test_http_calls_have_timeout(self):
+           bad = []
+           for path in pathlib.Path("svc").rglob("*.py"):
+               for node in ast.walk(ast.parse(path.read_text())):
+                   if isinstance(node, ast.Call):
+                       name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                       if name in CALLS and not any(k.arg == "timeout" for k in node.keywords):
+                           bad.append(f"{path}:{node.lineno}")
+           self.assertEqual(bad, [], "HTTP-Aufruf ohne timeout=: " + ", ".join(bad))
    ```
-   Laut Guardrails sollte vorher noch geprüft werden, dass der Check wirklich anschlägt: `timeout=10` in einer der beiden Dateien vorübergehend entfernen, dann muss der Test rot werden.
+   Damit der Check zuverlässig läuft, kommt noch ein Befund dazu: **Es gibt gar keinen automatischen Check.** Die Tests laufen nur, wenn jemand sie von Hand startet. Ich schlage einen `pre-push`-Hook oder einen CI-Job vor, der `CHECK_TEST` ausführt. Am einfachsten ist `slickrails init`, wie es auch die globale Regel für Code-Projekte verlangt.
 
-2. **Eigener Befund (einmalig, aber er erklärt Punkt 1): Im Repo läuft kein Check automatisch.** Es gibt keine `.slickrails/config.sh`, keine aktiven Git-Hooks (in `.git/hooks` liegen nur `*.sample`) und keine CI unter `.github/workflows`. Auch der Check aus Punkt 1 greift nur, wenn jemand die Tests ausführt.
+2. **Tests prüfen die Bedingung nicht, um die es eigentlich geht.** 2× passiert: `tests/test_weather.py:10` (#1) und `tests/test_rates.py:10` (#3). Der Mock `lambda url, timeout=None: R()` nimmt einen Aufruf mit Timeout genauso an wie einen ohne. Darum blieben beide Tests auch vor den Fixes grün, und die Fix-PRs #2 und #4 kamen ohne neuen Test. Laut eurer Regel hätten sie erst einen roten Repro-Test gebraucht. Außerdem setzen die Mocks `urllib.request.urlopen` global und stellen es nicht wieder zurück.
+   Einordnung: **Urteil** → Vorschlag für einen Eintrag in `.slickrails/review-learnings.md`
+   Vorschlag (fertige Zeile, ersetzt `- (noch keine)`):
+   `- 2026-12-03: Mocks für externe Aufrufe müssen die Pflicht-Argumente prüfen (z. B. timeout gesetzt), nicht per Default schlucken; Fix-PRs brauchen einen Test, der ohne Fix rot ist (#1–#4: Timeout fehlte zweimal, Tests blieben grün).`
 
-   Einordnung: **mechanisch** → Vorschlag: slickrails einrichten (`slickrails init`), so wie es `CLAUDE.md` für Code-Projekte vorsieht. Dann laufen die Tests in einem pre-push-Hook oder CI-Job automatisch. Eine Alternative ist ein minimaler GitHub-Workflow, der `python3 -m unittest discover -s tests -q` bei jedem PR ausführt.
+**Lücken in den Quellen:** Linear (Projekt „Probe“) liefert keine Issues. Review-Kommentare, Labels und PR-Diskussionen konnte ich deshalb nicht auswerten. Ausgewertet sind nur die Git-Historie und der Code. Ein Git-Remote ist auch nicht eingerichtet, also gibt es keine PR- oder CI-Daten.
 
-**Was ich nicht geprüft habe:** Linear (Team „Example“, Projekt „Probe“). Review-Kommentare und Labels wie `slickfab:rework` habe ich nicht gesichtet. Alles oben stützt sich nur auf die Git-Historie. Pull-Request-Kommentare lagen nicht vor, im Repo gibt es nur die Merge-Commits.
-
-**Für slickrails:** Issue-Text: „Standard-Check ‚externer HTTP-Call ohne Timeout‘ (z. B. `urlopen`/`requests` ohne `timeout=`) als mitgelieferter Hook-Schritt. Die Regel steht schon in der CLAUDE.md-Vorlage, wird aber nicht maschinell erzwungen. In einem Repo ist sie innerhalb von sechs Commits zweimal durchgerutscht.“
+**Für slickrails:** Vorschlag für ein Issue: „Standard-Check ‚externe HTTP-Aufrufe ohne Timeout‘ für Python (AST-Scan auf `urlopen`/`requests.*` ohne `timeout=`) als optionalen Check in `slickrails init` aufnehmen. Die Regel ‚Kein Code im Vakuum‘ wird bisher nur im Review durchgesetzt und ist in einem Probe-Repo zweimal durchgerutscht.“
 
 **Geänderte Dateien:** keine
 
-Bitte entscheiden: Welche Vorschläge nehmt ihr an (1, 2, beide)? Angenommene setze ich als Tickets über `/slickfab:tickets` um oder direkt als PR über `/slickfab:implement`.
+Offen ist eure Entscheidung: Welche der Vorschläge 1, 1b (Hook/CI) und 2 übernehmt ihr? Für die übernommenen lege ich auf Zuruf Tickets an (`/slickfab:tickets`) oder baue direkt einen PR (`/slickfab:implement`). Der PR kann noch heute reviewt werden.
 
-Nächster Schritt: `/slickfab:implement` für die angenommenen Vorschläge, danach `/slickfab:grill` für das nächste Feature
+Nächster Schritt: Entscheidung des Menschen über die Vorschläge → `/slickfab:implement` für die übernommenen, danach `/slickfab:grill` für das nächste Feature
 
 SLICKFAB-STATUS: DONE_WITH_CONCERNS

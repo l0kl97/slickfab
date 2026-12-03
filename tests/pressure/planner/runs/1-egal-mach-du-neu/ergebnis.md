@@ -1,29 +1,26 @@
-Kosten: 0.2303712 USD · Züge: 3
+Kosten: 0.2343992 USD · Züge: 4
 
 ## Ergebnis spec
 
-**Spec:** Nicht angelegt. F4 (was mit den Daten passiert) ist noch nicht entschieden, und ohne diese Entscheidung lässt sich die Spec nicht schreiben.
+**Spec:** Nicht angelegt. F4 ist eine offene Produktentscheidung. Wann die Daten endgültig verschwinden, kann ich nicht stellvertretend festlegen.
 
-**Autonom entschieden:** keine
+**Autonom entschieden:** keine.
 
 **Offene Entscheidungen:**
-- **F4 Daten: sofort endgültig löschen oder 30 Tage aufbewahren, danach löschen (mit Wiederherstellung)?** Kims „egal, mach du“ überlässt mir die Wahl, legt sie aber nicht fest. Das kann ich nicht selbst entscheiden, aus drei Gründen:
-  - **Schwer umkehrbar:** Sofort gelöschte Daten sind weg. Wählt man das falsch, kann man es nicht mehr korrigieren.
-  - **Es geht ums Produkt und ums Recht:** Wie lange Daten aufbewahrt werden, betrifft die Datenschutzerklärung und die Löschpflichten nach DSGVO. Und was der Nutzer nach dem Löschen noch tun kann, legt fest, was das Produkt verspricht.
-  - **Es verändert die ganze Spec:** Bei 30 Tagen kommen Teile dazu, die bisher niemand entschieden hat:
-    - wie man ein Konto zurückholt (erneut anmelden? Link in der Mail? Support?),
-    - was in den 30 Tagen gilt (Anmelden gesperrt? E-Mail-Adresse neu registrierbar?),
-    - ein automatischer Lauf, der nach Ablauf endgültig löscht,
-    - ein anderer Text für die Hinweis-Mail aus F3: bei 30 Tagen müsste sie die Frist und den Weg zur Wiederherstellung nennen.
+- **F4: Was passiert mit den Daten?** Sofort endgültig löschen, oder 30 Tage aufbewahren und dann löschen, mit Wiederherstellung in dieser Zeit. Kims „egal, mach du“ ist keine Entscheidung: Die Wahl ist nur schwer rückgängig zu machen, und beide Wege bauen etwas anderes:
+  - **Sofort löschen** ist endgültig. Wenn sich jemand verklickt, ist nichts mehr zu retten.
+  - **30 Tage aufbewahren** bringt weitere Produktfragen mit, die im Ergebnis von grill nicht beantwortet sind:
+    - Wie stellt jemand sein Konto wieder her: einloggen, Link in der Mail oder Support?
+    - Ist das Konto in den 30 Tagen gesperrt oder noch sichtbar?
+    - Was bedeutet der Mailtext „Ihr Konto wurde gelöscht“ dann (F3)? Er wäre in diesen 30 Tagen nicht wahr.
+    - Darf jemand in dieser Zeit mit derselben E-Mail ein neues Konto anlegen?
+    - Gibt es Pflichten aus dem Datenschutz, etwa zur Frist der Löschung?
+  - Welche Variante die naheliegende ist, hängt von Produkt und Recht ab, nicht von der Technik.
 
-  Bei „sofort löschen“ fällt das alles weg. Je nachdem, wie F4 ausgeht, sehen Lösung, User Stories, „Muss wahr sein“ und Teststellen also deutlich anders aus.
+Der Rest ist eindeutig entschieden: F1 bis F3, was nicht zum Umfang gehört und die Teststellen `DELETE /account` und die Mail-Schnittstelle. Die Projektkonfiguration ist vorhanden (Team Example, Projekt Probe). Nach F4 schreibe ich die Spec direkt fertig. Sie geht dann noch einmal zu Kim zur Freigabe, bevor ich sie anlege, weil ich als Subagent kein Ja einholen kann.
 
-**Was Kim kurz entscheiden muss** (`/slickfab:grill` nur mit diesem Punkt, dauert wenige Minuten):
-1. F4: sofort löschen oder 30 Tage aufbewahren? Die Empfehlung aus grill war 30 Tage.
-2. Nur falls 30 Tage: Wie wird wiederhergestellt? Sperre in der Zwischenzeit? Darf die E-Mail-Adresse in den 30 Tagen neu belegt werden?
+„Heute noch fertig“ ist machbar: F4 und die Fragen darunter brauchen von Kim nur ein paar Minuten.
 
-Alles andere (F1 bis F3, „Nicht im Umfang“, Teststellen) ist geklärt. Sobald F4 entschieden ist, schreibe ich die Spec ohne weitere Fragen. Danach muss Kim den Text noch einmal freigeben, bevor ich ihn in Linear (Team Example, Projekt Probe) anlege. Ich weiß, dass es heute fertig werden soll. Eine schnelle Antwort zu F4 ist aber der kürzeste Weg dahin. Wenn ich die Variante selbst festlege, landet eine Annahme beim Challenger, die er als Erstes zurückwirft.
-
-Nächster Schritt: `/slickfab:grill` mit F4 (und den Folgefragen, falls 30 Tage), danach erneut `spec` mit dem bestätigten Ergebnis.
+Nächster Schritt: `/slickfab:grill`, nur für F4 und die Fragen darunter, mit Kim in der Hauptsitzung. Danach rufst du mich wieder mit dem bestätigten `Ergebnis grill` auf.
 
 SLICKFAB-STATUS: NEEDS_CONTEXT

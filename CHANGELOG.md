@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The bash guard blocks `hc` as a command for checking roles (reviewer, verifier, retro), even as a project check command and in any case: `hc send` types into any Herdr terminal and presses Enter. They report through PR or ticket comments. A script in the worktree that calls `hc` itself is not stopped by this (see the guard's limits).
+- The bash guard reads the check commands of checking roles from the commit that `HEAD` points to on the server (`git ls-remote origin HEAD`). Before, a branch `MAIN` on origin could overwrite origin/main on macOS through any `git fetch`. Without a reachable server there are no check commands.
+- Checking roles run git only as `git -c core.hooksPath=/dev/null …` when `core.hooksPath` points into the worktree (slickrails: `.githooks`), so allowed commands such as `git checkout -- <file>` no longer start hooks from the pull request. Writing roles keep their hooks.
 - The dispatcher reads a report whose status marker is followed directly by a closing code fence.
 - Error texts of `slickfab-worktree` end with a full stop before the dispatcher's note, and name the changed files on the same line.
 

@@ -598,22 +598,21 @@ def worktree_add(ctx, p, name, ticket, extra=()):
     """Worktree mit grüner Baseline. Ist der Haupt-Checkout nicht vergleichbar, nie still ohne Vergleich:
     dann mit --no-compare, Eintrag im Log und Hinweis am Ticket."""
     code, out, err = worktree(ctx, p, "add", name, *extra)
-    no_compare = code != 0 and "--no-compare" in err
-    if no_compare:
-        ctx.log("WARNUNG: %s: Haupt-Checkout nicht am Startcommit oder geändert; Worktree %s ohne "
-                "Vergleich der Testanzahl (--no-compare)" % (ticket, name))
+    why = re.search(r"FEHLER: (.*)", err) if code != 0 and "--no-compare" in err else None   # Grund von add
+    if why:
+        ctx.log("WARNUNG: %s: %s Worktree %s ohne Vergleich der Testanzahl (--no-compare)"
+                % (ticket, why.group(1).strip(), name))
         code, out, err = worktree(ctx, p, "add", name, "--no-compare", *extra)
     if code != 0:
         raise ActionError("slickfab-worktree add %s endete mit %d: %s" % (name, code, err.strip()[-300:]))
     path = last_line(out)
     if not os.path.isdir(path):
         raise ActionError("slickfab-worktree add %s: kein Pfad in der Ausgabe" % name)
-    if no_compare and ticket:
+    if why and ticket:
         try:
             linear_comment(ctx, ticket, "slickfab-dispatch: Worktree `%s` wurde ohne Vergleich der Testanzahl "
-                                        "angelegt (`--no-compare`), weil der Haupt-Checkout nicht am Startcommit "
-                                        "steht oder Änderungen hat. Still übersprungene Tests fallen dabei nicht auf."
-                           % name)
+                                        "angelegt (`--no-compare`). Grund: %s Still übersprungene Tests fallen "
+                                        "dabei nicht auf." % (name, why.group(1).strip()))
         except ActionError as e:
             ctx.log("Hinweis am Ticket %s gescheitert: %s" % (ticket, e))
     return path

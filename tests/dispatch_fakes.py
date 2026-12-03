@@ -123,10 +123,15 @@ elif cmd == "send":
     save()
     print(json.dumps({"turn": 1}))
 elif cmd == "events":
-    for _ in range(int(st.get("events", 1))):
-        print(json.dumps({"event": {"kind": "status"}}), flush=True)
-    if st.get("events_partial"):   # halbe Zeile ohne Zeilenende, danach Stille
+    lines = ['{"heartbeat": true}'] * int(st.get("events_heartbeats", 0))
+    lines += [json.dumps({"event": {"kind": "status"}})] * int(st.get("events", 1))
+    if lines:   # ein Block: Herzschläge und Ereignisse kommen in einem Lesen an
+        sys.stdout.write("\n".join(lines) + "\n"); sys.stdout.flush()
+    if st.get("events_partial"):   # halbe Zeile ohne Zeilenende (nach events_partial_delay s), danach Stille
+        time.sleep(float(st.get("events_partial_delay", 0)))
         sys.stdout.write('{"event": '); sys.stdout.flush()
+    if st.get("events_close"):     # Ausgabe zu, Prozess läuft weiter
+        os.close(1)
     time.sleep(float(st.get("events_sleep", 30)))
 else:
     print("unbekannt", file=sys.stderr); sys.exit(2)

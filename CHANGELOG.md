@@ -16,7 +16,7 @@ First public release. It sums up everything built so far. The version stays belo
 - Seven roles as fresh subagents (`planner`, `challenger`, `implementer`, `reviewer`, `debugger`, `verifier`, `retro`) plus the docs reader for `docs-lookup`.
 - Tracker contract for Linear (`tracker/linear.md`) and the project configuration `.slickfab/config` (`docs/project-config.md`).
 - Three operating modes with the same steps: manual, assisted and autopilot (`docs/operating-modes.md`). The autopilot dispatcher is built and dry-run tested, not yet in production use (`docs/autopilot.md`).
-- Pressure scenarios for every role, rerun with the English roles.
+- Pressure scenarios for every role, rerun with the English roles. Before this release, one scenario per role ran again on the release state; all seven roles held (`docs/features/pressure-szenarien.md`).
 - Works together with slickrails from slickrails 1.4.0: the check commands come from `.slickrails/config.sh`.
 - Test suite in GitHub Actions, with a fast mode (`sh tests/run.sh --fast`).
 - Contributing guide, security policy, pull request template and issue forms.
@@ -33,7 +33,7 @@ First public release. It sums up everything built so far. The version stays belo
 - `fab` counts a review verdict only from a review result, and treats it as stale once the pull request has a newer commit than the one reviewed.
 - Slimmer role wrappers: they no longer copy the marker contract, and Herdr templates send a one-line start prompt instead of the whole wrapper.
 - The check-command contract names exactly the keys the steps run: `CHECK_TYPECHECK`, `CHECK_TEST` and `CHECK_LINT`.
-- `docs-lookup` takes the version pnpm pins for the project itself, and reports an unexpected `package-lock.json` as unreadable instead of crashing.
+- `docs-lookup` takes the version pnpm pins for the project itself, and reports a `package-lock.json` with an unexpected structure as unreadable instead of crashing.
 - Autopilot dispatcher: merges run first in each tick, the reviewer is told the commit its worktree really has, and old open pull requests are no longer dropped behind newer ones.
 
 ### Security

@@ -82,9 +82,17 @@ def _is_dispatch(term):
     return labels.get(DISPATCH_LABEL[0]) == DISPATCH_LABEL[1]
 
 
+def _lines(text):
+    """Zeilen eines Berichts; steht das Ergebnis im Codeblock, zählt die Zaunzeile direkt nach dem Marker nicht."""
+    lines = (text or "").rstrip().splitlines()
+    if len(lines) > 1 and lines[-1].strip() in ("```", "~~~") and lines[-2].startswith("SLICKFAB-STATUS:"):
+        lines.pop()
+    return lines
+
+
 def parse_marker(report, role):
     """(status, verdict, fehler). Genau die Zeilen aus tracker/linear.md, nichts danach."""
-    lines = (report or "").rstrip().splitlines()
+    lines = _lines(report)
     if not lines:
         return None, None, "kein Marker in der Rückmeldung"
     m = STATUS_RE.match(lines[-1])
@@ -433,7 +441,7 @@ def _in_flight(t, terms, proj):
 
 def is_report(body):
     """Bericht einer Rolle (Marker-Block am Ende), kein Kommentar eines Menschen."""
-    lines = body.rstrip().splitlines()
+    lines = _lines(body)
     return bool(lines) and lines[-1].startswith("SLICKFAB-STATUS:")
 
 

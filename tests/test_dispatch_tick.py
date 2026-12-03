@@ -1093,6 +1093,19 @@ class NoCompare(unittest.TestCase):
         self.assertTrue(any("--no-compare" in c for c in e.linear.comments("EX-1")))
         one(self, started(e), **{"studio.issue": "EX-1"})
         self.assertTrue(any("steht auf" in c for c in e.linear.comments("EX-1")))   # Grund aus slickfab-worktree
+        self.assertTrue(any("--no-compare. Still" in c for c in e.linear.comments("EX-1")), e.linear.comments("EX-1"))
+
+    def test_dirty_main_checkout_names_files_and_hint_at_the_ticket(self):
+        # Der Grund steht in einer Zeile: geänderte Datei und Hinweis, getrennt vom Satz des Dispatchers.
+        e = Env(self, check='CHECK_TEST="echo Ran 1 test"')
+        todo(e, "EX-1")
+        tracked = subprocess.run(["git", "-C", e.repo, "ls-files"], capture_output=True, text=True,
+                                 check=True, timeout=30).stdout.split()[0]
+        with open(os.path.join(e.repo, tracked), "a") as f:
+            f.write("\nlokal geändert\n")
+        self.assertEqual(e.run("tick").returncode, 0)
+        note = [c for c in e.linear.comments("EX-1") if "--no-compare" in c]
+        self.assertTrue(note and tracked in note[0] and "--no-compare. Still" in note[0], e.linear.comments("EX-1"))
 
     def test_broken_reference_names_the_real_reason_at_the_ticket(self):
         # Haupt-Checkout am Startcommit und sauber, liefert aber keine Testanzahl (unversionierte Datei)
@@ -1105,6 +1118,7 @@ class NoCompare(unittest.TestCase):
         note = [c for c in e.linear.comments("EX-1") if "--no-compare" in c]
         self.assertTrue(note and "Referenz kaputt" in note[0], e.linear.comments("EX-1"))
         self.assertNotIn("Startcommit", note[0])
+        self.assertIn("--no-compare. Still", note[0])
 
 
 class FreshImplementer(unittest.TestCase):

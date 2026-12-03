@@ -479,6 +479,19 @@ class ForbiddenTest(unittest.TestCase):
         on_main(bare.root, {CONFIG: 'CHECK_TEST="make test"\n'})
         self.assertEqual(bare.decide("make test", env={"PATH": os.devnull}), "deny")
 
+    def test_hc_is_blocked_even_as_project_check(self):
+        # Entscheidung zu `hc send`: Prüfende Rollen bekommen kein hc. `hc send` tippt Text in jedes
+        # Herdr-Terminal und drückt Enter, auch in eine Shell. Rückmeldung per PR- bzw. Ticket-Kommentar.
+        p = Project(self)
+        on_main(p.root, {CONFIG: 'CHECK_TEST="hc send lead hallo"\nCHECK_TYPECHECK="/opt/bin/hc run x"\n'
+                                 'CHECK_LINT="HC send lead hallo"\nCHECK_X="/opt/bin/Hc run x"\n'})   # APFS: HC = hc
+        for cmd in ("hc send lead hallo", "/opt/bin/hc run x", "hc run --bg x", "hc send w1-1 \"git push\"",
+                    "HC send lead hallo", "/opt/bin/Hc run x"):
+            with self.subTest(cmd=cmd):
+                r = p.run(p.event(cmd, "slickfab:reviewer"))
+                reason = json.loads(r.stdout or "{}").get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+                self.assertIn("Kommentar", reason)
+
     def test_git_file_cannot_be_rewritten_in_other_case(self):
         # Pre-Push-Review: Die .git-Datei zeigt auf den Haupt-Checkout. Über `.GIT` (APFS ohne
         # Groß/klein) hätte die Rolle sie auf eine eigene Konfiguration im Worktree umgebogen.

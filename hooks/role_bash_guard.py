@@ -309,6 +309,9 @@ class Checker:
             return self.paths_in_args(args[1:])
         if name == "npm" and args == ["test"]:
             return
+        if fold(os.path.basename(name)) == "hc":   # auch nicht als Prüfbefehl, Groß/klein egal (APFS)
+            raise Unsafe("`hc` ist gesperrt: `hc send` tippt in jedes Herdr-Terminal und drückt Enter. "
+                         "Rückmeldung per PR- bzw. Ticket-Kommentar")
         if argv in self.checks:
             # Prüfbefehl des Projekts, wörtlich aus der Konfiguration. Er schaltet nur
             # Programme ohne eigene Regel frei (make, cargo, npm run …); sh, python3 & Co.

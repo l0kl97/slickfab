@@ -41,3 +41,4 @@ Gewünscht: eine Quelle für die Version, ein `CHANGELOG.md` nach Keep a Changel
 ## Historie
 
 - 2026-11-29: angelegt
+- 2026-12-03: Review-Befund: Die Markdown-Prüfungen in `tests/test_versioning.py` lasen Codeblöcke mit. Ein `## [9.9.9]` in einem Codeblock galt als oberste Release, ein `## ` darin beendete den Update-Abschnitt. Ursache: Überschriften und Checkboxen wurden zeilenweise gesucht, ohne Codeblöcke zu kennen. Fix: eine gemeinsame Hilfsfunktion `in_code_block` (``` und ~~~, schließt nur mit gleicher Art und Länge); Release-Köpfe, `## `-Zeilen, Checkboxen und das Abschnittsende zählen nur außerhalb. Tests je Zaunart, vorher rot. Dazu `CHANGELOG.md` für 0.2.0 auf den Stand von main ergänzt und auf den Release-Tag datiert.

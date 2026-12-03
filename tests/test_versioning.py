@@ -25,12 +25,38 @@ CHANGELOG = "CHANGELOG.md"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 # Release-Überschrift nach Keep a Changelog: `## [0.2.0] - 2026-11-29`
 RELEASE_HEADING = re.compile(r"^## \[(?P<version>[^\]]+)\] - (?P<date>\S+)\s*$", re.M)
-ANY_H2 = re.compile(r"^## \[(?P<name>[^\]]+)\]", re.M)
 
 
 def read(rel):
     with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
         return f.read()
+
+
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def in_code_block(lines):
+    """Je Zeile: liegt sie in einem Codeblock (``` oder ~~~, Zaunzeilen eingeschlossen)?
+    Ein Block schließt nur mit einem Zaun derselben Art, der mindestens so lang ist."""
+    mask, fence = [], None
+    for line in lines:
+        m = FENCE.match(line)
+        if fence is None and m:
+            fence = m.group(1)
+            mask.append(True)
+        elif fence is not None:
+            mask.append(True)
+            closing = m and not line[m.end():].strip()
+            if closing and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+                fence = None
+        else:
+            mask.append(False)
+    return mask
+
+
+def without_code_blocks(text):
+    lines = text.splitlines()
+    return "\n".join(line for line, code in zip(lines, in_code_block(lines)) if not code)
 
 
 def plugin_version(text):
@@ -39,7 +65,12 @@ def plugin_version(text):
 
 def changelog_releases(text):
     """[(version, datum)] der Release-Einträge in Reihenfolge; `Unreleased` zählt nicht."""
-    return [(m.group("version"), m.group("date")) for m in RELEASE_HEADING.finditer(text)]
+    return [(m.group("version"), m.group("date")) for m in RELEASE_HEADING.finditer(without_code_blocks(text))]
+
+
+def h2_headings(text):
+    """Alle Zeilen, die mit `## ` beginnen, in Reihenfolge."""
+    return [line for line in without_code_blocks(text).splitlines() if line.startswith("## ")]
 
 
 def version_mismatch(plugin_text, changelog_text):
@@ -93,12 +124,11 @@ class ChangelogFormatTest(unittest.TestCase):
         self.assertIn("https://semver.org/", text)
 
     def test_unreleased_section_comes_first(self):
-        names = [m.group("name") for m in ANY_H2.finditer(read(CHANGELOG))]
-        self.assertEqual(names[0], "Unreleased")
+        self.assertEqual(h2_headings(read(CHANGELOG))[0], "## [Unreleased]")
 
     def test_every_h2_is_unreleased_or_a_dated_release(self):
         text = read(CHANGELOG)
-        h2 = [line for line in text.splitlines() if line.startswith("## ")]
+        h2 = h2_headings(text)
         releases = changelog_releases(text)
         self.assertEqual(len(h2), len(releases) + 1, h2)
 
@@ -147,7 +177,7 @@ CHECKBOX = re.compile(r"^- \[ \] ", re.M)
 def checklist_items(text):
     """Die Punkte `- [ ] …` einer Checkliste, Folgezeilen eines Punkts gehören zu ihm."""
     items = []
-    for line in text.splitlines():
+    for line in without_code_blocks(text).splitlines():
         if CHECKBOX.match(line):
             items.append(line)
         elif items and line.startswith("  ") and line.strip():
@@ -211,11 +241,14 @@ UPDATE_COMMANDS = (
 
 
 def section(text, heading):
-    start = text.find(heading + "\n")
-    if start == -1:
+    """Der Abschnitt ab `heading` bis vor das nächste `## ` außerhalb von Codeblöcken."""
+    lines = text.splitlines(True)
+    heads = [i for i, (line, code) in enumerate(zip(lines, in_code_block(lines))) if not code and line.startswith("## ")]
+    start = next((i for i in heads if lines[i].rstrip("\n") == heading), None)
+    if start is None:
         return None
-    end = text.find("\n## ", start + len(heading))
-    return text[start:end if end != -1 else len(text)]
+    end = next((i for i in heads if i > start), len(lines))
+    return "".join(lines[start:end])
 
 
 class ReadmeUpdateTest(unittest.TestCase):
@@ -251,6 +284,55 @@ class ReadmeUpdateTest(unittest.TestCase):
 
     def test_missing_section_is_caught(self):
         self.assertIsNone(section("# x\n\n## Install\n\nfoo\n", "## Update"))
+
+
+# Markdown in Codeblöcken ist Beispieltext: Ein Release-Kopf, eine Checkbox oder ein
+# `## ` darin zählt nicht (.slickrails/review-learnings.md, 2026-11-24).
+FENCES = ("```", "~~~")
+
+
+class CodeBlockTest(unittest.TestCase):
+    def test_release_heading_in_a_code_block_does_not_count(self):
+        for fence in FENCES:
+            with self.subTest(fence=fence):
+                changelog = (
+                    "# Changelog\n\n## [Unreleased]\n\n%s\n## [9.9.9] - 2030-01-01\n%s\n\n"
+                    "## [0.2.0] - 2026-11-29\n" % (fence, fence)
+                )
+                self.assertEqual(changelog_releases(changelog), [("0.2.0", "2026-11-29")])
+                self.assertIsNone(version_mismatch('{"version": "0.2.0"}', changelog))
+                self.assertIsNotNone(version_mismatch('{"version": "9.9.9"}', changelog))
+                self.assertEqual(h2_headings(changelog), ["## [Unreleased]", "## [0.2.0] - 2026-11-29"])
+
+    def test_h2_in_a_code_block_does_not_end_the_section(self):
+        for fence in FENCES:
+            with self.subTest(fence=fence):
+                text = "## Update\n\n%s\n## not a heading\n%s\n\nafter\n\n## Next\n" % (fence, fence)
+                self.assertEqual(
+                    section(text, "## Update"),
+                    "## Update\n\n%s\n## not a heading\n%s\n\nafter\n\n" % (fence, fence),
+                )
+
+    def test_checkbox_in_a_code_block_is_no_checklist_item(self):
+        for fence in FENCES:
+            with self.subTest(fence=fence):
+                text = "- [ ] real\n%s\n- [ ] example\n%s\n" % (fence, fence)
+                self.assertEqual(checklist_items(text), ["- [ ] real"])
+
+    def test_fence_closes_only_with_its_own_kind(self):
+        # Ein ~~~ schließt keinen ```-Block: der Kopf darunter bleibt im Block.
+        changelog = "```\n~~~\n## [9.9.9] - 2030-01-01\n```\n## [0.2.0] - 2026-11-29\n"
+        self.assertEqual(changelog_releases(changelog), [("0.2.0", "2026-11-29")])
+
+    def test_fence_closes_only_when_long_enough_and_bare(self):
+        top = "## [0.2.0] - 2026-11-29\n"
+        inside = "## [9.9.9] - 2030-01-01\n"
+        for opened in ("````\n```\n", "```\n```py\n"):
+            with self.subTest(opened=opened):
+                self.assertEqual(changelog_releases(opened + inside + "````\n" + top), [("0.2.0", "2026-11-29")])
+
+    def test_four_spaces_do_not_open_a_fence(self):
+        self.assertEqual(changelog_releases("    ```\n## [0.2.0] - 2026-11-29\n"), [("0.2.0", "2026-11-29")])
 
 
 if __name__ == "__main__":

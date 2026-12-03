@@ -1,6 +1,6 @@
 # Versionierung und Releases
 
-**Status:** aktiv · **Stand:** 2026-11-29 · **Gebaut von:** slickfab-Implementer mit Claude Code
+**Status:** aktiv · **Stand:** 2026-12-03 · **Gebaut von:** slickfab-Implementer mit Claude Code
 
 ## Auftrag (Alltagssprache)
 
@@ -14,7 +14,7 @@ Gewünscht: eine Quelle für die Version, ein `CHANGELOG.md` nach Keep a Changel
 - **Version nur in `plugin.json`.** Der Marketplace-Eintrag bekommt keine eigene: `plugin.json` gewinnt beim Installieren ohnehin, und `claude plugin validate` warnt bei Abweichung. Ein Test verbietet `version` im Eintrag. Verworfen: beide pflegen und per Test gleich halten (zwei Stellen für einen Wert).
 - **Keine Version weglassen** (dann gälte der Commit-SHA, jeder Push auf `main` wäre ein Update, Nutzer bekämen halbfertige Stände).
 - **Tag-Schema `vX.Y.Z`** wie bei slickrails. `claude plugin tag` legt `slickfab--vX.Y.Z` an; das Schema ist für Marketplaces mit mehreren Plugins gedacht und wird hier nicht genutzt.
-- **Ein CHANGELOG-Eintrag `0.2.0`**, kein nachgetragener `0.1.0`: 0.1.0 war nie veröffentlicht. Datum ist der Bautag; die Checkliste sagt, dass es am Release-Tag gesetzt wird.
+- **Ein CHANGELOG-Eintrag `0.2.0`**, kein nachgetragener `0.1.0`: 0.1.0 war nie veröffentlicht. Datum ist der Release-Tag (2026-12-03).
 - **Checkliste und CHANGELOG englisch** (Nutzer-Doku, `test_user_docs`), das Dossier deutsch.
 
 ## Wo es lebt

@@ -1247,7 +1247,7 @@ class PostMergeCheck(unittest.TestCase):
 
 
 class GithubCi(unittest.TestCase):
-    """`ignore` unterdrückt CI-Nachbesserung und CI-Debug. Auto-Merge braucht grüne PR-CI."""
+    """Bei `ignore` zählen GitHub-Checks auf main und am PR als nicht vorhanden."""
 
     def main_plan(self, gh_ci, local, setting):
         e = Env(self)
@@ -1288,11 +1288,10 @@ class GithubCi(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return [a for a in planned(r.stdout) if a["action"] != "post_merge_check"]
 
-    def test_ignore_requires_green_pr_ci_for_auto_merge(self):
-        for ci in ("FAILURE", "PENDING", None, "NEUTRAL"):
+    def test_ignore_auto_merges_low_regardless_of_pr_ci(self):
+        for ci in ("SUCCESS", "FAILURE", "PENDING", None, "NEUTRAL"):
             with self.subTest(ci=ci):
-                self.assertEqual(self.pr_plan(ci, "ignore"), [])
-        self.assertEqual([a["action"] for a in self.pr_plan("SUCCESS", "ignore")], ["merge"])
+                self.assertEqual([a["action"] for a in self.pr_plan(ci, "ignore")], ["merge"])
 
     def test_ignore_keeps_conflicts_as_rework(self):
         e = Env(self)

@@ -273,8 +273,8 @@ def _decide(state):
 
 
 def _without_github_ci(t):
-    """github_ci = ignore: Nur grüne PR-CI zählt, für die Auto-Merge-Freigabe."""
-    if isinstance(t.get("pr"), dict) and t["pr"].get("ci") != "green":
+    """github_ci = ignore: GitHub-Checks am PR gelten als nicht vorhanden (Kopie, state bleibt)."""
+    if isinstance(t.get("pr"), dict):
         return dict(t, pr=dict(t["pr"], ci=None))
     return t
 
@@ -529,7 +529,8 @@ def _after_review(t, terms, reviewer, status, verdict, proj, risk):
     reasons = _merge_blockers(t, reviewer, status, pr, proj, risk)
     if reasons:
         return [_label(t, "slickfab:ready", "kein Auto-Merge: " + "; ".join(reasons))]
-    if pr.get("ci") != "green" or pr.get("mergeable") != "MERGEABLE":
+    ci_ok = pr.get("ci") == "green" or proj.get("github_ci") == "ignore"   # ignore: das Review zählt
+    if not ci_ok or pr.get("mergeable") != "MERGEABLE":
         return []  # CI läuft noch oder Mergebarkeit ist unklar: Auto-Merge wartet, gemergt wird nie
     return [{"action": "merge", "ticket": t["id"], "project": t["project"], "pr": pr["number"], "head": pr["head"]}]
 

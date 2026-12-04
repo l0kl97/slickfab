@@ -490,14 +490,15 @@ class MergeRule(unittest.TestCase):
 
 
 class GithubCiIgnore(unittest.TestCase):
-    """github_ci = ignore unterdrückt CI-Nachbesserung, Auto-Merge braucht grüne CI."""
+    """github_ci = ignore blendet PR-CI aus. Auto-Merge verlangt weiter LOW."""
 
-    def test_only_green_ci_can_auto_merge(self):
+    def test_low_can_auto_merge_regardless_of_ci(self):
         projects = {"slickfab": project(github_ci="ignore")}
-        for ci in ("red", "pending", None, "seltsam"):
+        for ci in ("green", "red", "pending", None, "seltsam"):
             with self.subTest(ci=ci):
-                self.assertEqual(reviewed("MERGE", pr_=pr(ci=ci), projects=projects), [])
-        self.assertEqual([a["action"] for a in reviewed("MERGE", projects=projects)], ["merge"])
+                self.assertEqual(kinds(reviewed("MERGE", pr_=pr(ci=ci), projects=projects)), ["merge"])
+                high = reviewed("MERGE", pr_=pr(ci=ci), projects=projects, risk="SLICKFAB-RISK: HIGH\n")
+                self.assertEqual([(a["action"], a.get("label")) for a in high], [("label", "slickfab:ready")])
 
     def test_other_brakes_still_hold(self):
         ign = {"slickfab": project(github_ci="ignore")}

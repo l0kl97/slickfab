@@ -483,7 +483,7 @@ def read_state(cfg, book):
         github_ci = p.get("github_ci", "use")
         if github_ci == "ignore":
             # GitHub-Checks gelten als nicht vorhanden (etwa Actions ohne Kontingent, alles
-            # failure). Für main zählt dann nur die lokale Prüfung. Auto-Merge braucht grüne PR-CI.
+            # failure). Für main zählt dann nur die lokale Prüfung; die PRs blendet decide() aus.
             main = dict(main, ci=None)
         b = book.setdefault(name, {})
         b.setdefault("retro_at", merges)   # erste Sicht: keine Retro für Merges von früher
@@ -1022,22 +1022,28 @@ def execute(ctx, actions):
     for a in sorted(actions, key=lambda a: a.get("action") != "merge"):
         text = json.dumps(a, ensure_ascii=False, sort_keys=True)
         handler = HANDLERS.get(a.get("action"))
+        editing_risk = False
         try:
             if handler is None:
                 raise ActionError("unbekannte Aktionsart %r" % a.get("action"))
             ctx.log("ausführen: " + text)
             if a.get("risk_edit") and handler is not do_pr_risk:
+                editing_risk = True
                 do_pr_risk(ctx, a)
+                editing_risk = False
             handler(ctx, a)
         except Exception as e:  # auch Unerwartetes (OSError, KeyError …) bleibt bei dieser einen Aktion
             failed += 1
             why = str(e) if isinstance(e, ActionError) else "%s: %s" % (type(e).__name__, e)
             ctx.log("gescheitert: %s: %s" % (text, why))
+            reason = "Aktion %s gescheitert: %s" % (a.get("action"), why)
             if a.get("action") == "needs_human":
-                continue
+                if not editing_risk:
+                    continue
+                reason = "%s. PR-Risikolabel konnte nicht aktualisiert werden: %s" % (a["reason"], why)
             try:
                 do_needs_human(ctx, {"ticket": a.get("ticket"), "project": a.get("project"),
-                                     "reason": "Aktion %s gescheitert: %s" % (a.get("action"), why)})
+                                     "reason": reason})
             except Exception as e2:
                 ctx.log("needs-human für %s gescheitert: %s" % (a.get("ticket"), e2))
     return failed

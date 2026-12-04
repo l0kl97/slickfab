@@ -67,14 +67,14 @@ Example without real values:
 | `linear_project` | if enabled | Name of the Linear project that holds specs and tickets. |
 | `repo` | if enabled | Existing folder: the main checkout of the repo. |
 | `github` | if enabled | GitHub repo as `owner/name`. |
-| `auto_merge` | no | `true` or `false`, default `false`. Auto-merge requires size `S`, green PR CI and an unqualified `MERGE` with `SLICKFAB-RISK: LOW` for the current PR head. `door:one-way`, sensitive paths and tickets you previously reviewed require a human. In-repository PRs into the default branch are eligible. A tick carries out merges first. |
+| `auto_merge` | no | `true` or `false`, default `false`. Auto-merge requires size `S` and an unqualified `MERGE` with `SLICKFAB-RISK: LOW` for the current PR head. With `github_ci: "use"`, it also requires green PR CI. `door:one-way`, sensitive paths and tickets you previously reviewed require a human. In-repository PRs into the default branch are eligible. A tick carries out merges first. |
 | `max_parallel` | no | How many tickets are worked on at the same time in this project, a number from 1, default 3. Debug, retro and verify come on top, at most one each. |
 | `space` | no | Herdr space ID, or `-` for no space (default `-`). |
 | `github_ci` | no | `use` (default: GitHub checks count) or `ignore`. |
 
-**`github_ci: "ignore"`.** The main branch uses the local post-merge check. On a PR, a failed GitHub check does not trigger an automatic rework round. Auto-merge still waits for green PR CI.
+**`github_ci: "ignore"`.** The dispatcher skips GitHub checks for both rework and auto-merge. The main branch uses the local post-merge check.
 
-Create the GitHub labels `risk:low` and `risk:high` in each enabled repository and grant the dispatcher permission to edit PR labels. It updates the label after review. If the update fails, the ticket goes to a human.
+Create the GitHub labels `risk:low` and `risk:high` in each enabled repository and grant the dispatcher permission to edit PR labels. It updates the label after review, including while PR CI is pending. If the update fails, the ticket goes to a human, with any existing escalation reason included.
 
 If a field is missing or wrong, a tick does nothing, names every wrong field and ends with exit code 2.
 

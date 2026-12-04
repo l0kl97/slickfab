@@ -40,6 +40,12 @@ Answer in the user's language. Tracker rules and project configuration are below
 <!-- regel:kriterien-in-tests-uebersetzen -->
 ### 2. Translate criteria into tests
 
+For every existing production file whose behaviour the ticket changes, identify the test for each affected location, even without a ticket marker.
+Limit characterization to the affected behaviour. Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.
+If no test covers the current behaviour, write one first. Run the characterization tests against the unchanged production code and record the green results.
+Before changing behaviour, make a separate `Characterize …` commit with the new tests and the test references, commands and results. If all tests already exist, commit the evidence alone.
+Record the evidence in the feature dossier and follow the commit trailer rule in step 7.
+
 Go through the ticket's acceptance criteria in order, one at a time. For each one you consider:
 
 - **Test seam:** Through which public interface does the behaviour show (the spec's test seams)? Tests check behaviour from the outside: no private methods, no call counters, no direct look into the database if there is an interface for it. A test that breaks on a refactoring without a change in behaviour is cut wrong.
@@ -328,6 +334,7 @@ Answer in the user's language.
 **Ticket:** <ID> (now `In Review`)
 **Pull request:** <link>
 **Criteria:** <n> of <n> proven with a red and a green run
+Characterized: <file> → <test>
 **Whole suite:** `<CHECK_TEST>` → <result>
 **Deviations:** <[Rule N] …> or “none”
 **Door:** `one-way` | `two-way`
@@ -338,6 +345,8 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 
 With a ticket as text (no `.slickfab/config`), `Ticket:` names its title and “tracker steps: not run (no tracker)”.
+
+Repeat `Characterized: <file> → <test>` for each file and test, or write `Characterized: none needed` with the reason.
 
 With `BLOCKED` or `NEEDS_CONTEXT`, the reason takes the place of pull request and criteria: which point of the stop list, which architecture question, which test is in the way or which three fix attempts, and what the human has to decide. The line “Nächster Schritt” is never missing, not even with `BLOCKED` or `NEEDS_CONTEXT`. It then reads `Nächster Schritt: /slickfab:implement <ticket>, once the decision is on the ticket` (after three failed attempts: `/slickfab:debug`). With a red suite, at the baseline or at the end, the reason names the red tests, and the next step is the human's decision, never `/slickfab:review`. The decision you name for the human is how the suite becomes green; you do not offer bypassing, loosening or disabling a hook or gate as an option.
 <!-- /regel:ergebnis -->

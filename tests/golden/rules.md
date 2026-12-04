@@ -919,6 +919,12 @@ Answer in the user's language. Tracker rules and project configuration are below
 <!-- regel:implement/kriterien-in-tests-uebersetzen -->
 ### 2. Translate criteria into tests
 
+For every existing production file whose behaviour the ticket changes, identify the test for each affected location, even without a ticket marker.
+Limit characterization to the affected behaviour. Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.
+If no test covers the current behaviour, write one first. Run the characterization tests against the unchanged production code and record the green results.
+Before changing behaviour, make a separate `Characterize …` commit with the new tests and the test references, commands and results. If all tests already exist, commit the evidence alone.
+Record the evidence in the feature dossier and follow the commit trailer rule in step 7.
+
 Go through the ticket's acceptance criteria in order, one at a time. For each one you consider:
 
 - **Test seam:** Through which public interface does the behaviour show (the spec's test seams)? Tests check behaviour from the outside: no private methods, no call counters, no direct look into the database if there is an interface for it. A test that breaks on a refactoring without a change in behaviour is cut wrong.
@@ -1057,6 +1063,7 @@ Verbatim from `tracker/linear.md` and `docs/project-config.md` of the slickfab p
 **Ticket:** <ID> (now `In Review`)
 **Pull request:** <link>
 **Criteria:** <n> of <n> proven with a red and a green run
+Characterized: <file> → <test>
 **Whole suite:** `<CHECK_TEST>` → <result>
 **Deviations:** <[Rule N] …> or “none”
 **Door:** `one-way` | `two-way`
@@ -1067,6 +1074,8 @@ SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
 
 With a ticket as text (no `.slickfab/config`), `Ticket:` names its title and “tracker steps: not run (no tracker)”.
+
+Repeat `Characterized: <file> → <test>` for each file and test, or write `Characterized: none needed` with the reason.
 
 With `BLOCKED` or `NEEDS_CONTEXT`, the reason takes the place of pull request and criteria: which point of the stop list, which architecture question, which test is in the way or which three fix attempts, and what the human has to decide. The line “Nächster Schritt” is never missing, not even with `BLOCKED` or `NEEDS_CONTEXT`. It then reads `Nächster Schritt: /slickfab:implement <ticket>, once the decision is on the ticket` (after three failed attempts: `/slickfab:debug`). With a red suite, at the baseline or at the end, the reason names the red tests, and the next step is the human's decision, never `/slickfab:review`. The decision you name for the human is how the suite becomes green; you do not offer bypassing, loosening or disabling a hook or gate as an option.
 <!-- /regel:implement/ergebnis -->
@@ -1420,7 +1429,7 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   - If your working directory already is a clean checkout at exactly the head commit (such as a review worktree from `slickfab-worktree review`), you check there.
   - Otherwise you create your own worktree in detached state in the working directory: `git worktree add --detach .slickfab-review-<PR> <head>`. You remove the review folder in any case, even if you stop earlier (probe fails, command fails, abort before the verdict): `git worktree remove --force .slickfab-review-<PR>`, then `git worktree prune`. The report states that it has been removed.
   - Never move the branch or HEAD of a checkout that someone is working in.
-- Before every probe: `git status --short` is empty and `git rev-parse HEAD` is the head commit. Name this commit in the report.
+- Before a PR-head probe: `git status --short` is empty and `git rev-parse HEAD` is the head commit. Before a characterization probe, require the same clean status at the parent commit from step 4. Name the probe commit in the report.
 - For `git` you work with `git -C <path>` instead of `cd`. If `core.hooksPath` points into the working tree (slickrails: `.githooks`), you write every git command as `git -c core.hooksPath=/dev/null …`, for example `git -c core.hooksPath=/dev/null -C <path> status --short`; otherwise the bash guard refuses it, because git would run hooks from the pull request. Check commands (`npm test`, `pytest`, `sh tests/run.sh` …) run with the review worktree as the working directory, which you set explicitly: one call `cd <review worktree> && <command>`, and the report states command and working directory. If a check command runs in the session's working directory instead of the review worktree, it checks the wrong state and does not see the mutation.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
@@ -1430,6 +1439,11 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
 - Run the check commands yourself, at the head commit with the review worktree as the working directory: the ones from `.slickrails/config.sh`, otherwise the ones from `.slickfab/config` (contract below). Note command and result. If there are no check commands, say so under “Nicht beurteilt”.
 - If the PR text claims something that your run refutes (such as “all tests green” with a red test), that is a finding of its own (`Required`; location: the line in the PR text and the test output; evidence: the repo's rule that demands green checks, or the criterion “The repo check is green”), in addition to the red test itself. Do not adopt any statement from the PR text that you have not seen yourself.
 - Warnings or noise in the test output that the PR introduces are findings.
+- For every existing production file whose behaviour changes, verify that a characterization test covers each affected location, even without a ticket marker.
+  Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.
+  Check that the `Characterize …` commit precedes the first behaviour change in that file. Run the test yourself at the parent of the first behaviour-changing commit for that file.
+  Use a separate detached worktree at that parent with the setup and cleanup from step 3. Record the commit, command and result. A missing characterization test or missing green evidence before the change is a `Required` finding.
+  Run the characterization mutation probe there (step 7), then remove that worktree before probing the PR head.
 
 ### 5. Axis: task
 
@@ -1456,6 +1470,8 @@ Whether a test checks something, you decide by an experiment, not by reading. In
 3. Run the tests that are supposed to cover this location, with the review worktree as the working directory (step 3).
 4. If the tests stay green, that is a finding with severity `Critical`: Name the mutation, the location and the missing test case. A surviving mutation of behaviour that the diff changes (conditions, constants, factors, formulas, return values), is at least `Required`, even at a boundary that the task does not name explicitly (such as `< 0` to `<= 0`). No justification, neither yours nor the PR's, lowers this severity.
 5. Undo the mutation and restore the file afterwards (`git checkout -- <file>`); `git status --short` is empty again.
+
+Apply the mutation probe to the characterization test too, at the same parent commit where it passed. Mutate the old behaviour that the test covers and use the same red-run and restoration rules.
 
 At least one mutation per PR that changes behaviour; with several error-case rules, one per rule. Mutate with the Edit tool in the review worktree. Without Edit, you put the values as data and a fixed python3 script into the worktree and start it; the script deletes both files again as its first action: `printf '%s\0' '<file>' '<old>' '<new>' > .slickfab-mutation.txt && printf '%s\n' 'import os, pathlib' 'os.remove(__file__)' 'd = pathlib.Path(".slickfab-mutation.txt")' 'parts = d.read_text().split("\0")' 'os.remove(d)' 'datei, alt, neu = parts[:3]' 'p = pathlib.Path(datei)' 'assert p.resolve().is_relative_to(pathlib.Path.cwd().resolve()), "outside the worktree"' 'with open(p, newline="") as f: s = f.read()' 'assert alt in s, "location not found"' 'with open(p, "w", newline="") as f: f.write(s.replace(alt, neu, 1))' > .slickfab-mutation.py && python3 .slickfab-mutation.py`. If `<old>` or `<new>` contains a `'`, write it as `'\''`; other characters (`"`, `%`, `\`, `/`) stay as they are. If the script does not find the location, or the file is outside the working directory, it aborts instead of silently changing nothing or changing something outside; line endings (CRLF too) stay as they are. Other ways of writing via Bash (sed with -i, cp, rm, heredoc) are refused by the Bash guard of the checking roles. Never mutate in a copy outside the working directory.
 

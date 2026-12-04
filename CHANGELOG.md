@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Implementers pin down affected existing behaviour before changing it, and reviewers verify the test, commit order and mutation probe.
+- Reviewers classify every PR as harmless or requiring an engineer. The dispatcher applies `risk:low` or `risk:high` and auto-merges only with `SLICKFAB-RISK: LOW`. Projects can opt into a `Requested-by` trailer.
+
 ### Fixed
 
 - The bash guard blocks `hc` as a command for checking roles (reviewer, verifier, retro), even as a project check command and in any case: `hc send` types into any Herdr terminal and presses Enter. They report through PR or ticket comments. A script in the worktree that calls `hc` itself is not stopped by this (see the guard's limits).

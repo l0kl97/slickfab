@@ -298,6 +298,26 @@ class DiffWithoutConditionTest(unittest.TestCase):
         self.assertNotIn("no condition", self.text)
 
 
+class ReviewCharacterizationTest(unittest.TestCase):
+    def test_per_file_scope_and_exemptions(self):
+        checks = subsection(read("skills/review/SKILL.md"), "4. Run checks")
+        self.assertIn("For every existing production file whose behaviour changes, verify that a "
+                      "characterization test covers each affected location, even without a ticket marker.", checks)
+        self.assertIn("Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.", checks)
+
+    def test_checks_commit_order_and_requires_missing_evidence(self):
+        checks = subsection(read("skills/review/SKILL.md"), "4. Run checks")
+        self.assertIn("Check that the `Characterize …` commit precedes the first behaviour change in that file. "
+                      "Run the test yourself at the parent of the first behaviour-changing commit for that file.", checks)
+        self.assertIn("A missing characterization test or missing green evidence before the change "
+                      "is a `Required` finding.", checks)
+
+    def test_mutation_probe_also_applies_to_characterization_test(self):
+        probe = subsection(read("skills/review/SKILL.md"), "7. Mutation probe")
+        self.assertIn("Apply the mutation probe to the characterization test too, "
+                      "at the same parent commit where it passed.", probe)
+
+
 class ProbeDutyFollowsBehaviourTest(unittest.TestCase):
     """Pre-Push-Review nach dem Rebase auf cbec715: Probenpflicht (7.1, Re-Review) und Untergrenze
     `Required` hingen weiter an „Bedingung“, die MERGE-Ausnahme aber an „Verhalten“ (Runde 4).

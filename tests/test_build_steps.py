@@ -115,6 +115,35 @@ class RequestedByTest(unittest.TestCase):
                 self.assertIn(phrase, pr)
 
 
+class ImplementCharacterizationTest(unittest.TestCase):
+    def test_scope_and_exemptions(self):
+        step = part(IMPLEMENT, "### 2. Translate criteria into tests")
+        self.assertIn("For every existing production file whose behaviour the ticket changes, "
+                      "identify the test for each affected location, even without a ticket marker.", step)
+        self.assertIn("Limit characterization to the affected behaviour. "
+                      "Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.", step)
+
+    def test_green_characterization_commit_precedes_changes(self):
+        step = part(IMPLEMENT, "### 2. Translate criteria into tests")
+        self.assertIn("If no test covers the current behaviour, write one first. "
+                      "Run the characterization tests against the unchanged production code and record the green results.", step)
+        self.assertIn("Before changing behaviour, make a separate `Characterize …` commit with the new tests "
+                      "and the test references, commands and results. "
+                      "If all tests already exist, commit the evidence alone.", step)
+
+    def test_names_which_stop_rule_it_lifts_for_its_own_tests(self):
+        step = part(IMPLEMENT, "### 2. Translate criteria into tests")
+        self.assertIn("This lifts the stop for an existing test in the way (step 3) only for the tests of your own "
+                      "`Characterize …` commit whose behaviour the ticket changes: move exactly those to the new "
+                      "behaviour in the change commit and name them under Deviations.", step)
+
+    def test_result_lists_file_and_test_or_justifies_exemption(self):
+        result = part(IMPLEMENT, "## Ergebnis")
+        self.assertIn("Characterized: <file> → <test>", result)
+        self.assertIn("Repeat `Characterized: <file> → <test>` for each file and test, "
+                      "or write `Characterized: none needed` with the reason.", result)
+
+
 class ImplementRedGreenTest(unittest.TestCase):
     """AC: implement zeigt je Kriterium den roten und den grünen Lauf mit Befehl
     und Ausgabe und lässt am Ende die ganze Suite laufen. Widerlegt, wenn im

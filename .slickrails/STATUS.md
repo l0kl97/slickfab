@@ -1,6 +1,6 @@
 # Guardrails-Status
 
-Stand: 2026-11-24 (von install.sh erzeugt; bei jeder Aenderung nachfuehren — Regel 10)
+Stand: 2026-12-04 (von install.sh erzeugt; bei jeder Aenderung nachfuehren — Regel 10)
 
 | # | Regel | Status | Notiz |
 |---|---|---|---|
@@ -20,3 +20,7 @@ Stand: 2026-11-24 (von install.sh erzeugt; bei jeder Aenderung nachfuehren — R
 ## Offene Luecken (mit Datum)
 
 - 2026-11-24: Initial-Install — offene Punkte siehe Tabelle.
+
+## Ergänzte Arbeitsregeln
+
+- 2026-12-04 – Für Verhaltensänderungen an bestehenden Produktionsdateien verlangen Umsetzung und Review einen Grünnachweis vor der Änderung. Bugfixes folgen Regel 1.

@@ -73,6 +73,7 @@ Every comment that a slickfab step or role writes, and every report to a caller,
 
 - Last line, always: `SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT`
 - Second-to-last line, only for the reviewer: `SLICKFAB-VERDICT: MERGE|REWORK|REPLAN`
+- Directly above the verdict, only for `MERGE`: `SLICKFAB-RISK: LOW|HIGH`. Missing or unreadable risk counts as `HIGH`.
 
 All other steps and roles write only the STATUS line. Each line holds exactly one value.
 

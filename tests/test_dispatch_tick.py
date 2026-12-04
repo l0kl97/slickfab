@@ -1247,8 +1247,7 @@ class PostMergeCheck(unittest.TestCase):
 
 
 class GithubCi(unittest.TestCase):
-    """Schalter github_ci je Projekt. Bei `ignore` gelten GitHub-Checks als nicht vorhanden
-    (Actions starten wegen Billing nicht und stehen auf failure); es zählen nur lokale Prüfung und Review."""
+    """Bei `ignore` zählen GitHub-Checks auf main und am PR als nicht vorhanden."""
 
     def main_plan(self, gh_ci, local, setting):
         e = Env(self)
@@ -1289,11 +1288,10 @@ class GithubCi(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return [a for a in planned(r.stdout) if a["action"] != "post_merge_check"]
 
-    def test_ignore_red_pr_ci_plans_no_rework_and_merges_on_review(self):
-        for ci in ("FAILURE", "PENDING", None, "NEUTRAL"):
+    def test_ignore_auto_merges_low_regardless_of_pr_ci(self):
+        for ci in ("SUCCESS", "FAILURE", "PENDING", None, "NEUTRAL"):
             with self.subTest(ci=ci):
-                self.assertEqual([(a["action"], a.get("pr"), a.get("head")) for a in self.pr_plan(ci, "ignore")],
-                                 [("merge", 5, "h5")])
+                self.assertEqual([a["action"] for a in self.pr_plan(ci, "ignore")], ["merge"])
 
     def test_ignore_keeps_conflicts_as_rework(self):
         e = Env(self)

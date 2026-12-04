@@ -153,6 +153,7 @@ class ForbiddenTest(unittest.TestCase):
             "git -c alias.st=push st", "git --git-dir=/tmp/x status",
             "git diff --output=/tmp/x", "gh pr review 10 --approve",
             "gh pr review 10 --request-changes -b x", "gh pr close 10", "gh pr edit 10 --title x",
+            "gh pr edit 10 --add-label risk:high --remove-label risk:low",
             "gh pr create --fill", "gh pr ready 10", "gh release create v1",
             "gh api -X PUT repos/o/r/pulls/10/merge", "gh api --method=POST repos/o/r/issues",
             "gh api repos/o/r/pulls/10/merge -f merge_method=squash",

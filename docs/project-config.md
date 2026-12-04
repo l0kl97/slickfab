@@ -28,6 +28,7 @@ CHECK_LINT=""
 | `CHECK_TYPECHECK=` | no | Type check; empty = does not exist. |
 | `CHECK_TEST=` | yes, without slickrails | All tests; empty = does not exist (then every step that is supposed to check says that it cannot). |
 | `CHECK_LINT=` | no | Lint; empty = does not exist. |
+| `REQUESTED_BY=` | no | `REQUESTED_BY="true"` adds a `Requested-by: <GitHub-Login>` trailer to each implementation commit and the same line to the PR body. Use the login of the person who approved or commissioned the work, or `unknown` if it cannot be confirmed. Default: off. |
 
 The file is read as text, not executed as a shell script (no `source`), so that a configuration cannot inject code.
 

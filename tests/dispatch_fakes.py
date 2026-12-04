@@ -225,6 +225,7 @@ def pr(number, branch, head="h1", state="OPEN", ci="SUCCESS", paths=("src/app.py
     cross: PR aus einem Fork; base: Zielzweig des PRs."""
     return {"number": number, "headRefName": branch, "headRefOid": head, "state": state, "mergeable": mergeable,
             "isCrossRepository": cross, "baseRefName": base,
+            "labels": {"nodes": [{"name": "risk:low"}]},
             "comments": {"nodes": list(comments)}, "reviews": {"nodes": list(reviews)},
             "files": {"totalCount": len(paths), "nodes": [
                 {"path": p, "changeType": "RENAMED" if p in renamed else "MODIFIED"} for p in paths]},
@@ -482,7 +483,8 @@ def RUN_WT(e, *args):
 
 
 def marker(status, verdict=None, text="Bericht."):
-    return text + "\n\n" + ("SLICKFAB-VERDICT: %s\n" % verdict if verdict else "") + "SLICKFAB-STATUS: " + status
+    risk = "SLICKFAB-RISK: LOW\n" if verdict == "MERGE" else ""
+    return text + "\n\n" + risk + ("SLICKFAB-VERDICT: %s\n" % verdict if verdict else "") + "SLICKFAB-STATUS: " + status
 
 
 def planned(stdout):

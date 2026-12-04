@@ -101,6 +101,20 @@ class CheckCommandsFromConfigTest(unittest.TestCase):
 IMPLEMENT = "skills/implement/SKILL.md"
 
 
+class RequestedByTest(unittest.TestCase):
+    def test_requester_trailer_requires_the_project_switch(self):
+        pr = part(IMPLEMENT, "### 7. Pull request")
+        self.assertRegex(pr, r'Only if .*REQUESTED_BY="true".*Requested-by: <GitHub-Login>.*every commit.*PR body')
+        self.assertIn("omit the line from both", pr)
+
+    def test_unknown_requester_uses_unknown_without_personal_or_internal_ids(self):
+        pr = part(IMPLEMENT, "### 7. Pull request")
+        for phrase in ("approved or commissioned the work", "Requested-by: unknown",
+                       "real name", "internal ticket ID"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pr)
+
+
 class ImplementRedGreenTest(unittest.TestCase):
     """AC: implement zeigt je Kriterium den roten und den grünen Lauf mit Befehl
     und Ausgabe und lässt am Ende die ganze Suite laufen. Widerlegt, wenn im

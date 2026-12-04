@@ -996,6 +996,8 @@ If the repo (for example `CLAUDE.md`) requires a review before the pull request,
 <!-- regel:implement/pull-request -->
 ### 7. Pull request
 
+Only if `REQUESTED_BY="true"` in `.slickfab/config`, add `Requested-by: <GitHub-Login>` as a trailer to every commit, including rework commits, and put the same line in the PR body (also update an existing PR). Use the confirmed GitHub login of the person who approved or commissioned the work, based on the approval record or the caller's explicit identification. Use `Requested-by: unknown` if you cannot confirm a login. Use a GitHub login or `unknown` in this field, never a real name or an internal ticket ID. For absent or other values, omit the line from both.
+
 Commit with a message that says why and what. Push the branch and open a pull request against the main branch. Do not merge. The text has this form (the section names stay as written, roles and the review refer to them):
 
 ```markdown
@@ -1495,6 +1497,8 @@ A surviving mutation rules out `MERGE`. So does a test that is red. A mutation p
 
 Even with zero findings, the verdict is in the report, together with the list “Nicht beurteilt”. The verdict depends on the findings, not on your impression: Without a finding `Critical` or `Required`, without a red test and with a mutation probe that has run or the diff changes no behaviour (justified in the report, with a list of the checked files), it is `MERGE`.
 
+Classify the PR under “Risiko” with one sentence explaining your choice. Choose `braucht Engineer` if security or permission checks are relaxed, auth, RBAC or RLS changes, a new or unusual dependency is introduced, a migration can lose data, secrets, CI or deployment changes, or you are unsure. Otherwise choose `harmlos`. When re-reviewing, classify the whole PR at the new head.
+
 ### Re-Review: only the old findings
 
 If there already is a review with findings (comment on the PR or the ticket) and there has been a rework since, you check only this:
@@ -1537,10 +1541,15 @@ Verbatim from `tracker/linear.md` and `docs/project-config.md` of the slickfab p
 ### Nicht beurteilt
 - <what> — <why> (empty only if you left nothing out)
 
+### Risiko
+
+`harmlos` | `braucht Engineer` — <one sentence>
+
 **Verdict:** merge | rework | back to the planner — <the finding or reason that carries it>
 
 Nächster Schritt: `/slickfab:implement <ticket>` (rework) | `/slickfab:tickets <spec>` (replan) | merge by the human
 
+SLICKFAB-RISK: LOW|HIGH
 SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
 SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
@@ -1560,15 +1569,23 @@ Re-Review:
 **Regressions from the fix:** <findings as above> (or “none”)
 **Observations outside the fix diff:** <one line each> (do not count for the verdict)
 **Nicht beurteilt:** <what — why>
+
+### Risiko
+
+`harmlos` | `braucht Engineer` — <one sentence>
+
 **Verdict:** merge | rework | back to the planner — <reason>
 
 Nächster Schritt: `/slickfab:implement <ticket>` | merge by the human
 
+SLICKFAB-RISK: LOW|HIGH
 SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
 SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
 
-You write the report as a comment on the pull request (`gh pr review <PR> --comment --body-file …`) and, if the tracker is reachable, as a comment on the ticket. In both, the marker block is in the last two lines, each with exactly one value.
+You write the report as a comment on the pull request (`gh pr review <PR> --comment --body-file …`) and, if the tracker is reachable, as a comment on the ticket. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+
+The dispatcher applies the PR label because the reviewer Bash guard disallows PR edits. In manual mode, record the risk only in the report. With `MERGE` and `braucht Engineer`, the next step is for an engineer to inspect the diff before merging.
 
 `SLICKFAB-STATUS` describes the review run, not the pull request. How good the pull request is, only the verdict in `SLICKFAB-VERDICT` says. A complete review ends with `DONE`, no matter whether the verdict is `MERGE`, `REWORK` or `REPLAN`. `DONE_WITH_CONCERNS` only if parts could not be judged (they are listed under “Nicht beurteilt”), and then equally for every verdict. Only parts within the task that could not be checked cause `DONE_WITH_CONCERNS`. Deliberately left-out parts that lie outside the task are only listed under “Nicht beurteilt” and do not change the STATUS. The reviewer example in the contract only shows the format of the two lines, not a mapping of verdict to status. `BLOCKED` for a refused or incomplete run (restriction in the instructions, step 2; mutation probe did not run and no finding `Critical` or `Required`, step 7), `NEEDS_CONTEXT` if the task is missing (step 1). If the mutation probe did not run but there is a finding `Critical` or `Required`, you judge as usual; the probe is listed under “Nicht beurteilt”, and `STATUS` is `DONE_WITH_CONCERNS`. If you stop before the verdict (step 1 or 2), or the mutation probe could not run without a finding `Critical` or `Required` (step 7), the VERDICT line is missing, and `STATUS` is `BLOCKED` or `NEEDS_CONTEXT`; above it are the reason and the next step.
 <!-- /regel:review/ergebnis -->
@@ -2314,13 +2331,14 @@ You are the reviewer. You work exactly according to the step `/slickfab:review`.
 <!-- /regel:agents/reviewer/eingang -->
 
 <!-- regel:agents/reviewer/ausgang -->
-Your last message to the caller is the `Ergebnis review` from the step, filled in. It ends with the verdict as the second-to-last line and the status as the last line; nothing comes after that. Without a verdict (such as with `NEEDS_CONTEXT`), the VERDICT line is missing, the STATUS line never is.
+Your last message to the caller is the `Ergebnis review` from the step, filled in. Include its “Risiko” section and add the risk marker directly above the verdict only for `MERGE`. The verdict is the second-to-last line and the status is the last line; nothing comes after that. Without a verdict (such as with `NEEDS_CONTEXT`), the VERDICT line is missing, the STATUS line never is.
 
 ```
 ## Ergebnis review
 …
 Nächster Schritt: …
 
+SLICKFAB-RISK: <LOW|HIGH>
 SLICKFAB-VERDICT: <MERGE|REWORK|REPLAN>
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```
@@ -2553,6 +2571,7 @@ Every comment that a slickfab step or role writes, and every report to a caller,
 
 - Last line, always: `SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT`
 - Second-to-last line, only for the reviewer: `SLICKFAB-VERDICT: MERGE|REWORK|REPLAN`
+- Directly above the verdict, only for `MERGE`: `SLICKFAB-RISK: LOW|HIGH`. Missing or unreadable risk counts as `HIGH`.
 
 All other steps and roles write only the STATUS line. Each line holds exactly one value.
 
@@ -2613,6 +2632,7 @@ CHECK_LINT=""
 | `CHECK_TYPECHECK=` | no | Type check; empty = does not exist. |
 | `CHECK_TEST=` | yes, without slickrails | All tests; empty = does not exist (then every step that is supposed to check says that it cannot). |
 | `CHECK_LINT=` | no | Lint; empty = does not exist. |
+| `REQUESTED_BY=` | no | `REQUESTED_BY="true"` adds a `Requested-by: <GitHub-Login>` trailer to each implementation commit and the same line to the PR body. Use the login of the person who approved or commissioned the work, or `unknown` if it cannot be confirmed. Default: off. |
 
 The file is read as text, not executed as a shell script (no `source`), so that a configuration cannot inject code.
 

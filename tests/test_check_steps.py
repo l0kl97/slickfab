@@ -27,6 +27,20 @@ def code_blocks(text):
 class ReviewStepTest(EnglishStepMixin, unittest.TestCase):
     step = "review"
 
+    def test_risk_is_classified_in_both_reports_and_marked_only_for_merge(self):
+        verdict = subsection(self.text, "9. Verdict")
+        for phrase in ("security or permission checks", "auth, RBAC or RLS", "new or unusual dependency",
+                       "migration can lose data", "secrets, CI or deployment", "you are unsure"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, verdict)
+        self.assertIn("one sentence", verdict)
+        result = section(self.text, "Ergebnis")
+        for block in code_blocks(result):
+            self.assertIn("### Risiko\n\n`harmlos` | `braucht Engineer`", block)
+            self.assertIn("SLICKFAB-RISK: LOW|HIGH\nSLICKFAB-VERDICT:", block)
+        self.assertIn("Omit the risk marker for `REWORK` and `REPLAN`", result)
+        self.assertIn("In manual mode, record the risk only in the report", result)
+
     def test_status_describes_the_review_run_not_the_pr(self):
         # Hand-Durchlauf, Befund 2: Bei REWORK schrieb ein Lauf DONE,
         # ein anderer DONE_WITH_CONCERNS. Der Status hängt nicht am Urteil.

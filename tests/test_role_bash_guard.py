@@ -8,9 +8,11 @@ das Repo dauerhaft ändert oder etwas nach außen schickt, und greift sonst nirg
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -849,14 +851,39 @@ class ServerStateTest(unittest.TestCase):
         # traf nur git; ssh lebte weiter, und der Befehl galt als interner Fehler.
         log = self.fake_ssh("exec sleep 30")
         reason = self.reason("make test")
+        self.assert_ssh_gone(log)
+        self.assertIn("nicht freigegeben", reason)
+
+    def assert_ssh_gone(self, log):
+        # Der getötete ssh wird asynchron abgeräumt (neuer Elternprozess): auf das Ereignis warten.
         with open(log) as f:
             pid = int(f.read().split()[0])
+        deadline = time.monotonic() + 10
         try:
+            while time.monotonic() < deadline:
+                os.kill(pid, 0)
+                time.sleep(0.05)
             os.kill(pid, 9)
             self.fail("ssh %d läuft nach dem Zeitlimit weiter" % pid)
         except ProcessLookupError:
             pass
-        self.assertIn("nicht freigegeben", reason)
+
+    def test_alarm_of_the_starter_leaves_no_process(self):
+        # Pre-Push-Review: Die 8-s-Frist von guard_start.py (SIGALRM → TimeoutError) kann mitten im
+        # ls-remote kommen. Auch dann darf kein git und kein ssh übrig bleiben.
+        log = self.fake_ssh("exec sleep 30")
+        sys.path.insert(0, os.path.dirname(GUARD))
+        self.addCleanup(sys.path.remove, os.path.dirname(GUARD))
+        import role_bash_guard
+
+        def stop(*_):
+            raise TimeoutError("Frist")
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
+        signal.alarm(1)
+        with self.assertRaises(TimeoutError):
+            role_bash_guard.server_head(self.p.root)
+        signal.alarm(0)
+        self.assert_ssh_gone(log)
 
     def test_ssh_and_git_may_not_ask_for_credentials(self):
         # Ohne Terminal (eigene Session) kann ssh nicht fragen; askpass und git selbst auch nicht.

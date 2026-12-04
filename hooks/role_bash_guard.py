@@ -754,9 +754,13 @@ def server_head(root):
     try:
         return p.communicate(timeout=3)[0]
     except subprocess.TimeoutExpired:   # zählt als „keine Prüfbefehle“, nicht als interner Fehler
-        os.killpg(p.pid, signal.SIGKILL)
-        p.wait()
         return b""
+    finally:   # auch bei der Frist des Starters (TimeoutError aus SIGALRM)
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:   # Gruppe schon leer (ESRCH) oder nur noch ein Zombie (EPERM auf macOS)
+            pass
+        p.wait()
 
 
 def project_checks(root):

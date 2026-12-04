@@ -39,7 +39,7 @@ Nur JSON-Typen. Fehlende optionale Felder haben den genannten Standard; falsche 
       "merges": 0,                    # Merges im Projekt insgesamt
       "retro_at": 0,                  # Buchführung: Stand von merges bei der letzten Retro
       "comment_authors": ["login"],   # Standard []; GitHub-Logins, deren PR-Kommentare zählen
-      "github_ci": "use"              # "ignore" blendet GitHub-Checks am PR aus
+      "github_ci": "use"              # "ignore" blendet GitHub-Checks am PR aus. Auto-Merge wartet
                                       # nicht auf grünes CI (es zählt das Review); anderer Wert → needs_human
     }
   },

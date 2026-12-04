@@ -25,10 +25,11 @@ class RiskLabelsTest(unittest.TestCase):
             _, _, prs = self.cli.read_github(self.ctx.cfg, "o/r")
         return reviewed(verdict, pr_=prs["ex-1"], head=review_head, **report_fields)
 
-    def execute(self, actions, error=None):
+    def execute(self, actions, error=None, comment_results=None):
         with mock.patch.multiple(self.cli, worktree_rm=mock.DEFAULT,
                                  linear_comment=mock.DEFAULT, linear_label=mock.DEFAULT) as stubs, \
                 mock.patch.object(self.cli, "call_ok", side_effect=error) as call:
+            stubs["linear_comment"].side_effect = comment_results
             failures = self.cli.execute(self.ctx, actions)
         return failures, [c.args[0] for c in call.call_args_list], stubs
 
@@ -88,3 +89,14 @@ class RiskLabelsTest(unittest.TestCase):
         comment = tracker["linear_comment"].call_args.args[2]
         self.assertIn("Nachbessern erschöpft", comment)
         self.assertIn("write rejected", comment)
+
+    def test_failed_comment_after_successful_edit_does_not_repeat_escalation(self):
+        actions = self.plan([], verdict="REWORK", rounds=4,
+                            text="### Risiko\n\n`braucht Engineer` — Unsicher.")
+        failures, commands, tracker = self.execute(
+            actions, comment_results=[self.cli.ActionError("comment rejected"), None])
+        self.assertEqual(failures, 1)
+        self.assertEqual(commands, [["gh", "pr", "edit", "7", "--repo", "o/r", "--add-label", "risk:high"]])
+        tracker["linear_label"].assert_called_once_with(self.ctx, "EX-1", "slickfab:needs-human")
+        tracker["linear_comment"].assert_called_once_with(
+            self.ctx, "EX-1", "slickfab-dispatch: `slickfab:needs-human` — " + actions[0]["reason"])

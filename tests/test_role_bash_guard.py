@@ -836,7 +836,9 @@ class ServerStateTest(unittest.TestCase):
         log = os.path.join(self.p.outside, "ssh-log")
         ssh = os.path.join(self.p.outside, "fake-ssh")
         with open(ssh, "w") as f:
-            f.write('#!/bin/sh\necho "$$ $GIT_TERMINAL_PROMPT $SSH_ASKPASS_REQUIRE" >> "%s"\n%s\n' % (log, body))
+            # Atomar (Datei, dann mv): Wer auf das Log wartet, sieht nie eine halbe Zeile.
+            f.write('#!/bin/sh\necho "$$ $GIT_TERMINAL_PROMPT $SSH_ASKPASS_REQUIRE" >> "{0}.all"\n'
+                    'cp "{0}.all" "{0}.tmp" && mv "{0}.tmp" "{0}"\n{1}\n'.format(log, body))
         os.chmod(ssh, 0o755)
         git(self.p.root, "config", "core.sshCommand", ssh)
         git(self.p.root, "config", "ssh.variant", "ssh")   # sonst ruft git es vorab mit -G auf

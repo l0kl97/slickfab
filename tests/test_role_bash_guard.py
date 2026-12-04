@@ -897,6 +897,20 @@ class ServerStateTest(unittest.TestCase):
         self.assertTrue(os.path.exists(log), "ssh wurde nie gestartet")
         self.assert_ssh_gone(log)
 
+    def test_zombie_left_in_the_group_is_no_internal_error(self):
+        # macOS: Ist in der Gruppe nur noch ein Zombie, wirft killpg EPERM. Das Rennen lässt sich nicht
+        # erzwingen, killpg ist aber Systemgrenze: hier ersetzt, server_head muss normal zurückkehren.
+        import errno
+        sys.path.insert(0, os.path.dirname(GUARD))
+        self.addCleanup(sys.path.remove, os.path.dirname(GUARD))
+        import role_bash_guard
+
+        def eperm(*_):
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+        real, role_bash_guard.os.killpg = role_bash_guard.os.killpg, eperm
+        self.addCleanup(setattr, role_bash_guard.os, "killpg", real)
+        self.assertIsInstance(role_bash_guard.server_head(self.p.root), bytes)
+
     def test_ssh_and_git_may_not_ask_for_credentials(self):
         # Ohne Terminal (eigene Session) kann ssh nicht fragen; askpass und git selbst auch nicht.
         log = self.fake_ssh("exit 255")

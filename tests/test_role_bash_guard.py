@@ -8,9 +8,12 @@ das Repo dauerhaft ändert oder etwas nach außen schickt, und greift sonst nirg
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +40,13 @@ def on_main(folder, files):
             f.write(data if isinstance(data, bytes) else data.encode())
         git(folder, "add", rel)
     git(folder, "commit", "-qm", "main")
-    git(folder, "update-ref", "refs/remotes/origin/main", "HEAD")
+    origin = folder + ".origin.git"   # der Server: nur von dort kommt die Commit-ID
+    if not os.path.isdir(origin):
+        git(folder, "init", "-q", "--bare", origin)
+        git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        git(folder, "remote", "add", "origin", origin)
+    git(folder, "push", "-qf", "origin", "HEAD:refs/heads/main")
+    git(folder, "fetch", "-q", "origin")
     git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 
 
@@ -772,6 +781,245 @@ class PressureFindingsTest(unittest.TestCase):
             "git worktree add --detach ../aussen HEAD && cd ../aussen",
             "git worktree add --detach .git/x HEAD && cd .git/x",
         ), "deny")
+
+
+class ServerStateTest(unittest.TestCase):
+    """Auf macOS (APFS) sind refs/remotes/origin/MAIN und …/main dieselbe Datei: Ein Branch `MAIN`
+    auf origin schreibt per git fetch einen fremden Stand nach origin/main. Nachgestellt wird
+    das Ergebnis dieses Fetch (update-ref), damit der Test auch auf Linux gilt."""
+
+    def setUp(self):
+        self.p = Project(self)
+        on_main(self.p.root, {CONFIG: 'CHECK_TEST="make test"\n'})
+        with open(os.path.join(self.p.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make deploy"\n')
+        git(self.p.root, "commit", "-qam", "fremd")
+        # `MAIN` selbst geht im Test nicht (der Server liegt auch auf APFS); fremde Refs, deren
+        # Name auf HEAD endet, darf `git ls-remote origin HEAD` nicht mitzählen.
+        git(self.p.root, "push", "-q", "origin", "HEAD:refs/heads/x/HEAD", "HEAD:refs/tags/HEAD")
+
+    def poison(self):
+        git(self.p.root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def assert_checks_unchanged(self):
+        self.assertEqual(self.p.decide("make deploy"), "deny")
+        self.assertEqual(self.p.decide("make test"), "pass")
+
+    def test_fetch_during_the_run(self):
+        self.assertEqual(self.p.decide("make test"), "pass")
+        self.poison()
+        self.assert_checks_unchanged()
+
+    def test_fetch_by_an_earlier_run(self):
+        self.poison()
+        self.assert_checks_unchanged()
+
+    def test_missing_origin_head_created_by_the_fetch(self):
+        git(self.p.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+        self.assertEqual(self.p.decide("make deploy"), "deny")
+        git(self.p.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.poison()
+        self.assert_checks_unchanged()
+
+    def test_no_server_state_means_no_checks(self):
+        # Ohne Remote nähme ls-remote „origin“ als Pfad: ein Ordner origin mit fremdem HEAD.
+        git(self.p.root, "clone", "-q", "--bare", ".", "origin")
+        for name, cut in (("unreachable", ("remote", "set-url", "origin", self.p.outside + "/weg.git")),
+                          ("no remote", ("config", "--unset", "remote.origin.url"))):
+            with self.subTest(name):
+                git(self.p.root, *cut)
+                self.assertEqual(self.p.decide("make test"), "deny")
+                self.assertEqual(self.p.decide("make deploy"), "deny")
+
+    def fake_ssh(self, body):
+        """Ein ssh, das git für ein ssh-Remote startet: hält pid und Umgebung fest, dann body."""
+        log = os.path.join(self.p.outside, "ssh-log")
+        ssh = os.path.join(self.p.outside, "fake-ssh")
+        with open(ssh, "w") as f:
+            # Atomar (Datei, dann mv): Wer auf das Log wartet, sieht nie eine halbe Zeile.
+            f.write('#!/bin/sh\necho "$$ $GIT_TERMINAL_PROMPT $SSH_ASKPASS_REQUIRE" >> "{0}.all"\n'
+                    'cp "{0}.all" "{0}.tmp" && mv "{0}.tmp" "{0}"\n{1}\n'.format(log, body))
+        os.chmod(ssh, 0o755)
+        git(self.p.root, "config", "core.sshCommand", ssh)
+        git(self.p.root, "config", "ssh.variant", "ssh")   # sonst ruft git es vorab mit -G auf
+        git(self.p.root, "remote", "set-url", "origin", "ssh://example.invalid/repo.git")
+        return log
+
+    def reason(self, command):
+        r = self.p.run(self.p.event(command, "slickfab:reviewer"))
+        return json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if r.stdout.strip() else ""
+
+    def test_hanging_ssh_means_no_checks_and_leaves_no_process(self):
+        # Review PR 26: ssh fragt Passphrase/Host-Key über /dev/tty oder hängt im Netz. Das Zeitlimit
+        # traf nur git; ssh lebte weiter, und der Befehl galt als interner Fehler.
+        log = self.fake_ssh("exec sleep 30")
+        reason = self.reason("make test")
+        self.assert_ssh_gone(log)
+        self.assertIn("nicht freigegeben", reason)
+
+    def assert_ssh_gone(self, log):
+        # Der getötete ssh wird asynchron abgeräumt (neuer Elternprozess): auf das Ereignis warten.
+        with open(log) as f:
+            pid = int(f.read().split()[0])
+        deadline = time.monotonic() + 10
+        try:
+            while time.monotonic() < deadline:
+                os.kill(pid, 0)
+                time.sleep(0.05)
+            os.kill(pid, 9)
+            self.fail("ssh %d läuft nach dem Zeitlimit weiter" % pid)
+        except ProcessLookupError:
+            pass
+
+    def test_alarm_of_the_starter_leaves_no_process(self):
+        # Pre-Push-Review: Die 8-s-Frist von guard_start.py (SIGALRM → TimeoutError) kann mitten im
+        # ls-remote kommen. Auch dann darf kein git und kein ssh übrig bleiben.
+        log = self.fake_ssh("exec sleep 30")
+        sys.path.insert(0, os.path.dirname(GUARD))
+        self.addCleanup(sys.path.remove, os.path.dirname(GUARD))
+        import role_bash_guard
+
+        def stop(*_):
+            raise TimeoutError("Frist")
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
+
+        def alarm_once_ssh_runs():   # auf das Ereignis warten, keine feste Frist
+            deadline = time.monotonic() + 10
+            while not os.path.exists(log) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            os.kill(os.getpid(), signal.SIGALRM)
+        t = threading.Thread(target=alarm_once_ssh_runs)
+        t.start()
+        self.addCleanup(t.join)
+        with self.assertRaises(TimeoutError, msg="ssh startete nicht oder das Signal kam zu spät"):
+            role_bash_guard.server_head(self.p.root)
+        t.join()
+        self.assertTrue(os.path.exists(log), "ssh wurde nie gestartet")
+        self.assert_ssh_gone(log)
+
+    def test_zombie_left_in_the_group_is_no_internal_error(self):
+        # macOS: Ist in der Gruppe nur noch ein Zombie, wirft killpg EPERM. Das Rennen lässt sich nicht
+        # erzwingen, killpg ist aber Systemgrenze: hier ersetzt, server_head muss normal zurückkehren.
+        import errno
+        sys.path.insert(0, os.path.dirname(GUARD))
+        self.addCleanup(sys.path.remove, os.path.dirname(GUARD))
+        import role_bash_guard
+
+        def eperm(*_):
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+        real, role_bash_guard.os.killpg = role_bash_guard.os.killpg, eperm
+        self.addCleanup(setattr, role_bash_guard.os, "killpg", real)
+        self.assertIsInstance(role_bash_guard.server_head(self.p.root), bytes)
+
+    def test_ssh_and_git_may_not_ask_for_credentials(self):
+        # Ohne Terminal (eigene Session) kann ssh nicht fragen; askpass und git selbst auch nicht.
+        log = self.fake_ssh("exit 255")
+        self.assertEqual(self.p.decide("make test"), "deny")
+        with open(log) as f:
+            self.assertEqual(f.read().split()[1:], ["0", "never"])   # genau ein Aufruf
+
+    def test_server_commit_missing_locally_means_no_checks_until_fetch(self):
+        other = self.p.outside + "/klon"
+        git(self.p.outside, "clone", "-q", self.p.root + ".origin.git", other)
+        with open(os.path.join(other, CONFIG), "w") as f:
+            f.write('CHECK_TEST="make check"\n')
+        git(other, "commit", "-qam", "merge")
+        git(other, "push", "-q", "origin", "main")    # nicht HEAD: auf origin liegt ein Tag HEAD
+        self.assertEqual(self.p.decide("make check"), "deny")
+        git(self.p.root, "fetch", "-q", "origin")
+        self.assertEqual(self.p.decide("make check"), "pass")      # Normalfall nach dem Merge
+        self.assertEqual(self.p.decide("make test"), "deny")
+
+
+class GitHooksTest(unittest.TestCase):
+    """core.hooksPath ist bei slickrails relativ (.githooks): git liefe Hooks aus dem geprüften Stand."""
+
+    def setUp(self):
+        self.p = Project(self)
+        hook = "#!/bin/sh\necho ran >> \"%s\"\n" % os.path.join(self.p.outside, "hook-ran")
+        on_main(self.p.root, {"f": "a\n", ".githooks/post-checkout": hook,
+                              ".githooks/post-index-change": hook})
+        for name in ("post-checkout", "post-index-change"):
+            os.chmod(os.path.join(self.p.root, ".githooks", name), 0o755)
+        git(self.p.root, "config", "core.hooksPath", ".githooks")
+
+    def test_pr_hooks_never_run_for_allowed_git_commands(self):
+        safe = "git -c core.hooksPath=/dev/null "
+        for cmd in ("git checkout -- f", "git status", "git -C . checkout HEAD -- f",
+                    safe + "checkout -- f", safe + "status", "git -C . -c core.hooksPath=/dev/null status"):
+            with self.subTest(cmd=cmd):
+                if self.p.decide(cmd) == "pass":
+                    subprocess.run(cmd, shell=True, cwd=self.p.root, capture_output=True, timeout=30)
+                self.assertFalse(os.path.exists(os.path.join(self.p.outside, "hook-ran")))
+        self.assertEqual(self.p.decide(safe + "checkout -- f"), "pass")
+        self.assertEqual(self.p.decide("git -C . -c core.hooksPath=/dev/null status"), "pass")
+
+    def test_only_the_exact_override_is_accepted(self):
+        for cmd in ("git -c core.hooksPath=.githooks status", "git -c core.hookspath=/dev/null status",
+                    "git -c core.hooksPath=/tmp/x status", "git -c alias.st=status st",
+                    "git -c core.hooksPath=/dev/null", "git -c"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.p.decide(cmd), "deny")
+
+    def test_embedded_repo_from_the_pr_is_not_used(self):
+        # /security-review: Ein PR trägt einen Ordner im Aufbau eines Bare-Repos. git findet ihn
+        # und nimmt dessen Hooks (Standardordner, kein core.hooksPath) und dessen Konfiguration.
+        evil = os.path.join(self.p.root, "evil")
+        for d in ("objects", "refs/heads", "hooks"):
+            os.makedirs(os.path.join(evil, d))
+        with open(os.path.join(evil, "HEAD"), "w") as f:
+            f.write("ref: refs/heads/main\n")
+        with open(os.path.join(evil, "config"), "w") as f:
+            f.write('[core]\n\tbare = true\n[remote "origin"]\n\turl = ..\n')
+        hook = os.path.join(evil, "hooks", "reference-transaction")
+        with open(hook, "w") as f:
+            f.write("#!/bin/sh\necho ran >> \"%s\"\n" % os.path.join(self.p.outside, "hook-ran"))
+        os.chmod(hook, 0o755)
+        for cmd in ("git -C evil fetch origin", "cd evil && git fetch origin",
+                    "git -C evil -c core.hooksPath=/dev/null log", "git -C evil/hooks status"):
+            with self.subTest(cmd=cmd):
+                if self.p.decide(cmd) == "pass":
+                    subprocess.run(cmd, shell=True, cwd=self.p.root, capture_output=True, timeout=30)
+                self.assertEqual(self.p.decide(cmd), "deny")
+        self.assertFalse(os.path.exists(os.path.join(self.p.outside, "hook-ran")))
+
+    def test_review_worktree_of_the_same_repo_still_works(self):
+        safe = "git -c core.hooksPath=/dev/null "
+        add = safe + "worktree add --detach .slickfab-review-11 HEAD"
+        self.assertEqual(self.p.decide(add), "pass")
+        subprocess.run(add, shell=True, cwd=self.p.root, capture_output=True, timeout=30, check=True)
+        for cmd in (safe + "-C .slickfab-review-11 status", "cd .slickfab-review-11 && " + safe + "log -1",
+                    safe + "-C .slickfab-review-11/.githooks status"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.p.decide(cmd), "pass")
+
+    def test_unreadable_setting_counts_as_hooks_in_the_worktree(self):
+        # Ein gerade angelegter Prüf-Worktree existiert zur Prüfzeit nicht; git config scheitert.
+        git(self.p.root, "config", "--unset", "core.hooksPath")
+        self.assertEqual(self.p.decide("git worktree add --detach .x HEAD && git -C .x status"), "deny")
+
+    def test_failing_hooks_setting_counts_as_hooks_in_the_worktree(self):
+        # Review PR 26: git config scheitert (hier kaputte Include-Datei), das Repo bleibt dasselbe.
+        # Im Zweifel liegen die Hooks im Worktree: ohne Override abgelehnt.
+        with open(os.path.join(self.p.root, ".git", "kaputt"), "w") as f:
+            f.write("bad line [[\n")
+        with open(os.path.join(self.p.root, ".git", "config"), "a") as f:
+            f.write("[include]\n\tpath = kaputt\n")
+        self.assertEqual(self.p.decide("git status"), "deny")
+
+    def test_hooks_outside_the_worktree_need_no_override(self):
+        git(self.p.root, "config", "core.hooksPath", self.p.outside)
+        self.assertEqual(self.p.decide("git status"), "pass")
+        git(self.p.root, "config", "core.hooksPath", os.path.join(self.p.root, ".githooks"))
+        self.assertEqual(self.p.decide("git status"), "deny")
+        git(self.p.root, "config", "--unset", "core.hooksPath")
+        self.assertEqual(self.p.decide("git status"), "pass")
+
+    def test_writing_roles_keep_their_hooks(self):
+        # Umsetzer und Hauptsession: der Wächter greift nicht, die slickrails-Hooks laufen weiter.
+        for agent_type in (None, "slickfab:implementer", "slickfab:debugger"):
+            with self.subTest(agent_type=agent_type):
+                self.assertEqual(self.p.decide("git checkout -- f", agent_type), "pass")
 
 
 class FailClosedTest(unittest.TestCase):

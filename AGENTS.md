@@ -20,3 +20,9 @@ Dieses Repo folgt dem Guardrails-Standard (siehe `.slickrails/SLICKRAILS.md`). F
 - **Validator-Gedaechtnis:** Faengt ein Hook, ein Review oder ein Mensch einen echten Fehler in AI-gebautem Code, die Lehre in `.slickrails/review-learnings.md` nachtragen — jeder gefangene Fehler macht das naechste Review schlauer.
 - Erledigte/neue Luecken im Standard in `.slickrails/STATUS.md` nachfuehren.
 <!-- slickrails:end -->
+
+## Lehren für Agenten in diesem Repo
+- Umsetzer arbeiten nie im Haupt-Checkout, sondern in einem eigenen Worktree (`runtime/herdr/slickfab-worktree add`).
+- Rückmeldungen gehen immer an die feste Adresse aus dem Auftrag, nie über eine maskierte Variable.
+- Prüfende Rollen (Reviewer, Verifier, Retro; der Challenger hat gar kein Bash) haben kein `hc`; sie melden sich per Kommentar am PR oder am Ticket.
+- Das Review stellt jede Mutation selbst nach; Angaben im PR-Text zu Mutationen und Tests sind nur Behauptungen.

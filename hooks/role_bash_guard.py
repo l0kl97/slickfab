@@ -17,6 +17,7 @@ import importlib.machinery
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import sysconfig
@@ -254,7 +255,7 @@ class Checker:
         self.added = set()   # Pfade, die `git worktree add` in diesem Befehl davor anlegt
         if not self.paths.is_inside(self.cwd):
             raise Unsafe("Arbeitsverzeichnis liegt außerhalb des Worktrees")
-        self.checks = project_checks(self.paths.root)
+        self.checks = None   # erst bei Bedarf: kostet einen Netzaufruf (ls-remote)
 
     def check(self, command):
         prev, moved = "", False
@@ -312,12 +313,13 @@ class Checker:
         if fold(os.path.basename(name)) == "hc":   # auch nicht als Prüfbefehl, Groß/klein egal (APFS)
             raise Unsafe("`hc` ist gesperrt: `hc send` tippt in jedes Herdr-Terminal und drückt Enter. "
                          "Rückmeldung per PR- bzw. Ticket-Kommentar")
-        if argv in self.checks:
+        if name not in READ_TOOLS:
             # Prüfbefehl des Projekts, wörtlich aus der Konfiguration. Er schaltet nur
             # Programme ohne eigene Regel frei (make, cargo, npm run …); sh, python3 & Co.
             # bleiben geprüft, weil ein PR die Konfiguration ändern kann.
-            return
-        if name not in READ_TOOLS:
+            self.checks = project_checks(self.paths.root) if self.checks is None else self.checks
+            if argv in self.checks:
+                return
             raise Unsafe("`%s` ist in prüfenden Rollen nicht freigegeben (erlaubt: Lesewerkzeuge, "
                          "git/gh-Unterbefehle, Prüfbefehle des Projekts, sh/bash/python3/pytest/"
                          "node mit Ziel im Worktree, npm test)" % name)
@@ -492,18 +494,25 @@ class Checker:
             prev = a
 
     def git(self, args):
-        cwd = self.cwd
+        cwd, no_hooks = self.cwd, False
         i = 0
         while i < len(args) and args[i].startswith("-"):
             if args[i] == "-C" and i + 1 < len(args):
                 cwd = self.paths.inside(args[i + 1], cwd, "git -C")
                 i += 2
+            elif args[i:i + 2] == ["-c", "core.hooksPath=/dev/null"]:
+                no_hooks, i = True, i + 2
             elif args[i] in GIT_GLOBAL:
                 i += 1
             else:
                 raise Unsafe("git-Option %s" % args[i])
         if i >= len(args):
             raise Unsafe("git ohne Unterbefehl")
+        if self.common_dir(cwd) != self.common_dir(self.paths.root):   # ein Bare-Repo aus dem PR
+            raise Unsafe("git sähe hier ein anderes Repo als das des Worktrees (eigene Hooks und Konfiguration)")
+        if not no_hooks and self.hooks_in_worktree(cwd):
+            raise Unsafe("core.hooksPath zeigt in den Worktree (bei slickrails `.githooks`), git liefe "
+                         "Hooks aus dem geprüften Stand: `git -c core.hooksPath=/dev/null …` schreiben")
         sub, rest = args[i], args[i + 1:]
         for a in rest:
             # git nimmt eindeutige Abkürzungen an (--outp=, --upload-p=): jeder Anfang eines
@@ -531,6 +540,18 @@ class Checker:
             return
         raise Unsafe("`git %s` ändert das Repo oder schickt etwas nach außen (z. B. git push, "
                      "git commit, git merge)" % sub)
+
+    @staticmethod
+    def common_dir(folder):   # gemeinsames git-Verzeichnis, sonst der Exit-Code
+        r = subprocess.run(["git", "-C", folder, "rev-parse", "--git-common-dir"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+        return r.returncode or os.path.realpath(os.path.join(folder, r.stdout.decode("utf-8", "replace").strip()))
+
+    def hooks_in_worktree(self, cwd):
+        r = subprocess.run(["git", "-C", cwd, "config", "--get", "core.hooksPath"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
+        path = r.stdout.decode("utf-8", "replace").strip()   # 1 = nicht gesetzt; sonst im Zweifel ja
+        return r.returncode != 1 and not (os.path.isabs(path) and not self.paths.is_inside(os.path.realpath(path)))
 
     def git_worktree(self, rest, cwd):
         if rest in (["list"], ["prune"]) or rest[:1] == ["list"]:
@@ -724,6 +745,24 @@ def strict_options(name, args):
     return positional, (values if name == "sed" else [])
 
 
+def server_head(root):
+    """`git ls-remote origin HEAD`, ohne Rückfrage: eigene Session ohne Terminal, damit ssh nicht
+    nach Passphrase oder Host-Key fragen kann. Nach 3 s endet die ganze Gruppe samt ssh; dann b""."""
+    p = subprocess.Popen(["git", "-C", root, "ls-remote", "origin", "HEAD"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                         env=dict(os.environ, GIT_TERMINAL_PROMPT="0", SSH_ASKPASS_REQUIRE="never"))
+    try:
+        return p.communicate(timeout=3)[0]
+    except subprocess.TimeoutExpired:   # zählt als „keine Prüfbefehle“, nicht als interner Fehler
+        return b""
+    finally:   # auch bei der Frist des Starters (TimeoutError aus SIGALRM)
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:   # Gruppe schon leer (ESRCH) oder nur noch ein Zombie (EPERM auf macOS)
+            pass
+        p.wait()
+
+
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
     Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; als Text aus origin/HEAD,
@@ -741,8 +780,12 @@ def project_checks(root):
     run = lambda *a: subprocess.run(["git", "-C", root, *a], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
     head = re.fullmatch(r"refs/remotes/origin/\S+ (\w+)\n", run(   # nur ein Symref nach origin/*, ohne DWIM
         "for-each-ref", "--format=%(symref) %(objectname)", "refs/remotes/origin/HEAD").stdout.decode("ascii", "replace"))
-    for rel in (".slickrails/config.sh", ".slickfab/config") if head else ():   # fester Stand, nie Arbeitsstand
-        r = run("cat-file", "blob", head.group(1) + ":" + rel)   # Objekt-ID statt Name
+    # Die Commit-ID kommt vom Server, nie aus lokalen Refs: jeder Fetch kann origin/main auf APFS
+    # vergiften (Branch `MAIN`). Ohne remote.origin.url nähme ls-remote „origin“ als Pfad.
+    server = head and not run("config", "--get", "remote.origin.url").returncode and re.search(
+        r"^([0-9a-f]{40,64})\tHEAD$", server_head(root).decode("ascii", "replace"), re.M)
+    for rel in (".slickrails/config.sh", ".slickfab/config") if server else ():   # fester Stand, nie Arbeitsstand
+        r = run("cat-file", "blob", server.group(1) + ":" + rel)   # Objekt-ID statt Name
         if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue
         checks = []

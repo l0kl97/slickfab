@@ -743,5 +743,22 @@ class ReviewLearningsTest(unittest.TestCase):
             self.assertIn(part, lines[0])
 
 
+class GitWithoutPrHooksTest(unittest.TestCase):
+    """Der Bash-Wächter lässt git in prüfenden Rollen nur ohne Hooks aus dem Worktree zu, wenn
+    core.hooksPath dorthin zeigt (slickrails: .githooks). Die Schritte sagen das, sonst scheitert
+    der erste wörtlich befolgte git-Befehl (Pre-Push-Review)."""
+
+    SENTENCE = ("If `core.hooksPath` points into the working tree (slickrails: `.githooks`), you write "
+                "every git command as `git -c core.hooksPath=/dev/null …`, for example "
+                "`git -c core.hooksPath=/dev/null -C <path> status --short`; otherwise the bash guard "
+                "refuses it, because git would run hooks from the %s.")
+
+    def test_review_and_verify_name_the_override(self):
+        # Verify prüft main, dort gibt es keinen PR (Review PR 26, Nit).
+        for step, source in (("review", "pull request"), ("verify", "checked state")):
+            with self.subTest(step=step):
+                self.assertIn(self.SENTENCE % source, read("skills/%s/SKILL.md" % step))
+
+
 if __name__ == "__main__":
     unittest.main()

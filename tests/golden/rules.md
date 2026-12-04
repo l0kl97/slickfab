@@ -924,6 +924,7 @@ Limit characterization to the affected behaviour. Bug fixes use the red reproduc
 If no test covers the current behaviour, write one first. Run the characterization tests against the unchanged production code and record the green results.
 Before changing behaviour, make a separate `Characterize …` commit with the new tests and the test references, commands and results. If all tests already exist, commit the evidence alone.
 Record the evidence in the feature dossier and follow the commit trailer rule in step 7.
+This lifts the stop for an existing test in the way (step 3) only for the tests of your own `Characterize …` commit whose behaviour the ticket changes: move exactly those to the new behaviour in the change commit and name them under Deviations.
 
 Go through the ticket's acceptance criteria in order, one at a time. For each one you consider:
 
@@ -1442,7 +1443,7 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
 - For every existing production file whose behaviour changes, verify that a characterization test covers each affected location, even without a ticket marker.
   Bug fixes use the red reproduction test. New files and documentation-only changes are exempt.
   Check that the `Characterize …` commit precedes the first behaviour change in that file. Run the test yourself at the parent of the first behaviour-changing commit for that file.
-  Use a separate detached worktree at that parent with the setup and cleanup from step 3. Record the commit, command and result. A missing characterization test or missing green evidence before the change is a `Required` finding.
+  Use a separate detached worktree `.slickfab-review-<PR>-parent` at that parent, set up and removed like the one from step 3 but under this name. Record the commit, command and result. A missing characterization test or missing green evidence before the change is a `Required` finding.
   Run the characterization mutation probe there (step 7), then remove that worktree before probing the PR head.
 
 ### 5. Axis: task

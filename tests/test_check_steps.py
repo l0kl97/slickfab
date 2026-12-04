@@ -312,6 +312,11 @@ class ReviewCharacterizationTest(unittest.TestCase):
         self.assertIn("A missing characterization test or missing green evidence before the change "
                       "is a `Required` finding.", checks)
 
+    def test_parent_worktree_has_its_own_path(self):
+        checks = subsection(read("skills/review/SKILL.md"), "4. Run checks")
+        self.assertIn("Use a separate detached worktree `.slickfab-review-<PR>-parent` at that parent, "
+                      "set up and removed like the one from step 3 but under this name.", checks)
+
     def test_mutation_probe_also_applies_to_characterization_test(self):
         probe = subsection(read("skills/review/SKILL.md"), "7. Mutation probe")
         self.assertIn("Apply the mutation probe to the characterization test too, "

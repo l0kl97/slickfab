@@ -131,6 +131,12 @@ class ImplementCharacterizationTest(unittest.TestCase):
                       "and the test references, commands and results. "
                       "If all tests already exist, commit the evidence alone.", step)
 
+    def test_names_which_stop_rule_it_lifts_for_its_own_tests(self):
+        step = part(IMPLEMENT, "### 2. Translate criteria into tests")
+        self.assertIn("This lifts the stop for an existing test in the way (step 3) only for the tests of your own "
+                      "`Characterize …` commit whose behaviour the ticket changes: move exactly those to the new "
+                      "behaviour in the change commit and name them under Deviations.", step)
+
     def test_result_lists_file_and_test_or_justifies_exemption(self):
         result = part(IMPLEMENT, "## Ergebnis")
         self.assertIn("Characterized: <file> → <test>", result)

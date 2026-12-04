@@ -45,6 +45,7 @@ Limit characterization to the affected behaviour. Bug fixes use the red reproduc
 If no test covers the current behaviour, write one first. Run the characterization tests against the unchanged production code and record the green results.
 Before changing behaviour, make a separate `Characterize …` commit with the new tests and the test references, commands and results. If all tests already exist, commit the evidence alone.
 Record the evidence in the feature dossier and follow the commit trailer rule in step 7.
+This lifts the stop for an existing test in the way (step 3) only for the tests of your own `Characterize …` commit whose behaviour the ticket changes: move exactly those to the new behaviour in the change commit and name them under Deviations.
 
 Go through the ticket's acceptance criteria in order, one at a time. For each one you consider:
 

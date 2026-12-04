@@ -72,7 +72,7 @@ Example without real values:
 | `space` | no | Herdr space ID, or `-` for no space (default `-`). |
 | `github_ci` | no | `use` (default: GitHub checks count) or `ignore`. |
 
-**`github_ci: "ignore"`.** The dispatcher skips GitHub checks for both rework and auto-merge. The main branch uses the local post-merge check.
+**`github_ci: "ignore"`.** The dispatcher skips GitHub checks for both rework and auto-merge. The main branch uses the local post-merge check. Caution: `ignore` also switches off the server-side brakes such as the secret scan (gitleaks) and the dependency audit; then only the local pre-push hook is left.
 
 Create the GitHub labels `risk:low` and `risk:high` in each enabled repository and grant the dispatcher permission to edit PR labels. It updates the label after review, including while PR CI is pending. If the update fails, the ticket goes to a human, with any existing escalation reason included.
 

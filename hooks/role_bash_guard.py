@@ -17,6 +17,7 @@ import importlib.machinery
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import sysconfig
@@ -744,6 +745,20 @@ def strict_options(name, args):
     return positional, (values if name == "sed" else [])
 
 
+def server_head(root):
+    """`git ls-remote origin HEAD`, ohne Rückfrage: eigene Session ohne Terminal, damit ssh nicht
+    nach Passphrase oder Host-Key fragen kann. Nach 3 s endet die ganze Gruppe samt ssh; dann b""."""
+    p = subprocess.Popen(["git", "-C", root, "ls-remote", "origin", "HEAD"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                         env=dict(os.environ, GIT_TERMINAL_PROMPT="0", SSH_ASKPASS_REQUIRE="never"))
+    try:
+        return p.communicate(timeout=3)[0]
+    except subprocess.TimeoutExpired:   # zählt als „keine Prüfbefehle“, nicht als interner Fehler
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        return b""
+
+
 def project_checks(root):
     """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
     Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; als Text aus origin/HEAD,
@@ -758,14 +773,13 @@ def project_checks(root):
             same = os.path.realpath(os.path.join(os.path.dirname(back), f.read().strip())) \
                 == os.path.realpath(git)
         root = os.path.join(root, m.group(2)) if same else os.devnull
-    run = lambda *a, t=2: subprocess.run(["git", "-C", root, *a], stdin=subprocess.DEVNULL, capture_output=True,
-                                         timeout=t, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    run = lambda *a: subprocess.run(["git", "-C", root, *a], stdin=subprocess.DEVNULL, capture_output=True, timeout=2)
     head = re.fullmatch(r"refs/remotes/origin/\S+ (\w+)\n", run(   # nur ein Symref nach origin/*, ohne DWIM
         "for-each-ref", "--format=%(symref) %(objectname)", "refs/remotes/origin/HEAD").stdout.decode("ascii", "replace"))
     # Die Commit-ID kommt vom Server, nie aus lokalen Refs: jeder Fetch kann origin/main auf APFS
     # vergiften (Branch `MAIN`). Ohne remote.origin.url nähme ls-remote „origin“ als Pfad.
     server = head and not run("config", "--get", "remote.origin.url").returncode and re.search(
-        r"^([0-9a-f]{40,64})\tHEAD$", run("ls-remote", "origin", "HEAD", t=3).stdout.decode("ascii", "replace"), re.M)
+        r"^([0-9a-f]{40,64})\tHEAD$", server_head(root).decode("ascii", "replace"), re.M)
     for rel in (".slickrails/config.sh", ".slickfab/config") if server else ():   # fester Stand, nie Arbeitsstand
         r = run("cat-file", "blob", server.group(1) + ":" + rel)   # Objekt-ID statt Name
         if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()

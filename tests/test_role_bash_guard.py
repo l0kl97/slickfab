@@ -828,6 +828,43 @@ class ServerStateTest(unittest.TestCase):
                 self.assertEqual(self.p.decide("make test"), "deny")
                 self.assertEqual(self.p.decide("make deploy"), "deny")
 
+    def fake_ssh(self, body):
+        """Ein ssh, das git für ein ssh-Remote startet: hält pid und Umgebung fest, dann body."""
+        log = os.path.join(self.p.outside, "ssh-log")
+        ssh = os.path.join(self.p.outside, "fake-ssh")
+        with open(ssh, "w") as f:
+            f.write('#!/bin/sh\necho "$$ $GIT_TERMINAL_PROMPT $SSH_ASKPASS_REQUIRE" >> "%s"\n%s\n' % (log, body))
+        os.chmod(ssh, 0o755)
+        git(self.p.root, "config", "core.sshCommand", ssh)
+        git(self.p.root, "config", "ssh.variant", "ssh")   # sonst ruft git es vorab mit -G auf
+        git(self.p.root, "remote", "set-url", "origin", "ssh://example.invalid/repo.git")
+        return log
+
+    def reason(self, command):
+        r = self.p.run(self.p.event(command, "slickfab:reviewer"))
+        return json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if r.stdout.strip() else ""
+
+    def test_hanging_ssh_means_no_checks_and_leaves_no_process(self):
+        # Review PR 26: ssh fragt Passphrase/Host-Key über /dev/tty oder hängt im Netz. Das Zeitlimit
+        # traf nur git; ssh lebte weiter, und der Befehl galt als interner Fehler.
+        log = self.fake_ssh("exec sleep 30")
+        reason = self.reason("make test")
+        with open(log) as f:
+            pid = int(f.read().split()[0])
+        try:
+            os.kill(pid, 9)
+            self.fail("ssh %d läuft nach dem Zeitlimit weiter" % pid)
+        except ProcessLookupError:
+            pass
+        self.assertIn("nicht freigegeben", reason)
+
+    def test_ssh_and_git_may_not_ask_for_credentials(self):
+        # Ohne Terminal (eigene Session) kann ssh nicht fragen; askpass und git selbst auch nicht.
+        log = self.fake_ssh("exit 255")
+        self.assertEqual(self.p.decide("make test"), "deny")
+        with open(log) as f:
+            self.assertEqual(f.read().split()[1:], ["0", "never"])   # genau ein Aufruf
+
     def test_server_commit_missing_locally_means_no_checks_until_fetch(self):
         other = self.p.outside + "/klon"
         git(self.p.outside, "clone", "-q", self.p.root + ".origin.git", other)
@@ -907,6 +944,15 @@ class GitHooksTest(unittest.TestCase):
         # Ein gerade angelegter Prüf-Worktree existiert zur Prüfzeit nicht; git config scheitert.
         git(self.p.root, "config", "--unset", "core.hooksPath")
         self.assertEqual(self.p.decide("git worktree add --detach .x HEAD && git -C .x status"), "deny")
+
+    def test_failing_hooks_setting_counts_as_hooks_in_the_worktree(self):
+        # Review PR 26: git config scheitert (hier kaputte Include-Datei), das Repo bleibt dasselbe.
+        # Im Zweifel liegen die Hooks im Worktree: ohne Override abgelehnt.
+        with open(os.path.join(self.p.root, ".git", "kaputt"), "w") as f:
+            f.write("bad line [[\n")
+        with open(os.path.join(self.p.root, ".git", "config"), "a") as f:
+            f.write("[include]\n\tpath = kaputt\n")
+        self.assertEqual(self.p.decide("git status"), "deny")
 
     def test_hooks_outside_the_worktree_need_no_override(self):
         git(self.p.root, "config", "core.hooksPath", self.p.outside)

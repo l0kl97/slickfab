@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -879,10 +880,19 @@ class ServerStateTest(unittest.TestCase):
         def stop(*_):
             raise TimeoutError("Frist")
         self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
-        signal.alarm(1)
-        with self.assertRaises(TimeoutError):
+
+        def alarm_once_ssh_runs():   # auf das Ereignis warten, keine feste Frist
+            deadline = time.monotonic() + 10
+            while not os.path.exists(log) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            os.kill(os.getpid(), signal.SIGALRM)
+        t = threading.Thread(target=alarm_once_ssh_runs)
+        t.start()
+        self.addCleanup(t.join)
+        with self.assertRaises(TimeoutError, msg="ssh startete nicht oder das Signal kam zu spät"):
             role_bash_guard.server_head(self.p.root)
-        signal.alarm(0)
+        t.join()
+        self.assertTrue(os.path.exists(log), "ssh wurde nie gestartet")
         self.assert_ssh_gone(log)
 
     def test_ssh_and_git_may_not_ask_for_credentials(self):

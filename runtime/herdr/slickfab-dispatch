@@ -64,6 +64,7 @@ GITHUB_QUERY = """query($owner: String!, $name: String!) { repository(owner: $ow
 fragment prs on PullRequestConnection {
     nodes { number headRefName headRefOid state mergedAt mergeable isCrossRepository baseRefName
             files(first: 100) { totalCount nodes { path changeType } }
+            labels(first: 100) { nodes { name } }
             comments(last: 30) { nodes { author { login } body createdAt url } }
             reviews(last: 30) { nodes { author { login } body submittedAt url } }
             commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }"""
@@ -353,7 +354,7 @@ def read_github(cfg, github):
                      "mergeable": p.get("mergeable"), "merged_settled": bool(p.get("mergedAt"))
                      and now_ms() - ms(p["mergedAt"]) > MERGE_GRACE_MS,   # Linear-GitHub-Automatik hatte Zeit
                      "ci": _ci(commits[0]["commit"].get("statusCheckRollup")) if commits else None,
-                     "paths": paths,
+                     "paths": paths, "risk_labels": [l["name"] for l in p["labels"]["nodes"]],
                      "comments": pr_comments(p)}
             branch = p["headRefName"].lower()
             if branch not in prs or (prs[branch]["merged"] and not entry["merged"]):
@@ -482,7 +483,7 @@ def read_state(cfg, book):
         github_ci = p.get("github_ci", "use")
         if github_ci == "ignore":
             # GitHub-Checks gelten als nicht vorhanden (etwa Actions ohne Kontingent, alles
-            # failure). Für main zählt dann nur die lokale Prüfung; die PRs blendet decide() aus.
+            # failure). Für main zählt dann nur die lokale Prüfung. Auto-Merge braucht grüne PR-CI.
             main = dict(main, ci=None)
         b = book.setdefault(name, {})
         b.setdefault("retro_at", merges)   # erste Sicht: keine Retro für Merges von früher
@@ -789,8 +790,8 @@ def do_start_reviewer(ctx, a):
     folder = last_line(out)
     head = call_ok(["git", "-C", folder, "rev-parse", "HEAD"], CALL_TIMEOUT, "git rev-parse").strip()   # echter Stand
     task = ("Prüfe Pull Request #%d (%s) zu Linear %s, Stand %s. Du bist im Worktree %s am PR-Head. %s "
-            "Als Reviewer schreibst du beide Zeilen: vorletzte SLICKFAB-VERDICT: MERGE|REWORK|REPLAN, letzte "
-            "SLICKFAB-STATUS. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
+            "Schließe nach dem Marker-Vertrag: SLICKFAB-STATUS zuletzt, davor SLICKFAB-VERDICT: MERGE|REWORK|REPLAN. "
+            "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
     start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels={"slickfab.head": head})
 
@@ -867,6 +868,14 @@ def do_merge(ctx, a):
     ctx.log("gemergt: %s PR #%d @ %s" % (a["ticket"], number, a["head"]))
     worktree_rm(ctx, p, "pr-%d" % number)
     worktree_rm(ctx, p, a["ticket"].lower())
+
+
+def do_pr_risk(ctx, a):
+    edit = a["risk_edit"]
+    cmd = ["gh", "pr", "edit", str(int(edit["pr"])), "--repo", ctx.project(a)["github"], "--add-label", edit["add"]]
+    if edit["remove"]:
+        cmd += ["--remove-label", edit["remove"]]
+    call_ok(cmd, ctx.cfg["timeout"], "gh pr edit (Risiko)")
 
 
 def do_label(ctx, a):
@@ -958,7 +967,7 @@ def do_start_verify(ctx, a):
 HANDLERS = {
     "start_implementer": do_start_implementer, "start_reviewer": do_start_reviewer,
     "send_rework": do_send_rework, "restart_agent": do_restart_agent, "merge": do_merge,
-    "label": do_label, "needs_human": do_needs_human, "post_merge_check": do_post_merge_check,
+    "label": do_label, "pr_risk": do_pr_risk, "needs_human": do_needs_human, "post_merge_check": do_post_merge_check,
     "start_debug": do_start_debug, "start_retro": do_start_retro, "start_verify": do_start_verify,
 }
 
@@ -1017,6 +1026,8 @@ def execute(ctx, actions):
             if handler is None:
                 raise ActionError("unbekannte Aktionsart %r" % a.get("action"))
             ctx.log("ausführen: " + text)
+            if a.get("risk_edit") and handler is not do_pr_risk:
+                do_pr_risk(ctx, a)
             handler(ctx, a)
         except Exception as e:  # auch Unerwartetes (OSError, KeyError …) bleibt bei dieser einen Aktion
             failed += 1

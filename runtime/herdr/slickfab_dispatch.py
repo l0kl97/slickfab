@@ -91,25 +91,28 @@ def _lines(text):
 
 
 def parse_marker(report, role):
-    """(status, verdict, fehler). Genau die Zeilen aus tracker/linear.md, nichts danach."""
+    """(status, verdict, fehler, risiko). Genau die Zeilen aus tracker/linear.md, nichts danach."""
     lines = _lines(report)
     if not lines:
-        return None, None, "kein Marker in der Rückmeldung"
+        return None, None, "kein Marker in der Rückmeldung", None
     m = STATUS_RE.match(lines[-1])
     if not m or m.group(1) not in STATUSES:
-        return None, None, "unbekannter oder fehlender Marker in der letzten Zeile: %r" % lines[-1][:80]
+        return None, None, "unbekannter oder fehlender Marker in der letzten Zeile: %r" % lines[-1][:80], None
     status = m.group(1)
     v = VERDICT_RE.match(lines[-2]) if len(lines) > 1 else None
     if role == "reviewer":
         if not v:   # ohne VERDICT nur als Übergabe (BLOCKED, NEEDS_CONTEXT), so die Reviewer-Rolle
             ok = status in ("BLOCKED", "NEEDS_CONTEXT")
-            return status, None, None if ok else "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status
+            return status, None, None if ok else "Reviewer beendet ohne SLICKFAB-VERDICT (STATUS %s)" % status, None
         if v.group(1) not in VERDICTS:
-            return status, None, "unbekannter Marker SLICKFAB-VERDICT: %s" % v.group(1)
-        return status, v.group(1), None
+            return status, None, "unbekannter Marker SLICKFAB-VERDICT: %s" % v.group(1), None
+        if v[1] == "MERGE":
+            return status, v[1], None, "LOW" if lines[-3:-2] == ["SLICKFAB-RISK: LOW"] else "HIGH"
+        section = re.search(r"^### Risiko\n\n`(harmlos|braucht Engineer)` — ", "\n".join(lines), re.M)
+        return status, v[1], None, {"harmlos": "LOW", "braucht Engineer": "HIGH"}[section[1]] if section else None
     if v or (len(lines) > 1 and lines[-2].startswith("SLICKFAB-VERDICT")):
-        return status, None, "widersprüchlicher Marker: VERDICT-Zeile von Rolle %s" % role
-    return status, None, None
+        return status, None, "widersprüchlicher Marker: VERDICT-Zeile von Rolle %s" % role, None
+    return status, None, None, None
 
 
 def _youngest(terms):
@@ -166,6 +169,7 @@ def _ticket_error(t):
             return "pr.comments ist keine Liste aus {author, at, url, body}"
         if not (_opt(pr.get("head"), str)
                 and (pr.get("paths") is None or _is_str_list(pr.get("paths")))
+                and (pr.get("risk_labels") is None or _is_str_list(pr.get("risk_labels")))
                 and isinstance(pr.get("merged"), bool)):
             return "pr hat Felder mit falschem Typ"
     return None
@@ -269,8 +273,8 @@ def _decide(state):
 
 
 def _without_github_ci(t):
-    """github_ci = ignore: GitHub-Checks am PR gelten als nicht vorhanden (Kopie, state bleibt)."""
-    if isinstance(t.get("pr"), dict):
+    """github_ci = ignore: Nur grüne PR-CI zählt, für die Auto-Merge-Freigabe."""
+    if isinstance(t.get("pr"), dict) and t["pr"].get("ci") != "green":
         return dict(t, pr=dict(t["pr"], ci=None))
     return t
 
@@ -412,7 +416,7 @@ def _in_flight(t, terms, proj):
     if status_ not in FINISHED:
         return [_needs_human(t, "unbekannter Terminal-Status %r bei %s" % (status_, current.get("id")))]
     role = current["labels"].get("studio.role")
-    status, verdict, err = parse_marker(current.get("report"), role)
+    status, verdict, err, risk = parse_marker(current.get("report"), role)
     if err:
         return [_needs_human(t, err)]
     if status == "BLOCKED":
@@ -420,23 +424,29 @@ def _in_flight(t, terms, proj):
     known = role in ("implementer", "reviewer")
     fresh = _fresh_comments(t, terms, proj) if known else []
     if fresh and not (role == "reviewer" and verdict == "REPLAN"):
-        return _on_comments(t, terms, role, verdict, fresh)
-    if status == "NEEDS_CONTEXT":
+        actions = _on_comments(t, terms, role, verdict, fresh)
+    elif status == "NEEDS_CONTEXT":
         return [_restart_or_human(t, current, terms, "%s meldet NEEDS_CONTEXT" % role)]
-    if not known:
+    elif not known:
         return [_needs_human(t, "unbekannte Rolle %r am Ticket" % (role,))]
-    if role == "reviewer":
-        return _after_review(t, terms, current, status, verdict, proj)
-    if role == "implementer":
-        if status in ("DONE", "DONE_WITH_CONCERNS"):
-            pr = t.get("pr")
-            if not pr or not pr.get("number"):
-                return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
-            if pr.get("merged"):
-                return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
-            return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
-                     "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
-    return []
+    elif role == "reviewer":
+        actions = _after_review(t, terms, current, status, verdict, proj, risk)
+    else:
+        pr = t.get("pr")
+        if not pr or not pr.get("number"):
+            return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
+        if pr.get("merged"):
+            return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
+        return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
+                 "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
+    pr = t.get("pr") or {}
+    labels, head = pr.get("risk_labels"), pr.get("head")
+    if risk and labels is not None and head and not pr.get("merged") and head == current["labels"].get("slickfab.head"):
+        label, other = ("risk:low", "risk:high") if risk == "LOW" else ("risk:high", "risk:low")
+        if label not in labels or other in labels:
+            actions = actions or [{"action": "pr_risk", "ticket": t["id"], "project": t["project"]}]
+            actions[0]["risk_edit"] = {"pr": pr["number"], "add": label, "remove": other if other in labels else None}
+    return actions
 
 
 def is_report(body):
@@ -502,7 +512,7 @@ def _label(t, label, reason):
     return {"action": "label", "ticket": t["id"], "project": t["project"], "label": label, "reason": reason}
 
 
-def _after_review(t, terms, reviewer, status, verdict, proj):
+def _after_review(t, terms, reviewer, status, verdict, proj, risk):
     pr = t.get("pr") or {}
     if verdict == "REPLAN":
         return [_label(t, "slickfab:replan", "Reviewer: REPLAN")]
@@ -516,11 +526,10 @@ def _after_review(t, terms, reviewer, status, verdict, proj):
     if cause:
         rounds = t.get("rework_rounds")
         return _rework(t, terms, pr, rounds + 1 if _is_int(rounds) else rounds, cause)
-    reasons = _merge_blockers(t, reviewer, status, pr, proj)
+    reasons = _merge_blockers(t, reviewer, status, pr, proj, risk)
     if reasons:
         return [_label(t, "slickfab:ready", "kein Auto-Merge: " + "; ".join(reasons))]
-    ci_ok = pr.get("ci") == "green" or proj.get("github_ci") == "ignore"   # ignore: das Review zählt
-    if not ci_ok or pr.get("mergeable") != "MERGEABLE":
+    if pr.get("ci") != "green" or pr.get("mergeable") != "MERGEABLE":
         return []  # CI läuft noch oder Mergebarkeit ist unklar: Auto-Merge wartet, gemergt wird nie
     return [{"action": "merge", "ticket": t["id"], "project": t["project"], "pr": pr["number"], "head": pr["head"]}]
 
@@ -551,10 +560,12 @@ def _rework(t, terms, pr, n, cause=None, comments=None):
                   "round": n, "pr": pr.get("number")}, **extra)]
 
 
-def _merge_blockers(t, reviewer, status, pr, proj):
+def _merge_blockers(t, reviewer, status, pr, proj, risk):
     """Gründe gegen Auto-Merge; leer heißt: alle Bedingungen erfüllt."""
     labels = t.get("labels") or []
     reasons = []
+    if risk != "LOW":
+        reasons.append("Risiko HIGH: Engineer prüft den Diff")
     if _size(labels) != "S":
         reasons.append("Größe %s statt S" % _size(labels))
     if ONE_WAY in labels:

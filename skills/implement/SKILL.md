@@ -117,6 +117,8 @@ If the repo (for example `CLAUDE.md`) requires a review before the pull request,
 <!-- regel:pull-request -->
 ### 7. Pull request
 
+Only if `REQUESTED_BY="true"` in `.slickfab/config`, add `Requested-by: <GitHub-Login>` as a trailer to every commit, including rework commits, and put the same line in the PR body (also update an existing PR). Use the confirmed GitHub login of the person who approved or commissioned the work, based on the approval record or the caller's explicit identification. Use `Requested-by: unknown` if you cannot confirm a login. Use a GitHub login or `unknown` in this field, never a real name or an internal ticket ID. For absent or other values, omit the line from both.
+
 Commit with a message that says why and what. Push the branch and open a pull request against the main branch. Do not merge. The text has this form (the section names stay as written, roles and the review refer to them):
 
 ```markdown
@@ -195,6 +197,7 @@ CHECK_LINT=""
 | `CHECK_TYPECHECK=` | no | Type check; empty = does not exist. |
 | `CHECK_TEST=` | yes, without slickrails | All tests; empty = does not exist (then every step that is supposed to check says that it cannot). |
 | `CHECK_LINT=` | no | Lint; empty = does not exist. |
+| `REQUESTED_BY=` | no | `REQUESTED_BY="true"` adds a `Requested-by: <GitHub-Login>` trailer to each implementation commit and the same line to the PR body. Use the login of the person who approved or commissioned the work, or `unknown` if it cannot be confirmed. Default: off. |
 
 The file is read as text, not executed as a shell script (no `source`), so that a configuration cannot inject code.
 
@@ -289,6 +292,7 @@ Every comment that a slickfab step or role writes, and every report to a caller,
 
 - Last line, always: `SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT`
 - Second-to-last line, only for the reviewer: `SLICKFAB-VERDICT: MERGE|REWORK|REPLAN`
+- Directly above the verdict, only for `MERGE`: `SLICKFAB-RISK: LOW|HIGH`. Missing or unreadable risk counts as `HIGH`.
 
 All other steps and roles write only the STATUS line. Each line holds exactly one value.
 

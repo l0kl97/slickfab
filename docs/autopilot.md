@@ -67,12 +67,14 @@ Example without real values:
 | `linear_project` | if enabled | Name of the Linear project that holds specs and tickets. |
 | `repo` | if enabled | Existing folder: the main checkout of the repo. |
 | `github` | if enabled | GitHub repo as `owner/name`. |
-| `auto_merge` | no | `true` or `false`, default `false`. Even with `true`, only a size `S` ticket whose review passed without concerns is merged automatically; `door:one-way`, sensitive paths or a ticket that was already back with you always wait for you. Only pull requests from the repo itself into its default branch count; a fork pull request with a ticket's branch name gets neither review nor merge. A tick carries out merges first, so a label you set during a tick misses a merge by seconds at most. |
+| `auto_merge` | no | `true` or `false`, default `false`. Auto-merge requires size `S`, green PR CI and an unqualified `MERGE` with `SLICKFAB-RISK: LOW` for the current PR head. `door:one-way`, sensitive paths and tickets you previously reviewed require a human. In-repository PRs into the default branch are eligible. A tick carries out merges first. |
 | `max_parallel` | no | How many tickets are worked on at the same time in this project, a number from 1, default 3. Debug, retro and verify come on top, at most one each. |
 | `space` | no | Herdr space ID, or `-` for no space (default `-`). |
 | `github_ci` | no | `use` (default: GitHub checks count) or `ignore`. |
 
-**`github_ci: "ignore"`.** GitHub checks then count as absent: for the main branch only the local post-merge check counts, for pull requests only the review. It is meant for repos whose Actions do not run, for example because the free-tier quota is used up. Caution: `ignore` also switches off the server-side checks as a brake, such as the secret scan (gitleaks) and the dependency audit from `.github/workflows/security.yml`. A red finding there then holds up neither the main branch nor a pull request; the only remaining brake is the local pre-push hook (slickrails).
+**`github_ci: "ignore"`.** The main branch uses the local post-merge check. On a PR, a failed GitHub check does not trigger an automatic rework round. Auto-merge still waits for green PR CI.
+
+Create the GitHub labels `risk:low` and `risk:high` in each enabled repository and grant the dispatcher permission to edit PR labels. It updates the label after review. If the update fails, the ticket goes to a human.
 
 If a field is missing or wrong, a tick does nothing, names every wrong field and ends with exit code 2.
 

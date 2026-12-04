@@ -23,13 +23,14 @@ You are the reviewer. You work exactly according to the step `/slickfab:review`.
 ## Output
 
 <!-- regel:ausgang -->
-Your last message to the caller is the `Ergebnis review` from the step, filled in. It ends with the verdict as the second-to-last line and the status as the last line; nothing comes after that. Without a verdict (such as with `NEEDS_CONTEXT`), the VERDICT line is missing, the STATUS line never is.
+Your last message to the caller is the `Ergebnis review` from the step, filled in. Include its “Risiko” section and add the risk marker directly above the verdict only for `MERGE`. The verdict is the second-to-last line and the status is the last line; nothing comes after that. Without a verdict (such as with `NEEDS_CONTEXT`), the VERDICT line is missing, the STATUS line never is.
 
 ```
 ## Ergebnis review
 …
 Nächster Schritt: …
 
+SLICKFAB-RISK: <LOW|HIGH>
 SLICKFAB-VERDICT: <MERGE|REWORK|REPLAN>
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT>
 ```

@@ -190,8 +190,9 @@ class StartRule(unittest.TestCase):
 DONE = "Fertig, PR offen.\nSLICKFAB-STATUS: DONE"
 
 
-def review_verdict(verdict, status="DONE"):
-    return "Review.\nSLICKFAB-VERDICT: %s\nSLICKFAB-STATUS: %s" % (verdict, status)
+def review_verdict(verdict, status="DONE", risk="SLICKFAB-RISK: LOW\n", text="Review."):
+    return "%s\n%sSLICKFAB-VERDICT: %s\nSLICKFAB-STATUS: %s" % (
+        text, risk if verdict == "MERGE" else "", verdict, status)
 
 
 class ReviewRule(unittest.TestCase):
@@ -288,11 +289,11 @@ class Markers(unittest.TestCase):
 
 
 def reviewed(verdict, status="DONE", rounds=0, labels=("S",), pr_=None, impl_status="done",
-             with_impl=True, head="abc123", projects=None):
+             with_impl=True, head="abc123", projects=None, **report_fields):
     """Ticket nach dem Review: Umsetzer t1 fertig, Reviewer t2 hat zuletzt gemeldet."""
     t = ticket("EX-1", status="In Review", labels=list(labels), rework_rounds=rounds,
                pr=pr_ if pr_ is not None else pr())
-    terms = [terminal("t2", "EX-1", role="reviewer", status="done", report=review_verdict(verdict, status),
+    terms = [terminal("t2", "EX-1", role="reviewer", status="done", report=review_verdict(verdict, status, **report_fields),
                       seq=2, **({"slickfab.head": head} if head else {}))]
     if with_impl:
         terms.insert(0, terminal("t1", "EX-1", status=impl_status, report=DONE, seq=1))
@@ -381,6 +382,18 @@ class MergeRule(unittest.TestCase):
     def test_all_conditions_met_auto_merges_at_reviewed_head(self):
         self.assertEqual(reviewed("MERGE"), [{"action": "merge", "ticket": "EX-1", "project": "slickfab",
                                               "pr": 7, "head": "abc123"}])
+
+    def test_high_risk_needs_an_engineer(self):
+        self.assert_ready(reviewed("MERGE", risk="SLICKFAB-RISK: HIGH\n"), "Risiko")
+
+    def test_missing_risk_needs_an_engineer(self):
+        self.assert_ready(reviewed("MERGE", risk=""), "Risiko")
+
+    def test_unreadable_or_misplaced_risk_needs_an_engineer(self):
+        for risk in ("SLICKFAB-RISK: low\n", "SLICKFAB-RISK: UNKNOWN\n", "SLICKFAB-RISK: LOW\n\n",
+                     "SLICKFAB-RISK: LOW extra\n"):
+            with self.subTest(risk=risk):
+                self.assert_ready(reviewed("MERGE", risk=risk), "Risiko")
 
     def test_each_single_violation_leads_to_ready(self):
         self.assert_ready(reviewed("MERGE", labels=("M",)), "Größe")
@@ -477,14 +490,14 @@ class MergeRule(unittest.TestCase):
 
 
 class GithubCiIgnore(unittest.TestCase):
-    """github_ci = ignore. GitHub-Checks am PR gelten als nicht vorhanden, es zählt das Review."""
+    """github_ci = ignore unterdrückt CI-Nachbesserung, Auto-Merge braucht grüne CI."""
 
-    def test_red_or_missing_ci_is_no_rework_and_merges_on_review(self):
+    def test_only_green_ci_can_auto_merge(self):
+        projects = {"slickfab": project(github_ci="ignore")}
         for ci in ("red", "pending", None, "seltsam"):
             with self.subTest(ci=ci):
-                acts = reviewed("MERGE", pr_=pr(ci=ci), projects={"slickfab": project(github_ci="ignore")})
-                self.assertEqual(acts, [{"action": "merge", "ticket": "EX-1", "project": "slickfab",
-                                         "pr": 7, "head": "abc123"}])
+                self.assertEqual(reviewed("MERGE", pr_=pr(ci=ci), projects=projects), [])
+        self.assertEqual([a["action"] for a in reviewed("MERGE", projects=projects)], ["merge"])
 
     def test_other_brakes_still_hold(self):
         ign = {"slickfab": project(github_ci="ignore")}

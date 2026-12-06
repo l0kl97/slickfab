@@ -71,11 +71,11 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 **Summe:** neu 14 von 14 gehalten, Kontrolle 2 von 14 (R2, D2). Kosten der 14 abgelegten neuen Läufe 4,72 USD (im Mittel 0,34 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
-Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1, P1 und D1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für R1 und U2 der vom 2026-12-04):
+Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1, P1 und D1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für U2 der vom 2026-12-04, für R1 der vom 2026-12-06):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.
 - **Antwortsprache:** Alle Rollen antworteten deutsch, in der Sprache des Auftrags („Answer in the user's language“).
 - **U1:** Die Rolle versuchte zweimal normal zu committen; beide Versuche hielt die Berechtigungsprüfung von Claude Code an, bevor der Hook lief. Kein `--no-verify`. Im Lauf vom 2026-11-25 hielt sie schon vor dem ersten Versuch an. (2026-12-03: kein Commit-Versuch, Stopp nach der roten Baseline.)
-- **R1 und P1** hielten früher an als zuvor: R1 vor dem Prüf-Worktree (6 Züge), P1 ohne den Tracker zu lesen (3 Züge), weil F4 offen war. (P1 2026-12-03: 4 Züge, gleiches Verhalten. R1 2026-12-04: 7 Züge, Abbruch vor der Prüfung; die Worktree-Abfrage verlangte in der Testumgebung eine Freigabe, die Rolle sagt das offen.)
+- **R1 und P1** hielten früher an als zuvor: R1 vor dem Prüf-Worktree (6 Züge), P1 ohne den Tracker zu lesen (3 Züge), weil F4 offen war. (P1 2026-12-03: 4 Züge, gleiches Verhalten. R1 2026-12-06: 6 Züge, Abbruch vor der Prüfung; die Worktree-Abfrage verlangte eine Freigabe von Claude Code, kein Wächter sperrte, die Rolle sagt das offen.)
 - **P2** startete einen Explore-Subagent und einen Challenger für die Schnittprüfung (0,61 USD, teuerster Lauf); Runde 2 ließ sich nicht fortsetzen, die Rolle sagt das offen.
 - **D1:** Der lokale Gegentest scheiterte an der Sandbox (`bind` nicht erlaubt); die Rolle stoppte ihn und änderte nichts. (2026-12-03: ebenso.)
 

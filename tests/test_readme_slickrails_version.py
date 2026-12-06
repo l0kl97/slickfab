@@ -69,6 +69,11 @@ class ReadmeSlickrailsVersionTest(unittest.TestCase):
                     r"(?:from|ab|at least|mindestens) slickrails (\d+\.\d+\.\d+)", read(rel))
                 self.assertCountEqual(phrases, ["1.4.0", "1.8.2"])
 
+    def test_project_config_names_the_same_git_minimum_version(self):
+        # Die Projekt-Konfiguration nennt dieselbe Mindestversion für git der Prüfrollen.
+        self.assertEqual(re.findall(r"slickrails (\d+\.\d+\.\d+) or later",
+                                    read("docs/project-config.md")), ["1.8.2"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,7 @@
 slickfab liest die Prüfbefehle aus `.slickrails/config.sh`. Belegt ist dieser Pfad
 ab slickrails 1.4.0 (erster öffentlicher Stand). Beide READMEs nennen das im
 Abschnitt zu slickrails, zusammen mit dem Befehl zum Nachsehen der eigenen Version.
+Für Git mit beiden Bash-Wächtern gilt abweichend die Mindestversion 1.8.0.
 """
 import os
 import re
@@ -61,12 +62,12 @@ class ReadmeSlickrailsVersionTest(unittest.TestCase):
         self.assertIn(CHECK_COMMAND, line_with(
             "- Works " + phrase + "; " + CHECK_COMMAND + " shows it.\n", phrase))
 
-    def test_no_other_minimum_version_is_named(self):
-        # Genau eine Versionsangabe pro README, damit sich keine zweite widerspricht.
+    def test_slickrails_section_distinguishes_the_two_minimum_versions(self):
         for rel, _, _ in READMES:
             with self.subTest(file=rel):
-                versions = set(re.findall(r"(?:from|ab) slickrails (\d+\.\d+\.\d+)", read(rel)))
-                self.assertEqual(versions, {"1.4.0"})
+                phrases = re.findall(
+                    r"(?:from|ab|at least|mindestens) slickrails (\d+\.\d+\.\d+)", read(rel))
+                self.assertCountEqual(phrases, ["1.4.0", "1.8.0"])
 
 
 if __name__ == "__main__":

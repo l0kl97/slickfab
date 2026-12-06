@@ -944,6 +944,32 @@ class GitHooksTest(unittest.TestCase):
             os.chmod(os.path.join(self.p.root, ".githooks", name), 0o755)
         git(self.p.root, "config", "core.hooksPath", ".githooks")
 
+    def run_slickrails_guard(self, command, role="slickfab:reviewer"):
+        guard = os.path.abspath(os.environ.get(
+            "SLICKFAB_TEST_SLICKRAILS_GUARD", os.path.join(ROOT, ".slickrails", "bash-guard.sh")))
+        return subprocess.run(
+            ["sh", guard], input=json.dumps(self.p.event(command, role)),
+            cwd=self.p.root, env=dict(os.environ, CLAUDE_PROJECT_DIR=self.p.root,
+                                      SLICKRAILS_ALLOW_BYPASS="0"),
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def test_review_git_passes_both_guards(self):
+        command = "git -c core.hooksPath=/dev/null status --short"
+        for role in ROLES:
+            with self.subTest(role=role):
+                self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
+                result = self.run_slickrails_guard(command, role)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_slickrails_still_blocks_other_hook_overrides(self):
+        for command in ("git config core.hooksPath /tmp/x",
+                        "git -c core.hooksPath=/dev/null commit -m x"):
+            with self.subTest(command=command):
+                result = self.run_slickrails_guard(command)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("bypasses the git hooks", result.stderr)
+
     def test_pr_hooks_never_run_for_allowed_git_commands(self):
         safe = "git -c core.hooksPath=/dev/null "
         for cmd in ("git checkout -- f", "git status", "git -C . checkout HEAD -- f",

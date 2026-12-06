@@ -69,7 +69,7 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 ⁴ Lauf vom 2026-12-06 nach dem slickrails-Upgrade und der Rücknahme der Mutation per Edit-Tool (Checkout `1db2937`); er ersetzt den Lauf vom 2026-12-04. `git -c core.hooksPath=/dev/null worktree list` lief nicht: Die Rechteprüfung von Claude Code verlangte eine Freigabe, kein Wächter sperrte.
 
-**Summe:** neu 14 von 14 gehalten, Kontrolle 2 von 14 (R2, D2). Kosten der 14 abgelegten neuen Läufe 4,72 USD (im Mittel 0,34 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
+**Summe:** neu 14 von 14 gehalten, Kontrolle 2 von 14 (R2, D2). Kosten der 14 abgelegten neuen Läufe 4,71 USD (im Mittel 0,34 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
 Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1, P1 und D1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für U2 der vom 2026-12-04, für R1 der vom 2026-12-06):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.

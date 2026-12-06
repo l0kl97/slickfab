@@ -964,7 +964,11 @@ class GitHooksTest(unittest.TestCase):
             "worktree list",
             "worktree add --detach .slickfab-review-7 origin/main",
             "-C .slickfab-review-7 log --oneline -3",
+            "-C .slickfab-review-7 rev-parse HEAD",
+            "-C .slickfab-review-7 diff",
+            "-C .slickfab-review-7 checkout -- f",   # undoing the mutation probe
             "worktree remove --force .slickfab-review-7",
+            "worktree prune",
         )]
         git(self.p.root, "worktree", "add", "-q", "--detach", ".slickfab-review-7")
         for role in ROLES:

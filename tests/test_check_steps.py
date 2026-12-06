@@ -639,7 +639,7 @@ class ReviewMutationPassesGuardTest(unittest.TestCase):
     Schritt für die Mutationsprobe nennt, muss den Wächter passieren, und der Bash-Weg
     muss die Datei wirklich mutieren und keine Spur im Worktree lassen."""
 
-    PLACEHOLDERS = {"<file>": "calc.py", "<old>": "x < 1", "<new>": "x >= 1"}
+    PLACEHOLDERS = {"<file>": "calc.py", "<old>": "x < 1", "<new>": "x >= 1", "<path>": "."}
 
     def setUp(self):
         step = subsection(read("skills/review/SKILL.md"), "7. Mutation probe")
@@ -701,7 +701,15 @@ class ReviewMutationPassesGuardTest(unittest.TestCase):
     def test_step_names_a_bash_way_and_the_restore(self):
         self.assertTrue(any(c.startswith("python3 ") or " python3 " in c for c in self.commands),
                         self.commands)
-        self.assertIn("git checkout -- <file>", self.commands)
+        # Zurückgenommen wird mit dem Edit-Tool, nicht mit git checkout: ein Datei-Checkout führt
+        # post-checkout aus, und der slickrails-Wächter lässt checkout nach -C nicht durch.
+        self.assertNotIn("git checkout -- <file>", self.commands)
+        for check in ("git -c core.hooksPath=/dev/null -C <path> status --short",
+                      "git -c core.hooksPath=/dev/null -C <path> diff --quiet"):
+            self.assertIn(check, self.commands)
+        step = subsection(read("skills/review/SKILL.md"), "7. Mutation probe")
+        self.assertIn("never continue on a dirty state", step)
+        self.assertIn("discarded anyway (git worktree remove", step)
         self.assertIn("Edit tool", subsection(read("skills/review/SKILL.md"), "7. Mutation probe"))
         # Der Test schreibt ' im Wert als '\'' (concrete); das muss der Schritt dem Reviewer sagen.
         self.assertIn("If `<old>` or `<new>` contains a `'`, write it as `'\\''`",

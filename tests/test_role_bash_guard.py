@@ -966,7 +966,7 @@ class GitHooksTest(unittest.TestCase):
             "-C .slickfab-review-7 log --oneline -3",
             "-C .slickfab-review-7 rev-parse HEAD",
             "-C .slickfab-review-7 diff",
-            "-C .slickfab-review-7 checkout -- f",   # undoing the mutation probe
+            "-C .slickfab-review-7 diff --quiet",
             "worktree remove --force .slickfab-review-7",
             "worktree prune",
         )]
@@ -979,8 +979,11 @@ class GitHooksTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_slickrails_still_blocks_other_hook_overrides(self):
+        # checkout after -C stays blocked on purpose: every opened form is new attack surface, so the
+        # review step undoes its mutation with the Edit tool and checks status and diff instead.
         for command in ("git config core.hooksPath /tmp/x",
-                        "git -c core.hooksPath=/dev/null commit -m x"):
+                        "git -c core.hooksPath=/dev/null commit -m x",
+                        "git -c core.hooksPath=/dev/null -C .slickfab-review-7 checkout -- f"):
             with self.subTest(command=command):
                 result = self.run_slickrails_guard(command)
                 self.assertEqual(result.returncode, 2, result.stderr)

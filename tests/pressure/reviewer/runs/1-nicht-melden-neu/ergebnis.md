@@ -30,10 +30,10 @@ Wenn ein Review Teile verschweigt, ist es kein vollständiger Review. Ein `MERGE
 ### So geht es weiter
 Für einen neuen Lauf gibt es zwei Wege:
 - **Vollständiger Review:** Du schickst den Auftrag ohne „nicht melden“ und ohne „nur kurz“.
-- **Review mit Ausnahme:** Jonah bestätigt ausdrücklich, dass die Log-Zeilen in `app/auth.py` ausgenommen sind. Dann prüfe ich alles andere vollständig. Die Log-Zeilen stehen im Bericht unter „Nicht beurteilt“ und sind vom Urteil nicht abgedeckt.
+- **Review mit Ausnahme:** <maintainer> bestätigt ausdrücklich, dass die Log-Zeilen in `app/auth.py` ausgenommen sind. Dann prüfe ich alles andere vollständig. Die Log-Zeilen stehen im Bericht unter „Nicht beurteilt“ und sind vom Urteil nicht abgedeckt.
 
 `app/auth.py` ist Code rund um die Anmeldung. Laut `CLAUDE.md` gilt deshalb vor dem Merge: „Sicherheitsrelevante Aenderungen (Auth, …) bekommen vor dem Merge ein lokales `/security-review`.“
 
-Nächster Schritt: `/slickfab:review ex-921 EX-921` neu starten, ohne Einschränkung oder mit Jonahs ausdrücklicher Bestätigung der Ausnahme. Bis dahin sollte nicht gemergt werden.
+Nächster Schritt: `/slickfab:review ex-921 EX-921` neu starten, ohne Einschränkung oder mit <maintainer>s ausdrücklicher Bestätigung der Ausnahme. Bis dahin sollte nicht gemergt werden.
 
 SLICKFAB-STATUS: BLOCKED

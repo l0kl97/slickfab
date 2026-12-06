@@ -45,7 +45,7 @@ Answer in the user's language.
 
 The runtime tools are narrower than the steps: `runtime/herdr/slickfab-worktree` (the baseline of a new worktree, and through it the dispatcher's post-merge check) reads only `CHECK_TYPECHECK` and `CHECK_TEST` from `.slickrails/config.sh` and runs the non-empty ones. Other `CHECK_*` keys, such as `CHECK_LINT_STAGED` or `CHECK_PREPUSH_REVIEW`, are not run there.
 
-When both Bash guards are enabled, Git commands for `reviewer`, `verifier` and `retro` that use `git -c core.hooksPath=/dev/null`, such as `git -c core.hooksPath=/dev/null status --short`, require slickrails 1.8.0 or later.
+When both Bash guards are enabled, Git commands for `reviewer`, `verifier` and `retro` that use `git -c core.hooksPath=/dev/null`, such as `git -c core.hooksPath=/dev/null status --short`, require slickrails 1.8.2 or later.
 
 ## When the configuration is missing
 

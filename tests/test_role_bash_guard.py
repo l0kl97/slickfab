@@ -955,12 +955,24 @@ class GitHooksTest(unittest.TestCase):
         )
 
     def test_review_git_passes_both_guards(self):
-        command = "git -c core.hooksPath=/dev/null status --short"
+        # The forms the review and verify steps prescribe, including git -C <path>.
+        safe = "git -c core.hooksPath=/dev/null "
+        commands = [safe + rest for rest in (
+            "status --short",
+            "-C .slickfab-review-7 status --short",
+            "fetch origin",
+            "worktree list",
+            "worktree add --detach .slickfab-review-7 origin/main",
+            "-C .slickfab-review-7 log --oneline -3",
+            "worktree remove --force .slickfab-review-7",
+        )]
+        git(self.p.root, "worktree", "add", "-q", "--detach", ".slickfab-review-7")
         for role in ROLES:
-            with self.subTest(role=role):
-                self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
-                result = self.run_slickrails_guard(command, role)
-                self.assertEqual(result.returncode, 0, result.stderr)
+            for command in commands:
+                with self.subTest(role=role, command=command):
+                    self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
+                    result = self.run_slickrails_guard(command, role)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_slickrails_still_blocks_other_hook_overrides(self):
         for command in ("git config core.hooksPath /tmp/x",

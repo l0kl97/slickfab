@@ -43,7 +43,7 @@ If the repo has `.slickrails/config.sh`, the check commands come from there: the
 Answer in the user's language.
 <!-- /vertrag:config-slickrails -->
 
-The runtime tools are narrower than the steps: `runtime/herdr/slickfab-worktree` (the baseline of a new worktree, and through it the dispatcher's post-merge check) reads only `CHECK_TYPECHECK` and `CHECK_TEST` from `.slickrails/config.sh` and runs the non-empty ones. Other `CHECK_*` keys, such as `CHECK_LINT_STAGED` or `CHECK_PREPUSH_REVIEW`, are not run there.
+`runtime/herdr/slickfab-worktree` reads `CHECK_TYPECHECK`, `CHECK_TEST` and the optional `SLICKRAILS_EXTRA_PATH` as text from `.slickrails/config.sh`. For the baseline, the dispatcher's post-merge check and the test-count comparison, it sets `SLICKRAILS_EXTRA_PATH` in the environment when configured and calls `slickrails_path` from `.slickrails/env.sh` in the checkout root with the check commands it will run. If `env.sh` is missing, it logs the fallback and prepends the colon-separated directories from `SLICKRAILS_EXTRA_PATH` to `PATH` when the value is non-empty.
 
 When both Bash guards are enabled, Git commands for `reviewer`, `verifier` and `retro` that use `git -c core.hooksPath=/dev/null`, such as `git -c core.hooksPath=/dev/null status --short`, require slickrails 1.8.2 or later.
 

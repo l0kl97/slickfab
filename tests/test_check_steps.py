@@ -201,9 +201,10 @@ class PrePushRound2Test(unittest.TestCase):
 
     def test_p2_check_commands_run_in_the_review_worktree(self):
         head = subsection(self.text, "3. Check at the PR head")
-        # „kein cd“ gilt nur für git; die alte Pauschalregel wählte für npm test/pytest das falsche Ziel.
+        # Git kann den schlichten Pfad direkt verwenden. Prüfbefehle brauchen den Arbeitsordner.
         self.assertNotIn("instead of `cd` and chained commands", self.text)
-        self.assertIn("For `git` you work with `git -C <path>` instead of `cd`.", head)
+        self.assertIn("For read-only git commands in the review worktree, use `git -C <path>` "
+                      "when its path meets the constraints below.", head)
         self.assertIn("Check commands (`npm test`, `pytest`, `sh tests/run.sh` …) run with the "
                       "review worktree as the working directory, which you set explicitly", head)
         self.assertIn("If a check command runs in the session's working directory instead of the review worktree, "
@@ -805,6 +806,16 @@ class GitWithoutPrHooksTest(unittest.TestCase):
         for step, source in (("review", "pull request"), ("verify", "checked state")):
             with self.subTest(step=step):
                 self.assertIn(self.SENTENCE % source, read("skills/%s/SKILL.md" % step))
+
+    def test_review_and_verify_explain_git_path_limits(self):
+        hint = (
+            "With `-C <path>`, use a plain absolute path without `~`, spaces or quotes so the Bash guard accepts it.\n"
+            "  If the worktree path contains spaces, change into the worktree first and run git without `-C`.\n"
+            "  Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`."
+        )
+        for step in ("review", "verify"):
+            with self.subTest(step=step):
+                self.assertIn(hint, read("skills/%s/SKILL.md" % step))
 
 
 if __name__ == "__main__":

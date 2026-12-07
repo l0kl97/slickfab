@@ -983,7 +983,8 @@ class GitHooksTest(unittest.TestCase):
         # review step undoes its mutation with the Edit tool and checks status and diff instead.
         for command in ("git config core.hooksPath /tmp/x",
                         "git -c core.hooksPath=/dev/null commit -m x",
-                        "git -c core.hooksPath=/dev/null -C .slickfab-review-7 checkout -- f"):
+                        "git -c core.hooksPath=/dev/null -C .slickfab-review-7 checkout -- f",
+                        "git -c core.hooksPath=/dev/null -C .slickfab-review-7 worktree list"):
             with self.subTest(command=command):
                 result = self.run_slickrails_guard(command)
                 self.assertEqual(result.returncode, 2, result.stderr)

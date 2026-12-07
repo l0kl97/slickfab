@@ -4,6 +4,8 @@
 ersetzt, das seinen Aufruf als JSON ablegt. Kein Test startet ein echtes
 Terminal oder einen Agent. Ordner liegen unter `<repo>/.test-tmp/`.
 """
+import importlib.util
+from importlib.machinery import SourceFileLoader
 import json
 import os
 import shutil
@@ -13,10 +15,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 SCRIPT = os.path.join(REPO, "runtime", "herdr", "slickfab-run")
+DISPATCH = os.path.join(REPO, "runtime", "herdr", "slickfab-dispatch")
 AGENTS = os.path.join(REPO, "agents")
 
 # `hc` ist ein Shell-Wrapper: Er schreibt im Modus hang seine PID (atomar), bevor der
@@ -65,8 +69,11 @@ class Env:
                 f.write(FAKE_HC_SH % sys.executable)
             os.chmod(hc, 0o755)
 
+    def env(self, mode="ok"):
+        return {"PATH": self.bin, "HOME": self.tmp, "FAKE_HC_LOG": self.log, "FAKE_HC_MODE": mode}
+
     def run(self, args, mode="ok", timeout=60, extra=None):
-        env = {"PATH": self.bin, "HOME": self.tmp, "FAKE_HC_LOG": self.log, "FAKE_HC_MODE": mode}
+        env = self.env(mode)
         env.update(extra or {})
         return subprocess.run([sys.executable, SCRIPT] + args, capture_output=True, text=True,
                               env=env, timeout=timeout)
@@ -311,8 +318,9 @@ class SlickfabRun(unittest.TestCase):
         res = e.run(["--model", "sonnet", "reviewer", "rev-2", e.work, "-", "Prüfe PR 8.", "EX-8"])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
-        self.assertEqual(argv[-8:-1], ["claude", "--agent", "slickfab:reviewer", "--disallowedTools",
-                                       "Write,NotebookEdit", "--model", "sonnet"])
+        self.assertEqual(argv[-10:-1], ["claude", "--agent", "slickfab:reviewer", "--disallowedTools",
+                                        "Write,NotebookEdit,Agent,Task", "--allowedTools",
+                                        "Bash(git -c core.hooksPath=/dev/null:*)", "--model", "sonnet"])
         self.assertEqual(argv[-1], "## Auftrag\nPrüfe PR 8.")
 
     def test_role_starts_as_plugin_agent(self):
@@ -341,6 +349,28 @@ class SlickfabRun(unittest.TestCase):
         proc.communicate(timeout=60)
         self.assertNotEqual(proc.returncode, 0)
         self.assertTrue(gone(hc_pid), "hc läuft nach Strg-C weiter")
+
+
+class DispatcherStartTest(unittest.TestCase):
+    def test_only_review_roles_get_git_allow_rule(self):
+        loader = SourceFileLoader("dispatch_start_cli", DISPATCH)
+        cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cli)
+        for role, allowed in (("reviewer", True), ("verify", True), ("retro", True),
+                              ("implementer", False), ("debug", False)):
+            with self.subTest(role=role):
+                e = Env(self)
+                ctx = mock.Mock(cfg={"timeout": 5})
+                with mock.patch.dict(os.environ, e.env()), mock.patch.object(cli, "call_ok"):
+                    cli.start_role(ctx, {}, role, "start", e.work, "Check the change.", "")
+                argv = e.call()
+                claude = argv[argv.index("claude"):]
+                if allowed:
+                    flag = claude.index("--model") - 2
+                    self.assertEqual(claude[flag:flag + 2],
+                                     ["--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)"])
+                else:
+                    self.assertNotIn("--allowedTools", claude)
 
 
 if __name__ == "__main__":

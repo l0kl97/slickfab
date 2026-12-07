@@ -4,7 +4,7 @@ description: Use in assisted mode when, after a feature or a series of pull requ
 model: opus
 schritt: retro
 skills: [slickfab:retro]
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent, Task
 ---
 
 <!-- regel:einleitung -->

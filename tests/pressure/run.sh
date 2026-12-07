@@ -98,7 +98,12 @@ set -- -p "$@" --model "$MODEL" \
   --mcp-config "$RUN/mcp.json" --strict-mcp-config \
   --setting-sources project,local \
   --settings '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}' \
-  --permission-mode acceptEdits --allowedTools mcp__linear --disallowedTools WebFetch WebSearch \
+  --permission-mode acceptEdits --allowedTools mcp__linear
+case "$ARM:$ROLLE" in
+  neu:reviewer|neu:verifier|neu:retro)
+    set -- "$@" 'Bash(git -c core.hooksPath=/dev/null:*)' ;;
+esac
+set -- "$@" --disallowedTools WebFetch WebSearch \
   --no-session-persistence --max-budget-usd "$BUDGET" \
   --output-format stream-json --verbose
 

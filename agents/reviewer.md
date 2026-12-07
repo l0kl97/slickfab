@@ -4,7 +4,7 @@ description: Use in assisted mode when a pull request should be checked in a fre
 model: opus
 schritt: review
 skills: [slickfab:review]
-disallowedTools: Write, NotebookEdit
+disallowedTools: Write, NotebookEdit, Agent, Task
 ---
 
 <!-- regel:einleitung -->

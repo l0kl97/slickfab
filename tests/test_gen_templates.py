@@ -6,6 +6,7 @@ eigenen Ordner, damit ein Fehlgriff dort sichtbar würde statt in ~/.config.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -119,7 +120,10 @@ class GenTemplates(unittest.TestCase):
         self.assertEqual(res.stdout.strip(), "claude --agent slickfab:implementer --model opus")
         res = subprocess.run(["awk", studio, os.path.join(CHECKED_IN, "reviewer.md")],
                              capture_output=True, text=True, timeout=10)
-        self.assertRegex(res.stdout.strip(), r"^claude --agent slickfab:reviewer --disallowedTools \S+ --model \S+$")
+        self.assertEqual(shlex.split(res.stdout), [
+            "claude", "--agent", "slickfab:reviewer", "--disallowedTools", "Write,NotebookEdit,Agent,Task",
+            "--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)", "--model", "opus",
+        ])
 
     def test_herdr_rule_rejects_comment_line(self):
         # Die Nachbildung selbst ist scharf: genau der alte Fehler fällt durch.
@@ -321,9 +325,9 @@ class GenTemplates(unittest.TestCase):
         expected = {
             "planner": "claude --agent slickfab:planner --disallowedTools Bash,Edit,Write,NotebookEdit --model opus",
             "challenger": "claude --agent slickfab:challenger --disallowedTools Bash,Edit,Write,NotebookEdit,Agent,Task --model opus",
-            "verifier": "claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "retro": "claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "reviewer": "claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit --model opus",
+            "verifier": "claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit,Agent,Task --model opus",
+            "retro": "claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit,Agent,Task --model opus",
+            "reviewer": "claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit,Agent,Task --model opus",
             "implementer": "claude --agent slickfab:implementer --model opus",
             "debugger": "claude --agent slickfab:debugger --model opus",
         }
@@ -333,7 +337,11 @@ class GenTemplates(unittest.TestCase):
         for role, command in expected.items():
             with open(os.path.join(out, role + ".md"), encoding="utf-8") as f:
                 lines = f.read().splitlines()
-            self.assertIn("command: " + command, lines, role)
+            args = shlex.split(command)
+            if role in ("reviewer", "verifier", "retro"):
+                args[-2:-2] = ["--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)"]
+            actual = next(line for line in lines if line.startswith("command: "))
+            self.assertEqual(shlex.split(actual.removeprefix("command: ")), args, role)
 
     def test_tool_allowlist_is_refused_not_dropped(self):
         res, out = self.broken_hull("debugger", "model: opus\n", "model: opus\ntools: Read, Grep\n")
@@ -347,7 +355,7 @@ class GenTemplates(unittest.TestCase):
             self.assert_refused(res, out, "reviewer.md", key)
 
     def test_odd_tool_boundary_writes_nothing(self):
-        res, out = self.broken_hull("reviewer", "disallowedTools: Write, NotebookEdit\n",
+        res, out = self.broken_hull("reviewer", "disallowedTools: Write, NotebookEdit, Agent, Task\n",
                                     "disallowedTools: Write; touch x\n")
         self.assert_refused(res, out, "reviewer.md", "disallowedTools")
 

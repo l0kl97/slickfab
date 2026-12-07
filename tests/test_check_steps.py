@@ -80,6 +80,29 @@ class ReviewStepTest(EnglishStepMixin, unittest.TestCase):
         self.assertIn("Location: `<file>:<line>`", result)
         self.assertIn("Evidence: “<quoted line>” (<ticket, spec or rule file>)", result)
 
+    def test_public_review_uses_the_base_repo_visibility_and_defaults_to_public(self):
+        result = section(self.text, "Ergebnis")
+        for rule in (
+            "Check the PR's base repository with `gh repo view --json visibility`",
+            "If the lookup fails or visibility is unknown, treat the repository as public.",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, result)
+
+    def test_public_review_checks_the_entire_text_before_posting(self):
+        result = section(self.text, "Ergebnis")
+        for rule in (
+            "public PR comments, PR reviews and inline comments",
+            "omit internal ticket IDs, tracker links and internal names",
+            "Refer to the ticket as “the ticket”",
+            "including the task line, evidence quotes and the next step",
+            "Before posting, check the exact text to be sent for the ticket ID and its prefix",
+            "Apply this to both templates below and to reports that stop before a verdict.",
+            "The comment on the ticket itself may include the ticket ID.",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, result)
+
     def test_mutation_probe_catches_ineffective_test(self):
         # AC: ein Test, der nach Umkehren einer Bedingung grün bleibt, verhindert „mergen“.
         probe = subsection(self.text, "7. Mutation probe")

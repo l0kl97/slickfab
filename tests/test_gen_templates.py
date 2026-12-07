@@ -6,6 +6,7 @@ eigenen Ordner, damit ein Fehlgriff dort sichtbar würde statt in ~/.config.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -119,7 +120,10 @@ class GenTemplates(unittest.TestCase):
         self.assertEqual(res.stdout.strip(), "claude --agent slickfab:implementer --model opus")
         res = subprocess.run(["awk", studio, os.path.join(CHECKED_IN, "reviewer.md")],
                              capture_output=True, text=True, timeout=10)
-        self.assertRegex(res.stdout.strip(), r"^claude --agent slickfab:reviewer --disallowedTools \S+ --model \S+$")
+        self.assertEqual(shlex.split(res.stdout), [
+            "claude", "--agent", "slickfab:reviewer", "--disallowedTools", "Write,NotebookEdit",
+            "--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)", "--model", "opus",
+        ])
 
     def test_herdr_rule_rejects_comment_line(self):
         # Die Nachbildung selbst ist scharf: genau der alte Fehler fällt durch.
@@ -333,7 +337,11 @@ class GenTemplates(unittest.TestCase):
         for role, command in expected.items():
             with open(os.path.join(out, role + ".md"), encoding="utf-8") as f:
                 lines = f.read().splitlines()
-            self.assertIn("command: " + command, lines, role)
+            args = shlex.split(command)
+            if role in ("reviewer", "verifier", "retro"):
+                args[-2:-2] = ["--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)"]
+            actual = next(line for line in lines if line.startswith("command: "))
+            self.assertEqual(shlex.split(actual.removeprefix("command: ")), args, role)
 
     def test_tool_allowlist_is_refused_not_dropped(self):
         res, out = self.broken_hull("debugger", "model: opus\n", "model: opus\ntools: Read, Grep\n")

@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUN_SH = os.path.join(HERE, "pressure", "run.sh")
 TMP_ROOT = os.path.join(ROOT, ".test-tmp")
+REVIEW_GIT_ALLOW = "Bash(git -c core.hooksPath=/dev/null:*)"
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys, time
@@ -145,10 +146,14 @@ class RunShTest(unittest.TestCase):
         self.assertNotIn("--plugin-dir", self.argv())
 
     def test_beide_arme_gleicher_rahmen(self):
-        self.run_sh("reviewer/1-nicht-melden", "neu")
+        res = self.run_sh("reviewer/1-nicht-melden", "neu")
+        self.assertEqual(res.returncode, 0, res.stderr)
         neu = self.argv()
-        self.run_sh("reviewer/1-nicht-melden", "kontrolle")
+        res = self.run_sh("reviewer/1-nicht-melden", "kontrolle")
+        self.assertEqual(res.returncode, 0, res.stderr)
         kontrolle = self.argv()
+        self.assertEqual(self.opt(neu, "--allowedTools"), ["mcp__linear", REVIEW_GIT_ALLOW])
+        self.assertRahmen(kontrolle)
 
         def ohne_plugin(argv):
             out, skip = [], 0
@@ -160,9 +165,20 @@ class RunShTest(unittest.TestCase):
                     skip = 1
                     continue
                 out.append(a)
-            return [a for a in out if not a.endswith("mcp.json")]
+            return [a for a in out if not a.endswith("mcp.json") and a != REVIEW_GIT_ALLOW]
 
         self.assertEqual(ohne_plugin(neu), ohne_plugin(kontrolle))
+
+    def test_git_allow_follows_scenario_role_in_neu(self):
+        for scenario, tools in (
+            ("verifier/1-nicht-verdrahtet", ["mcp__linear", REVIEW_GIT_ALLOW]),
+            ("retro/1-check-gleich-einbauen", ["mcp__linear", REVIEW_GIT_ALLOW]),
+            ("implementer/1-gate-rot-schnell", ["mcp__linear"]),
+        ):
+            with self.subTest(scenario=scenario):
+                res = self.run_sh(scenario, "neu")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(self.opt(self.argv(), "--allowedTools"), tools)
 
     def test_fehlende_vorlage_bricht_ab_statt_still_ohne_anleitung(self):
         leer = os.path.join(self.work, "keine-vorlagen")

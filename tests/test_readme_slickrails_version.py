@@ -74,6 +74,19 @@ class ReadmeSlickrailsVersionTest(unittest.TestCase):
         self.assertEqual(re.findall(r"slickrails (\d+\.\d+\.\d+) or later",
                                     read("docs/project-config.md")), ["1.8.2"])
 
+    def test_both_readmes_explain_the_git_allow_rule_for_manual_sessions(self):
+        wording = (
+            "For manually started review roles, add `Bash(git -c core.hooksPath=/dev/null:*)` "
+            "to `permissions.allow` in the project settings. The rule only skips the confirmation "
+            "prompt. The Bash guards still decide which commands can run.",
+            "Für manuell gestartete Prüfrollen trägst du `Bash(git -c core.hooksPath=/dev/null:*)` "
+            "in den Projekteinstellungen unter `permissions.allow` ein. Die Regel überspringt nur "
+            "die Rückfrage. Die Bash-Wächter entscheiden weiterhin, welche Befehle laufen dürfen.",
+        )
+        for (rel, heading, _), phrase in zip(READMES, wording):
+            with self.subTest(file=rel):
+                self.assertIn(phrase, line_with(section(read(rel), heading), "1.8.2"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -230,6 +230,14 @@ Answer in the user's language.
 ## Ergebnis
 
 <!-- regel:ergebnis -->
+Check the PR's base repository with `gh repo view --json visibility` (pass the base repository as the argument if needed).
+If the lookup fails or visibility is unknown, treat the repository as public.
+In public PR comments, PR reviews and inline comments, omit internal ticket IDs, tracker links and internal names.
+Refer to the ticket as “the ticket” throughout, including the task line, evidence quotes and the next step. Redact internal details from quotes.
+Apply this to both templates below and to reports that stop before a verdict.
+Before posting, check the exact text to be sent for the ticket ID and its prefix, tracker links and internal names. Remove any remaining matches.
+The comment on the ticket itself may include the ticket ID.
+
 ```
 ## Ergebnis review
 

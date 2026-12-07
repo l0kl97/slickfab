@@ -205,6 +205,10 @@ class BefundeFindetTest(unittest.TestCase):
             ("0,67 USD", "0,62 USD", "Kostensumme: Dossier 0,62 USD, Läufe 0,67 USD"),
             ("0,33 je Lauf", "0,34 je Lauf", "Kostenmittel: Dossier 0,34 USD, Läufe 0,33 USD"),
             ("2 abgelegten", "3 abgelegten", "Anzahl neuer Läufe: Dossier 3, gefunden 2"),
+            # Gegenrichtung: zu hohe Summe, zu niedriges Mittel, zu wenige Läufe
+            ("0,67 USD", "0,68 USD", "Kostensumme: Dossier 0,68 USD, Läufe 0,67 USD"),
+            ("0,33 je Lauf", "0,32 je Lauf", "Kostenmittel: Dossier 0,32 USD, Läufe 0,33 USD"),
+            ("2 abgelegten", "1 abgelegten", "Anzahl neuer Läufe: Dossier 1, gefunden 2"),
         ):
             with self.subTest(falsch=falsch):
                 text = self.passendes_protokoll(self.KOSTENSATZ.replace(richtig, falsch))

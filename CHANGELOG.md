@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- fab fills `.slickfab/config` proposals only with values it saw in the repository or tracker and uses angle-bracket placeholders for every other value.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

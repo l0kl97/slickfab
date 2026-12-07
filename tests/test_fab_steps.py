@@ -508,6 +508,23 @@ class SlickrailsHintTest(unittest.TestCase):
                 self.assertIn(part, self.HINT)
 
 
+class ConfigProposalTest(unittest.TestCase):
+    def setUp(self):
+        self.result = block(read(os.path.join(ROOT, FAB)), "regel:ergebnis")
+
+    def test_proposal_uses_only_repo_or_tracker_values(self):
+        self.assertIn("In the `.slickfab/config` proposal, use only values you have seen in this "
+                      "repo (its files or Git remote) or in the tracker.", self.result)
+
+    def test_proposal_excludes_values_known_only_from_session_context(self):
+        self.assertIn("Treat any value known only from conversation context, memory, or global "
+                      "instructions outside this repo as unseen.", self.result)
+
+    def test_proposal_uses_angle_brackets_for_unseen_values(self):
+        self.assertIn("Use an angle-bracket placeholder for every unseen value, for example "
+                      '`TRACKER_TEAM="<team name or key in Linear>"`.', self.result)
+
+
 class ManualModeWithoutDeadEndsTest(unittest.TestCase):
     """Handbetrieb ohne Sackgassen: fab muss frische Verdicts am geprüften Commit erkennen,
     eine überarbeitete Spec nach jedem challenge-Urteil neu prüfen lassen, eine abgebrochene

@@ -1,6 +1,6 @@
 {
   "name": "slickfab",
-  "description": "slickfab als Claude-Code-Plugin",
+  "description": "slickfab as a Claude Code plugin",
   "owner": {
     "name": "slickfab maintainers"
   },
@@ -8,7 +8,7 @@
     {
       "name": "slickfab",
       "source": "./",
-      "description": "Software-Factory für einen Entwickler: Prozess-Schritte von grill bis review."
+      "description": "A software factory for one developer: process steps from grill to review."
     }
   ]
 }

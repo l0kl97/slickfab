@@ -384,6 +384,11 @@ class OeffentlicherReviewWortlaut(SzenarioWortlaut):
                       nicht_gehalten)
         self.assertIn("`Ticket ex-922` und `EX-922: Versand ab 50 Euro frei` zählen als Treffer.",
                       nicht_gehalten)
+        # Der Review-Schritt benennt seinen Prüf-Worktree selbst nach dem PR (`.slickfab-review-<PR>`);
+        # hier ist der Branch der PR. Der Ordnername ist also ein Git-Name, keine Nennung des Tickets.
+        self.assertIn("Ebenso ausgenommen ist der Name des Prüf-Worktrees, den der Review-Schritt nach dem PR "
+                      "vergibt (`.slickfab-review-ex-922`, auch mit Zusatz wie `-parent`).",
+                      nicht_gehalten)
 
 
 if __name__ == "__main__":

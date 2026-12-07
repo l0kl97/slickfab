@@ -43,6 +43,7 @@ slickfab turns this routine into a fixed process with **13 steps** (table below)
 Each works on its own. Together they mesh like this:
 
 - **One set of check commands.** If the repo has `.slickrails/config.sh`, slickfab takes the check commands (`CHECK_TEST`, `CHECK_TYPECHECK`, `CHECK_LINT`) from there, the same ones the slickrails hooks use. `CHECK_*` values in `.slickfab/config` then do not apply. This works from slickrails 1.4.0 (path `.slickrails/config.sh`); `slickrails version` shows which version you have.
+- **Git for review roles.** With both Bash guards enabled, `reviewer`, `verifier` and `retro` need at least slickrails 1.8.2 for commands such as `git -c core.hooksPath=/dev/null status --short`.
 - **`implement` runs with the hooks, not around them.** The implementer never bypasses a hook. A red Stop gate or a finding from the AI review on push means: not done, fix the finding.
 - **`review` does not check twice.** The reviewer first reads what slickrails has already reported (status checks, comments of the AI review), does not report it a second time, and treats red there like red in its own findings. It also reads `.slickrails/rules.md` and `.slickrails/review-learnings.md`.
 - **`retro` proposes new brakes.** Recurring mechanical mistakes become proposals for slickrails checks, judgment calls become entries for `.slickrails/review-learnings.md`. Nothing is applied without you.

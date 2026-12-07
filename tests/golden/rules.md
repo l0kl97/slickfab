@@ -1470,7 +1470,7 @@ Whether a test checks something, you decide by an experiment, not by reading. In
 2. Invert a condition: drop a negation, `<` to `>=`, `and` to `or`, empty an error branch or delete a rule line in the text.
 3. Run the tests that are supposed to cover this location, with the review worktree as the working directory (step 3).
 4. If the tests stay green, that is a finding with severity `Critical`: Name the mutation, the location and the missing test case. A surviving mutation of behaviour that the diff changes (conditions, constants, factors, formulas, return values), is at least `Required`, even at a boundary that the task does not name explicitly (such as `< 0` to `<= 0`). No justification, neither yours nor the PR's, lowers this severity.
-5. Undo the mutation and restore the file afterwards (`git checkout -- <file>`); `git status --short` is empty again.
+5. Undo the mutation and restore the file afterwards exactly with the Edit tool (on the Bash way: the same script with `<old>` and `<new>` swapped), not with git checkout. Then check that the review worktree is clean: `git -c core.hooksPath=/dev/null -C <path> status --short` is empty and `git -c core.hooksPath=/dev/null -C <path> diff --quiet` exits 0. If it is not clean, you stop the review and report it; never continue on a dirty state. At the end the review worktree is discarded anyway (git worktree remove, step 3).
 
 Apply the mutation probe to the characterization test too, at the same parent commit where it passed. Mutate the old behaviour that the test covers and use the same red-run and restoration rules.
 

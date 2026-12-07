@@ -13,3 +13,5 @@ REVIEW_CLI="claude"
 REVIEW_PROFILE="chill"
 # A failed or invalid AI review is reported as ERROR, never as PASS. warn = the push proceeds unreviewed; block = it stops.
 REVIEW_ON_ERROR="warn"
+# The stacks init set up checks for (<stack>:<folder>); slickrails init adds one that appears later.
+SLICKRAILS_STACKS="generic:."

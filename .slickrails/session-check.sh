@@ -9,6 +9,8 @@
 #   - any crash of this script -> exit 2 with a message (trap below)
 #   - red checks block up to 3 times for an unchanged working state, then the session may end, loudly and
 #     without running the checks again (stop_hook_active is not trusted as a free pass; the host also caps blocks)
+#   - a check that could not run (exit 126/127: a program not found or not executable) blocks once with the name and
+#     the fix, then the session may end with a loud warning (more blocks change nothing if the agent may not install it)
 
 set -u
 
@@ -28,6 +30,13 @@ on_exit() {
 }
 trap on_exit EXIT
 finish() { DONE=1; exit "$1"; }
+# note <text>: a note for the human when the gate lets the session end (exit 0). stderr of a hook that exits 0 reaches
+# no one (Claude Code and Codex hook docs), so it is hook JSON on stdout: {"systemMessage": …}. A Stop hook has no
+# additionalContext: there is no next turn for the agent. Escaped by hand (jq and node need not be there).
+note() {
+  printf '{"systemMessage":"%s"}\n' "$(printf '%s\n' "$1" | tr -d '\r' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/	/\\t/g' \
+    | tr -d '\001-\010\013-\037' | awk '{ printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }')"
+}
 
 cat >/dev/null 2>&1 || true   # drain the hook JSON
 
@@ -48,20 +57,36 @@ fi
 DEADLINE_MS="${ENV_DEADLINE_MS:-${SLICKRAILS_STOP_DEADLINE_MS:-270000}}"
 case "$DEADLINE_MS" in ""|*[!0-9]*) DEADLINE_MS=270000;; esac
 
-# An explicit CHECK_SESSION wins; otherwise typecheck + tests.
+# An explicit CHECK_SESSION wins; otherwise typecheck + tests, each in its own subshell: a CHECK_TEST that ends in
+# `|| true` or `; x` must not turn a red typecheck green (pre-push builds its cache key the same way). Each closing
+# parenthesis starts a line: a check ending in a `# comment` would otherwise comment it out (a syntax error, "red")
 CHECKS="${CHECK_SESSION:-}"
 if [ -z "$CHECKS" ]; then
   CHECKS="${CHECK_TYPECHECK:-}"
   if [ -n "${CHECK_TEST:-}" ]; then
-    if [ -n "$CHECKS" ]; then CHECKS="$CHECKS && $CHECK_TEST"; else CHECKS="$CHECK_TEST"; fi
+    if [ -n "$CHECKS" ]; then CHECKS="( $CHECKS
+) && ( $CHECK_TEST
+)"; else CHECKS="$CHECK_TEST"; fi
   fi
 fi
 [ -z "$CHECKS" ] && finish 0
 
+# Other worktrees of this repository that live inside it (Claude Code puts them under .claude/worktrees/) are not this
+# session's work: they are left out of "something changed" and of the state key, ignored by .gitignore or not.
+# The positional parameters become the pathspec ("." minus those worktrees); the hook takes no arguments.
+set -- .
+while IFS= read -r WTL; do
+  # only a worktree that is still there (a stale entry's folder holds this session's files): its .git file exists
+  case "$WTL" in "worktree $REPO_ROOT"/*) [ -e "${WTL#worktree }/.git" ] && set -- "$@" ":(top,exclude,literal)${WTL#"worktree $REPO_ROOT"/}";; esac
+done <<EOF
+$(git worktree list --porcelain 2>/dev/null)
+EOF
+
 # Something to check: uncommitted work, or commits that are not on the upstream/default branch yet
 # (a session that commits its work and then stops must not slip through on a "clean tree").
 # Without any base (no remote, detached HEAD) every commit counts as not pushed yet.
-if ! DIRTY="$(git status --porcelain 2>/dev/null)"; then
+# --untracked-files=normal: status.showUntrackedFiles=no must not hide a new file from the gate
+if ! DIRTY="$(git status --porcelain --untracked-files=normal -- "$@" 2>/dev/null)"; then
   echo "slickrails: session-check crashed — git status failed; treating it as red." >&2
   finish 2
 fi
@@ -79,16 +104,55 @@ fi
 # Nothing changed -> nothing to check (question-only sessions stay fast).
 [ -z "$DIRTY" ] && [ "${AHEAD:-0}" = "0" ] && finish 0
 
+# Docs-only sessions (opt-in, CHECK_SESSION_DOCS_ONLY="1"): when every changed path — uncommitted, untracked or in the
+# commits ahead of the base — is documentation, only CHECK_TYPECHECK runs instead of the session checks. Off by default:
+# some repos build their Markdown (a blog), and there a text edit can break the build. pre-push ignores the switch.
+# Anything that cannot be listed counts as "not docs-only" (full checks). --no-renames: a rename lists its old path too.
+if [ "${CHECK_SESSION_DOCS_ONLY:-0}" = "1" ]; then
+  DOCS_ONLY=0
+  if CHANGED="$( { git -c core.quotePath=false diff --no-renames --name-only HEAD -- "$@" &&
+                   git -c core.quotePath=false ls-files --others --exclude-standard -- "$@" &&
+                   if [ -n "$BASE" ]; then git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD" -- "$@"
+                   else git -c core.quotePath=false ls-tree -r --name-only HEAD -- "$@"; fi; } 2>/dev/null )" \
+     && [ -n "$CHANGED" ]; then
+    DOCS_ONLY=1
+    while IFS= read -r CF; do
+      case "$(printf '%s' "$CF" | tr '[:upper:]' '[:lower:]')" in
+        "") ;;
+        *.md|*.markdown|*.rst|*.adoc) ;;   # not .mdx: compiled JSX
+        *) DOCS_ONLY=0; break;;
+      esac
+    done <<EOF
+$CHANGED
+EOF
+  fi
+  if [ "$DOCS_ONLY" = "1" ]; then
+    CHECKS="${CHECK_TYPECHECK:-}"
+    if [ -z "$CHECKS" ]; then
+      note "slickrails: docs-only change (CHECK_SESSION_DOCS_ONLY=1) and no CHECK_TYPECHECK — nothing to check."
+      finish 0
+    fi
+  fi
+fi
+
+# The host (an app, not a terminal) never read the shell profile: find pnpm, node & co. like a terminal would.
+if [ -f "$REPO_ROOT/.slickrails/env.sh" ]; then
+  . "$REPO_ROOT/.slickrails/env.sh"
+  # exactly what runs (after the docs-only choice above), each check on its own: env.sh looks at the first word only
+  if [ -n "${CHECK_SESSION:-}" ] || [ "${DOCS_ONLY:-0}" = "1" ]; then slickrails_path "$CHECKS"
+  else slickrails_path "${CHECK_TYPECHECK:-}" "${CHECK_TEST:-}"; fi
+fi
+
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/slickrails-session.XXXXXX")" || finish 2
 
-# Key of the exact state: the working tree (tracked + untracked, not ignored) and the command. Computed with a
+# Key of the exact state: the working tree (tracked + untracked, not ignored, without the other worktrees above) and the command. Computed with a
 # throwaway index and a throwaway object directory, so nothing lands in the real index or object database.
 IDX="$(git rev-parse --git-path index)"
 [ -f "$IDX" ] && cp "$IDX" "$TMPD/index"
 OBJ_REAL="$(cd "$(git rev-parse --git-path objects)" 2>/dev/null && pwd)"
 mkdir "$TMPD/objects"
 TREE="$( export GIT_INDEX_FILE="$TMPD/index" GIT_OBJECT_DIRECTORY="$TMPD/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$OBJ_REAL"
-         git add -A >/dev/null 2>&1 && git write-tree 2>/dev/null )" || TREE=""
+         git add -A -- "$@" >/dev/null 2>&1 && git write-tree 2>/dev/null )" || TREE=""
 CMDHASH="$(printf '%s' "$CHECKS" | git hash-object --stdin 2>/dev/null)" || CMDHASH=""
 if [ -n "$TREE" ] && [ -n "$CMDHASH" ]; then KEY="$TREE-$CMDHASH"; else KEY="nokey-$(date +%s)"; fi   # unkeyable: always check
 
@@ -98,14 +162,19 @@ if [ -f "$OK_FILE" ] && [ "$(cat "$OK_FILE" 2>/dev/null)" = "$KEY" ]; then
   finish 0   # this exact state was already checked green
 fi
 
-N=0
+N=0; BWHY=""
 if [ -f "$BLOCKS_FILE" ]; then
-  read -r BKEY BN < "$BLOCKS_FILE" || true
+  read -r BKEY BN BWHY < "$BLOCKS_FILE" || true
   [ "${BKEY:-}" = "$KEY" ] && N="${BN:-0}"
+fi
+if [ "$N" -ge 3 ] && [ "${BKEY:-}" = "$KEY" ] && [ -n "${BWHY:-}" ]; then
+  MT="${BWHY#tool:}"
+  note "slickrails: WARNING — the checks did NOT run: ${MT:-a program the check calls} could not run at the last stop (not found or not executable). Letting the session end; the task is NOT verified."
+  finish 0
 fi
 if [ "$N" -ge 3 ]; then
   # Blocked 3 times at this very state already: running the checks again would only repeat the verdict.
-  echo "slickrails: blocked 3 times at this unchanged state — letting the session end. The task is NOT done: the checks are still red (or too slow for the ${DEADLINE_MS} ms deadline)." >&2
+  note "slickrails: blocked 3 times at this unchanged state — letting the session end. The task is NOT done: the checks are still red (or too slow for the ${DEADLINE_MS} ms deadline)."
   finish 0
 fi
 
@@ -180,9 +249,18 @@ if [ "$STATUS" -eq 0 ] && [ "$TIMED_OUT" -eq 0 ]; then
   finish 0
 fi
 
-# Red, or over the deadline (which uses up the retries at once: a slow suite does not get faster by asking again).
-if [ "$TIMED_OUT" -eq 1 ]; then N=3; else N=$((N + 1)); fi
-printf '%s %s\n' "$KEY" "$N" > "$BLOCKS_FILE"
+# A check that could not run (exit 126/127) is no red test: name the program and the fix (env.sh), block once.
+# Run in this shell (not in $(…)), so the program's name comes as a value (SLICKRAILS_MISSING_TOOL), not read back
+# out of the message's wording.
+MISSING=""; MTOOL=""; SLICKRAILS_MISSING_TOOL=""
+if [ "$TIMED_OUT" -eq 0 ] && command -v slickrails_tool_missing >/dev/null 2>&1; then
+  if [ -n "${CHECK_SESSION:-}" ] || [ "${DOCS_ONLY:-0}" = "1" ]; then MRC=0; slickrails_tool_missing "$STATUS" "$TMPD/out" "$CHECKS" > "$TMPD/missing" || MRC=1
+  else MRC=0; slickrails_tool_missing "$STATUS" "$TMPD/out" "${CHECK_TYPECHECK:-}" "${CHECK_TEST:-}" > "$TMPD/missing" || MRC=1; fi
+  [ "$MRC" = "0" ] && MISSING="$(cat "$TMPD/missing")" && MTOOL="tool:$SLICKRAILS_MISSING_TOOL"
+fi
+# Red, or over the deadline, or a missing program (these use up the retries at once: asking again changes nothing).
+if [ "$TIMED_OUT" -eq 1 ] || [ -n "$MISSING" ]; then N=3; else N=$((N + 1)); fi
+printf '%s %s %s\n' "$KEY" "$N" "$MTOOL" > "$BLOCKS_FILE"
 printf 'red %s\n' "$(date +%s)" > "$GITDIR/slickrails-last-gate"
 
 {
@@ -190,12 +268,16 @@ printf 'red %s\n' "$(date +%s)" > "$GITDIR/slickrails-last-gate"
     echo "slickrails: the deadline of ${DEADLINE_MS} ms (SLICKRAILS_STOP_DEADLINE_MS) was used up before the checks could start (git status and the state key took that long) — the task is not done."
   elif [ "$TIMED_OUT" -eq 1 ]; then
     echo "slickrails: checks exceeded the deadline of ${DEADLINE_MS} ms (SLICKRAILS_STOP_DEADLINE_MS) — the task is not done."
+  elif [ -n "$MISSING" ]; then
+    printf '%s\n' "$MISSING"
   else
     echo "slickrails: checks are red — the task is not done (rules 3/8)."
   fi
   echo "Command: $CHECKS"
   tail -30 "$TMPD/out"
-  if [ "$TIMED_OUT" -eq 1 ]; then
+  if [ -n "$MISSING" ]; then
+    echo "Fix that and stop again. The next stop at this state is not blocked again, only warned."
+  elif [ "$TIMED_OUT" -eq 1 ]; then
     echo "Run the checks yourself (they are too slow for this hook), or raise SLICKRAILS_STOP_DEADLINE_MS. The next stop at this state is not blocked again."
   else
     echo "Fix, re-run the checks, and only then finish. (block $N of 3 for this state)"

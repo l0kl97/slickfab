@@ -944,6 +944,51 @@ class GitHooksTest(unittest.TestCase):
             os.chmod(os.path.join(self.p.root, ".githooks", name), 0o755)
         git(self.p.root, "config", "core.hooksPath", ".githooks")
 
+    def run_slickrails_guard(self, command, role="slickfab:reviewer"):
+        guard = os.path.abspath(os.environ.get(
+            "SLICKFAB_TEST_SLICKRAILS_GUARD", os.path.join(ROOT, ".slickrails", "bash-guard.sh")))
+        return subprocess.run(
+            ["sh", guard], input=json.dumps(self.p.event(command, role)),
+            cwd=self.p.root, env=dict(os.environ, CLAUDE_PROJECT_DIR=self.p.root,
+                                      SLICKRAILS_ALLOW_BYPASS="0"),
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def test_review_git_passes_both_guards(self):
+        # The forms the review and verify steps prescribe, including git -C <path>.
+        safe = "git -c core.hooksPath=/dev/null "
+        commands = [safe + rest for rest in (
+            "status --short",
+            "-C .slickfab-review-7 status --short",
+            "fetch origin",
+            "worktree list",
+            "worktree add --detach .slickfab-review-7 origin/main",
+            "-C .slickfab-review-7 log --oneline -3",
+            "-C .slickfab-review-7 rev-parse HEAD",
+            "-C .slickfab-review-7 diff",
+            "-C .slickfab-review-7 diff --quiet",
+            "worktree remove --force .slickfab-review-7",
+            "worktree prune",
+        )]
+        git(self.p.root, "worktree", "add", "-q", "--detach", ".slickfab-review-7")
+        for role in ROLES:
+            for command in commands:
+                with self.subTest(role=role, command=command):
+                    self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
+                    result = self.run_slickrails_guard(command, role)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_slickrails_still_blocks_other_hook_overrides(self):
+        # checkout after -C stays blocked on purpose: every opened form is new attack surface, so the
+        # review step undoes its mutation with the Edit tool and checks status and diff instead.
+        for command in ("git config core.hooksPath /tmp/x",
+                        "git -c core.hooksPath=/dev/null commit -m x",
+                        "git -c core.hooksPath=/dev/null -C .slickfab-review-7 checkout -- f"):
+            with self.subTest(command=command):
+                result = self.run_slickrails_guard(command)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("bypasses the git hooks", result.stderr)
+
     def test_pr_hooks_never_run_for_allowed_git_commands(self):
         safe = "git -c core.hooksPath=/dev/null "
         for cmd in ("git checkout -- f", "git status", "git -C . checkout HEAD -- f",

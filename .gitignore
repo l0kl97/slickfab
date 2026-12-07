@@ -6,3 +6,8 @@
 
 # Testablage der Runtime-Tests (unter dem Worktree statt /tmp)
 .test-tmp/
+# slickrails: kit updates waiting next to an edited file (slickrails doctor lists them)
+*.slickrails-new
+
+# slickrails: agent worktrees
+.claude/worktrees/

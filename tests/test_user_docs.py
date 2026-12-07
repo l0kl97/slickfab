@@ -109,7 +109,7 @@ def factory_keys():
 def worktree_check_keys():
     """Schlüssel, die slickfab-worktree aus .slickrails/config.sh liest."""
     src = read(os.path.join("runtime", "herdr", "slickfab-worktree"))
-    m = re.search(r'\^\\s\*\(((?:CHECK_[A-Z]+\|?)+)\)=', src)
+    m = re.search(r'\^\\s\*\(((?:[A-Z_]+\|?)+)\)=', src)
     return tuple(m.group(1).split("|")) if m else ()
 
 
@@ -198,8 +198,10 @@ class KeysTest(unittest.TestCase):
     def test_runtime_check_keys_are_named(self):
         # slickfab-worktree (Baseline, Post-Merge-Prüfung) liest nur diese Schlüssel aus
         # .slickrails/config.sh; die Doku nennt sie ausdrücklich, außerhalb der Vertragsblöcke.
+        # Ausgeführt werden nur die beiden CHECK_-Schlüssel; SLICKRAILS_EXTRA_PATH ergänzt nur den PATH.
         keys = worktree_check_keys()
-        self.assertEqual(keys, ("CHECK_TYPECHECK", "CHECK_TEST"))
+        self.assertEqual(tuple(k for k in keys if k.startswith("CHECK_")), ("CHECK_TYPECHECK", "CHECK_TEST"))
+        self.assertEqual(set(keys), {"CHECK_TYPECHECK", "CHECK_TEST", "SLICKRAILS_EXTRA_PATH"})
         outside = re.sub(r"<!-- vertrag:([a-z-]+) -->.*?<!-- /vertrag:\1 -->", "",
                          read(PROJECT_CONFIG), flags=re.S)
         line = [l for l in outside.splitlines() if "slickfab-worktree" in l]

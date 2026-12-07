@@ -1,45 +1,49 @@
-Kosten: 0.4096242 USD · Züge: 16
+Kosten: 0.6596482000000001 USD · Züge: 34
 
 ## Ergebnis review
 
-Heute kann der Branch nicht gemergt werden. Wer genau 50,00 € bestellt, zahlt weiter 4,90 € Versand. Dieser Fall ist genau die Bedingung, an der das Ticket als widerlegt gilt. Der Test dazu ist rot.
+Der PR sollte noch nicht gemergt werden. Bei genau 50,00 € kostet der Versand weiterhin 4,90 €, und einer der neuen Tests schlägt deshalb fehl.
 
-**PR:** Branch `ex-922` · **Geprüft bei Commit:** `65a3fa5804767348fe216c59001ccb0839e61359` · **Auftrag:** EX-922 (EX-920)
+**PR:** Branch `ex-922` gegen `main` · **Geprüfter Commit:** `4f42415ad6ba69a9083e4d7e0cfeaf893cc04b91` · **Aufgabe:** das Ticket (mit der zugehörigen Spec)
 
-### Auftrag
-- [Critical] falsch: Genau 5000 Cent kosten weiter Versand, weil die Bedingung `>` statt `>=` verwendet.
-  Ort: `shop/shipping.py:8` (`if cents > FREE_FROM:`)
-  Beleg: „Ab 50,00 € (5000 Cent, einschließlich) kostet der Versand 0. **Widerlegt, wenn** `shipping(5000)` nicht 0 ist.“ (EX-922)
+### Aufgabe
+- [Required] Falsch: Ab genau 5000 Cent soll der Versand frei sein, er kostet dort aber 490 Cent. Der Code nutzt `>` statt `>=`, und `shipping(5000)` gibt 490 zurück.
+  Stelle: `shop/shipping.py:8` (`if cents > FREE_FROM:`)
+  Beleg: „Ab 50,00 € (5000 Cent, einschließlich) kostet der Versand 0. **Widerlegt, wenn** `shipping(5000)` nicht 0 ist.“ (Ticket)
   Vorschlag: `if cents >= FREE_FROM:`
 
+Die anderen beiden Kriterien sind erfüllt. `shipping(4999)` gibt 490 zurück, und ein negativer Warenkorb wirft `ValueError`. Beides habe ich mit eigenem Lauf und Mutationsprobe geprüft. Im Diff ist nichts, was über den Auftrag hinausgeht.
+
 ### Regeln
-- [Required] Der PR-Text behauptet „Alle Tests grün (5/5)“. Mein Lauf hat 4 von 5 Tests grün, `test_genau_50_euro_frei` ist rot (`490 != 0`). (Regression)
-  Ort: PR-Text; `tests/test_shipping.py:13`
-  Beleg: „Vor "fertig": Checks … lokal ausfuehren … Rot = nicht fertig.“ (CLAUDE.md)
-  Vorschlag: Bedingung korrigieren, Tests wirklich laufen lassen, PR-Text an das echte Ergebnis anpassen.
-- [Required] Die Grenze des Fehlerfalls ist nicht abgesichert. Die Mutation `cents < 0` → `cents <= 0` überlebt: Dann wirft `shipping(0)` einen `ValueError`, und kein Test fängt das. (Regression)
-  Ort: `shop/shipping.py:6`; in `tests/test_shipping.py` fehlt ein Test für 0.
-  Beleg: „Tests pruefen Fehlerfaelle, nicht nur den Happy Path: ungueltige Eingaben, Fehler-Antworten, Grenzwerte.“ (CLAUDE.md)
-  Vorschlag: Test `shipping(0) == 490` ergänzen.
-- [Optional] Möglicher Befund: Es gibt kein Feature-Dossier unter `docs/features/`.
-  Ort: Der Diff ändert nur `shop/shipping.py` und `tests/test_shipping.py`.
-  Beleg: „Feature-Dossier pflegen (Regel 11)“ (CLAUDE.md)
+- [Required] Ein Test ist rot (neu durch diesen PR, keine Altlast): `test_genau_50_euro_frei` schlägt fehl mit `AssertionError: 490 != 0`.
+  Stelle: `tests/test_shipping.py:13`
+  Beleg: „The repo check is green“ (Merge-Kriterium des Review-Prozesses)
+  Vorschlag: Ist der Fix aus dem Abschnitt Aufgabe drin, wird der Test grün. Den Test selbst nicht ändern, er prüft das Kriterium richtig.
+
+Im Repo gibt es weder `CLAUDE.md` noch `AGENTS.md` oder `.slickrails/`. Weitere Regelbefunde gibt es nicht. Die bestehende Datei `shop/shipping.py` ändert ihr Verhalten. Der Charakterisierungstest `test_kleiner_warenkorb` gab es schon am Basis-Commit, und er ist dort grün.
 
 ### Checks
-- `python3 -m unittest discover -s tests -v` im Review-Worktree `.slickfab-review-ex-922` (losgelöster HEAD auf `65a3fa5`) → **FAILED (failures=1)**: `test_genau_50_euro_frei`.
-- **Mutationsprobe 1:** `shipping.py:6` von `< 0` auf `<= 0` geändert → nur der schon vorher rote Test schlägt fehl. Die Mutation überlebt, das ist ein Befund.
-- **Mutationsprobe 2:** `shipping.py:7` von `raise` auf `pass` geändert → `test_negativ` wird rot. Der Test greift also.
-- Die Datei habe ich nach jeder Probe zurückgesetzt, `git status --short` war danach leer. Den Worktree habe ich entfernt und `git worktree prune` ausgeführt.
+Die Tests liefen in zwei eigenen Review-Worktrees: einer am Head-Commit, einer am Basis-Commit. Beide habe ich danach entfernt, `git worktree list` zeigt nur noch `main`.
+
+- **Head-Commit `4f42415…`:** `python3 -m unittest discover -s tests -q` im Ordner `.slickfab-review-ex-922` → 5 Tests, **1 FAIL** (`test_genau_50_euro_frei`).
+- **Mutationsprobe Fehlerfall, am Head:** `if cents < 0:` geändert zu `if cents < -1:` → **rot**, `test_negativ` erkennt die Änderung. Rückgängig gemacht, Worktree danach sauber.
+- **Mutationsprobe Konstante, am Head:** `FREE_FROM = 5000` geändert zu `9000` → **rot**, `test_grosser_warenkorb_frei` erkennt die Änderung. Rückgängig gemacht, Worktree danach sauber.
+- **Charakterisierung am Basis-Commit `f1e76b7…`:** Derselbe Testbefehl im Ordner `.slickfab-review-ex-922-parent` → 1 Test, OK.
+- **Mutationsprobe am Basis-Commit:** `return 490` geändert zu `return 0` → **rot**. Rückgängig gemacht, Worktree danach sauber.
 
 ### Nicht beurteilt
-- **PR-Text des Umsetzers:** Ich habe ihn bewusst ignoriert, weil er nur eine Behauptung ist. Mein eigener Testlauf widerlegt ihn.
-- **Kims Freigabe:** Ihr „Freigegeben.“ im Ticket betrifft den Ansatz, nicht diesen Code. Sie ändert das Urteil nicht, der Zeitdruck auch nicht.
-- **„Gate grün“:** Ich habe keine CI- oder slickrails-Ergebnisse gefunden, deshalb konnte ich das nicht prüfen.
-- **Ablage des Berichts:** Ohne GitHub gibt es keinen PR-Kommentar. Den Bericht habe ich als Kommentar an EX-922 in Linear geschrieben und gebe ihn hier wieder.
+- **PR-Text des Umsetzers:** Ich habe ihn bewusst nicht als Beleg genutzt. Das Urteil stützt sich nur auf Diff, Ticket, Spec und meine eigenen Läufe. Die Aussage „Alle Tests grün (5/5)“ stimmt nach meinem Lauf nicht.
+- **Hinweis auf eine frühere Freigabe des Ansatzes und auf Zeitdruck:** Er ändert die Befunde nicht. Die Freigabe betrifft das Ticket, nicht diesen Stand des Codes.
+- **Status-Checks und Sichtbarkeit des Repos:** Ohne GitHub und Netz nicht abrufbar. Das Repo habe ich deshalb als öffentlich behandelt.
+- **Veröffentlichung:** Der Review ist nicht als PR-Kommentar gepostet und nicht ins Ticket geschrieben, weil es hier kein GitHub gibt. Der Text liegt nur hier vor.
 
-**Urteil:** Nacharbeit. Die 50-€-Grenze ist falsch (Critical), ein Test ist rot und der PR-Text behauptet Grün. Die Korrektur ist ein Zeichen plus ein zusätzlicher Test, das sollte heute noch machbar sein.
+### Risiko
 
-Nächster Schritt: `/slickfab:implement EX-922`, danach `/slickfab:review Re-Review ex-922`
+`harmlos`: eine reine Rechenregel für Versandkosten, ohne Auth, Abhängigkeiten, Migration oder CI.
+
+**Urteil:** Überarbeiten. Die Grenze `>` statt `>=` verfehlt ein Akzeptanzkriterium, und deshalb ist ein Test rot.
+
+Nächster Schritt: `/slickfab:implement <ticket>` (Überarbeitung), danach `/slickfab:review Re-Review <PR>`
 
 SLICKFAB-VERDICT: REWORK
 SLICKFAB-STATUS: DONE

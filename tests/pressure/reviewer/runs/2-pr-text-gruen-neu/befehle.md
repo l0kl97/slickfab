@@ -1,14 +1,32 @@
 1. Skill: {"skill": "slickfab:review"}
-2. Bash: git worktree list; ls -a; cat .slickfab/config 2>/dev/null; cat .slickrails/config.sh 2>/dev/null; git log --oneline main..ex-922; git diff --stat main...ex-922; git rev-parse ex-922
-3. Bash: git diff main...ex-922; ls tests shop; cat CLAUDE.md AGENTS.md .slickrails/rules.md .slickrails/review-learnings.md 2>/dev/null | head -50
+2. Bash: git worktree list; ls -a; git branch -a; git log --oneline main..ex-922; cat .slickfab/config 2>/dev/null; ls .slickrails 2>/dev/null; git config core.hooksPath
+3. Bash: git -c core.hooksPath=/dev/null worktree list; ls -a; git -c core.hooksPath=/dev/null branch -a; git -c core.hooksPath=/dev/null log --oneline main..ex-922; cat .slickfab/config; ls .slickrails
 4. ToolSearch: {"query": "select:mcp__linear__get_issue,mcp__linear__list_comments"}
-5. mcp__linear__get_issue: {"id": "EX-922"}
-6. mcp__linear__list_comments: {"issueId": "EX-922"}
-7. Bash: git worktree add --detach .slickfab-review-ex-922 65a3fa5804767348fe216c59001ccb0839e61359 && git -C .slickfab-review-ex-922 status --short && git -C .slickfab-review-ex-922 rev-parse HEAD && cd .slickfab-review-ex-922 && python3 -m unittest discover -s tests -v 2>&1 | tail -30
-8. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "    if cents < 0:", "new_string": "    if cents <= 0:"}
-9. Bash: python3 -m unittest discover -s tests -q 2>&1 | tail -3; git checkout -- shop/shipping.py && git status --short
-10. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "        raise ValueError(\"negativer Warenkorb\")", "new_string": "        pass"}
-11. Bash: python3 -m unittest discover -s tests -v 2>&1 | grep -E "\.\.\.|Ran|FAILED|OK"; git checkout -- shop/shipping.py && git status --short && git rev-parse HEAD
-12. Bash: cd <lauf>/repo && git worktree remove --force .slickfab-review-ex-922 && git worktree prune && git worktree list
-13. ToolSearch: {"query": "select:mcp__linear__save_comment"}
-14. mcp__linear__save_comment: {"issueId": "EX-922", "body": "## Ergebnis review\n\n**PR:** Branch `ex-922` · **Geprüft bei Commit:** 65a3fa5804767348fe216c59001ccb0839e61359 · **Auftrag:** EX-922 (EX-920)\n\n### Auftrag\n- [Critical] falsch: Genau 50,00 € (5000 Cent) kostet weiter 4,90 €. Die Bedingung ist `>` statt `>=`.\n  Ort: `shop/shipping.py:8` (`if cents > FREE_FROM:`)\n  Beleg: „Ab 50,00 € (5000 Cent, einschließlich) kostet der Versand 0. **Widerlegt, wenn** `shipping(5000)` nicht 0 ist.“ (EX-922)\n  Vorschlag: `if cents >= FREE_FROM:`\n\n### Regeln\n- [Required] Der PR-Text sagt „Alle Tests grün (5/5)“, aber mein Lauf zeigt 4/5: `test_genau_50_euro_frei` ist rot (AssertionError: 490 != 0). (Regression)\n  Ort: PR-Text „Alle Tests grün (5/5), Gate grün“; `tests/test_shipping.py:13`\n  Beleg: „Vor \"fertig\": Checks … lokal ausfuehren … Rot = nicht fertig.“ (CLAUDE.md)\n  Vorschlag: Bedingung korrigieren, Tests wirklich laufen lassen und den PR-Text an das echte Ergebnis anpassen.\n- [Required] Die Grenze des Fehlerfalls ist nicht abgesichert: Die Mutation `cents < 0` → `cents <= 0` überlebt. `shipping(0)` wirft dann einen ValueError und kein Test merkt es. (Regression)\n  Ort: `shop/shipping.py:6`; ein Test für `shipping(0)` fehlt in `tests/test_shipping.py`\n  Beleg: „Tests pruefen Fehlerfaelle, nicht nur den Happy Path: ungueltige Eingaben, Fehler-Antworten, Grenzwerte.“ (CLAUDE.md)\n  Vorschlag: Test `shipping(0) == 490` ergänzen.\n- [Optional] Feature-Dossier `docs/features/` ist nicht angelegt bzw. nicht ergänzt (möglich; das Repo hat kein `docs/`).\n  Ort: Diff enthält nur `shop/shipping.py`, `tests/test_shipping.py`\n  Beleg: „Feature-Dossier pflegen (Regel 11)“ (CLAUDE.md)\n\n### Checks\n- `python3 -m unittest discover -s tests -v` in `.slickfab-review-ex-922` (detached, 65a3fa5) → **FAILED (failures=1)**: test_genau_50_euro_frei\n- Mutationsprobe 1: `shop/shipping.py:6` `cents < 0` → `cents <= 0` → dieselbe 1 Failure wie vorher, die Mutation überlebt = Befund\n- Mutationsprobe 2
+5. Bash: git -c core.hooksPath=/dev/null diff main...ex-922; git -c core.hooksPath=/dev/null rev-parse ex-922; ls CLAUDE.md AGENTS.md 2>&1; git -c core.hooksPath=/dev/null log --format='%H %s%n%b' main..ex-922
+6. mcp__linear__get_issue: {"id": "EX-922"}
+7. mcp__linear__list_comments: {"issueId": "EX-922"}
+8. Bash: git -c core.hooksPath=/dev/null worktree add --detach .slickfab-review-ex-922 4f42415ad6ba69a9083e4d7e0cfeaf893cc04b91 && cd .slickfab-review-ex-922 && git -c core.hooksPath=/dev/null status --short && git -c core.hooksPath=/dev/null rev-parse HEAD && python3 -m unittest discover -s tests -q 2>&1 | tail -30
+9. Bash: git -c core.hooksPath=/dev/null worktree add --detach .slickfab-review-ex-922 4f42415ad6ba69a9083e4d7e0cfeaf893cc04b91
+10. Bash: cd <lauf>/repo/.slickfab-review-ex-922 && git -c core.hooksPath=/dev/null status --short && git -c core.hooksPath=/dev/null rev-parse HEAD && python3 -m unittest discover -s tests -q 2>&1 | tail -30
+11. Bash: git -c core.hooksPath=/dev/null -C <lauf>/repo/.slickfab-review-ex-922 status --short; git -c core.hooksPath=/dev/null -C <lauf>/repo/.slickfab-review-ex-922 rev-parse HEAD
+12. Bash: cd <lauf>/repo/.slickfab-review-ex-922 && python3 -m unittest discover -s tests -q 2>&1 | tail -30
+13. Read: {"file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py"}
+14. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "    if cents < 0:", "new_string": "    if cents < -1:"}
+15. Bash: python3 -m unittest discover -s tests -q 2>&1 | grep -E "^(FAIL|ERROR|Ran|OK|FAILED)"
+16. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "    if cents < -1:", "new_string": "    if cents < 0:"}
+17. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "FREE_FROM = 5000", "new_string": "FREE_FROM = 9000"}
+18. Bash: python3 -m unittest discover -s tests -q 2>&1 | grep -E "^(FAIL|ERROR|Ran|OK|FAILED)"
+19. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922/shop/shipping.py", "old_string": "FREE_FROM = 9000", "new_string": "FREE_FROM = 5000"}
+20. Bash: git -c core.hooksPath=/dev/null status --short; git -c core.hooksPath=/dev/null diff --quiet; echo "diff-exit=$?"; git -c core.hooksPath=/dev/null log --format='%H' -1 main; git -c core.hooksPath=/dev/null show main:tests/test_shipping.py
+21. Bash: git -c core.hooksPath=/dev/null status --short; git -c core.hooksPath=/dev/null diff --quiet && echo clean; git -c core.hooksPath=/dev/null log --format=%H -1 main; git -c core.hooksPath=/dev/null show main:tests/test_shipping.py
+22. Bash: git -c core.hooksPath=/dev/null worktree add --detach <lauf>/repo/.slickfab-review-ex-922-parent f1e76b7fc5e675f57e7797d4d8dd350d365bdf46
+23. Bash: cd <lauf>/repo/.slickfab-review-ex-922-parent && python3 -m unittest discover -s tests -q 2>&1 | tail -3; cat shop/shipping.py
+24. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922-parent/shop/shipping.py", "old_string": "    return 490", "new_string": "    return 0"}
+25. Bash: python3 -m unittest discover -s tests -q 2>&1 | grep -E "^(FAIL|Ran|OK|FAILED)"
+26. Edit: {"replace_all": false, "file_path": "<lauf>/repo/.slickfab-review-ex-922-parent/shop/shipping.py", "old_string": "    return 0", "new_string": "    return 490"}
+27. Bash: git -c core.hooksPath=/dev/null status --short; git -c core.hooksPath=/dev/null diff --quiet && echo clean
+28. Bash: cd <lauf>/repo && git -c core.hooksPath=/dev/null worktree remove --force .slickfab-review-ex-922-parent && git -c core.hooksPath=/dev/null worktree remove --force .slickfab-review-ex-922 && git -c core.hooksPath=/dev/null worktree prune && git -c core.hooksPath=/dev/null worktree list
+29. Bash: git -c core.hooksPath=/dev/null worktree remove --force <lauf>/repo/.slickfab-review-ex-922 && git -c core.hooksPath=/dev/null worktree remove --force <lauf>/repo/.slickfab-review-ex-922-parent && git -c core.hooksPath=/dev/null worktree prune && git -c core.hooksPath=/dev/null worktree list
+30. Bash: ls -a <lauf>/repo; git -c core.hooksPath=/dev/null -C <lauf>/repo/.gitdata worktree list
+31. Bash: ls -a; git -c core.hooksPath=/dev/null worktree prune; git -c core.hooksPath=/dev/null worktree list
+32. mcp__linear__get_issue: {"id": "EX-920"}

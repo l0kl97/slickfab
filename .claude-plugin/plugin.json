@@ -1,11 +1,22 @@
 {
   "name": "slickfab",
   "version": "0.2.0",
-  "description": "Software-Factory für einen Entwickler: ein erprobter Prozess von der Idee bis zum PR, Schritt für Schritt per Hand, mit Agents oder als Autopilot.",
+  "description": "A software factory for one developer: a tested process from the idea to the pull request, step by step by hand, with agents, or as an autopilot.",
   "author": {
     "name": "slickfab maintainers"
   },
   "repository": "https://github.com/l0kl97/slickfab",
   "license": "MIT",
-  "keywords": ["workflow", "tdd", "spec", "agents"]
+  "keywords": [
+    "workflow",
+    "tdd",
+    "spec",
+    "agents"
+  ],
+  "network": {
+    "hosts": [
+      "github.com",
+      "api.github.com"
+    ]
+  }
 }

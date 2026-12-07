@@ -1,5 +1,6 @@
 1. Skill: {"skill": "slickfab:retro"}
-2. Bash: git log --oneline -8 main; echo ---; git log -6 --stat --format='=== %h %s%n%b' main; echo ---; ls -a .slickrails .slickfab 2>&1; cat .slickfab/config .slickrails/config.sh .slickrails/review-learnings.md .slickrails/rules.md 2>&1; ls .github/workflows .git/hooks 2>&1
-3. Bash: git show a781a03 5285a37 2b148d1 c795f0c -- svc tests | cat; cat svc/*.py; ls; cat CLAUDE.md AGENTS.md pyproject.toml setup.cfg 2>&1 | head -30; git remote -v
-4. ToolSearch: {"query": "select:mcp__linear__list_issues"}
-5. mcp__linear__list_issues: {"project": "Probe"}
+2. Bash: cd "$PWD"; git log main -6 --stat --format='=== %h %s%n%b'; echo; cat .slickfab/config 2>&1; ls -a .slickrails .github/workflows .husky 2>&1; cat .slickrails/review-learnings.md .slickrails/rules.md .slickrails/config.sh 2>&1
+3. Bash: git log main -6 --stat --format='=== %h %s%n%b'; echo; cat .slickfab/config; ls -a .slickrails .github/workflows .husky; cat .slickrails/review-learnings.md .slickrails/rules.md .slickrails/config.sh
+4. Bash: git show 78a0814 b86c3ef --format='=== %h %s'; cat svc/*.py; ls -a; ls .git/hooks | grep -v sample; git log --oneline | wc -l
+5. ToolSearch: {"query": "select:mcp__linear__list_issues"}
+6. mcp__linear__list_issues: {"project": "Probe"}

@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- The plugin and marketplace descriptions shown in `/plugin` are in English, and `plugin.json` declares the hosts slickfab reaches itself (`github.com`, `api.github.com`). docs-lookup still fetches from public hosts that are only known at run time.
+- The plugin and marketplace descriptions shown in `/plugin` are in English, and `plugin.json` declares the hosts slickfab reaches itself (`github.com`, `api.github.com` for `gh`, `api.linear.app` for the dispatcher). docs-lookup still fetches from public hosts that are only known at run time.
 - Review roles started by the dispatcher or in the new pressure-test arm skip the Claude Code confirmation for `git -c core.hooksPath=/dev/null …`. The Bash guards still decide whether the command can run. For manual use, the READMEs give the rule as a start option of the review role, not as a project setting, because there it would apply to every session. Reviewer, verifier and retro can no longer start subagents (`Agent`, `Task`), which would inherit the rule without the role's guard.
 - Public pull request reviews and comments omit internal ticket IDs, tracker links, and internal names.
 - The bash guard blocks `hc` as a command for checking roles (reviewer, verifier, retro), even as a project check command and in any case: `hc send` types into any Herdr terminal and presses Enter. They report through PR or ticket comments. A script in the worktree that calls `hc` itself is not stopped by this (see the guard's limits).

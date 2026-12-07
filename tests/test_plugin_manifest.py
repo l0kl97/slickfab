@@ -4,7 +4,7 @@ In `/plugin` sieht jeder Nutzer die Beschreibungen aus `plugin.json` und `market
 deshalb sind sie englisch wie die übrige Nutzer-Doku. `claude plugin validate` warnt, wenn
 `network.hosts` fehlt. Deklariert sind nur Hosts, die slickfab selbst anspricht: GitHub über
 `gh` (Schritte review, implement und andere; `hooks/role_bash_guard.py` lässt `gh api` nur gegen
-github.com zu). docs-lookup holt Doku von öffentlichen https-Hosts, die erst zur Laufzeit
+github.com zu) und Linear über den Dispatcher (`runtime/herdr/slickfab-dispatch`, `LINEAR_API`). docs-lookup holt Doku von öffentlichen https-Hosts, die erst zur Laufzeit
 feststehen (Homepage des installierten Pakets); die lassen sich nicht auflisten.
 """
 import json
@@ -41,9 +41,9 @@ class PluginManifestTest(unittest.TestCase):
         self.assertIsNotNone(GERMAN.search("Software-Factory für einen Entwickler"))
         self.assertIsNone(GERMAN.search("A software factory for one developer"))
 
-    def test_network_hosts_are_exactly_github(self):
+    def test_network_hosts_are_exactly_github_and_linear(self):
         hosts = load(".claude-plugin/plugin.json").get("network", {}).get("hosts")
-        self.assertEqual(sorted(hosts or []), ["api.github.com", "github.com"])
+        self.assertEqual(sorted(hosts or []), ["api.github.com", "api.linear.app", "github.com"])
         for host in hosts:
             with self.subTest(host=host):
                 self.assertRegex(host, HOST)

@@ -16,7 +16,8 @@
   "network": {
     "hosts": [
       "github.com",
-      "api.github.com"
+      "api.github.com",
+      "api.linear.app"
     ]
   }
 }

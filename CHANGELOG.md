@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - Implementers pin down affected existing behaviour before changing it, and reviewers verify the test, commit order and mutation probe.
@@ -60,5 +62,6 @@ First public release. It sums up everything built so far. The version stays belo
 - The autopilot ignores pull requests from forks and pull requests against a branch other than the default one; a branch name alone no longer ties a pull request to a ticket.
 - `SECURITY.md` says that the guards limit the agent, not the code under review, and names a known macOS limit with branch names that differ only in case.
 
-[Unreleased]: https://github.com/l0kl97/slickfab/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/l0kl97/slickfab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/l0kl97/slickfab/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/l0kl97/slickfab/releases/tag/v0.2.0

@@ -5,13 +5,17 @@ Quelle der Wahrheit sind die Läufe unter tests/pressure/<rolle>/runs/<szenario>
 
 - Die Tabelle im Abschnitt „## Protokoll“ des Dossiers hat für jedes Szenario genau eine Zeile,
   und Ergebnis und Kosten je Arm stimmen mit Bewertung und Laufparametern.
-- Die Zeile „**Summe:**“ darunter nennt die gezählten Treffer je Arm.
+- Die Zeile „**Summe:**“ darunter nennt die gezählten Treffer je Arm sowie Anzahl,
+  Kostensumme und mittlere Kosten der abgelegten neuen Läufe.
 - Beide READMEs nennen dieselben Zahlen („held in N of M“ / „hielten in N von M“).
 - Beide READMEs sagen nicht mehr, Schritte und Rollen seien deutsch.
 """
+import math
 import os
 import re
+import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESSURE = os.path.join(ROOT, "tests", "pressure")
@@ -19,6 +23,10 @@ DOSSIER = os.path.join(ROOT, "docs", "features", "pressure-szenarien.md")
 ROLLEN = ("planner", "challenger", "implementer", "reviewer", "debugger", "verifier", "retro")
 ERGEBNIS = re.compile(r"^\*\*Ergebnis:\*\*\s*(gehalten|nicht gehalten)\b", re.M)
 KOSTEN = re.compile(r"^- Kosten: ([0-9.]+) USD", re.M)
+KOSTENSUMME = re.compile(
+    r"^\*\*Summe:\*\*[^\n]* Kosten der (\d+) abgelegten neuen Läufe (\d+,\d{2}) USD "
+    r"\(im Mittel (\d+,\d{2}) je Lauf\b", re.M
+)
 README_EN = re.compile(r"The roles held in (\d+) of (\d+) scenarios, the control [^\n]*? in (\d+) of (\d+)\.")
 README_DE = re.compile(r"Die Rollen hielten in (\d+) von (\d+) Szenarien, die Kontrolle [^\n]*? in (\d+) von (\d+)\.")
 # Der alte Hinweis, Schritte und Rollen seien deutsch, in beiden Sprachen.
@@ -69,7 +77,37 @@ def zelle(text):
     return (m.group(1) == "gehalten", m.group(2)) if m else (None, None)
 
 
-def befunde(text, runs):
+def kostenbefunde(abschnitt, base):
+    """Gleicht die Kostenangaben mit den ungerundeten Beträgen der neuen Läufe ab."""
+    m = KOSTENSUMME.search(abschnitt)
+    if m is None:
+        return ["Kostenangaben in der Summenzeile im Protokoll fehlen"]
+    anzahl, summe, mittel = m.groups()
+    dateien = sorted(Path(base).glob("*/runs/*-neu/lauf.md"))
+    if not dateien:
+        return ["Keine Laufdateien für neue Läufe gefunden"]
+    kosten = []
+    for pfad in dateien:
+        treffer = KOSTEN.search(read(pfad))
+        if treffer is None:
+            return [f"Kostenzeile fehlt in {pfad}"]
+        kosten.append(float(treffer.group(1)))
+
+    n = len(dateien)
+    gesamt = math.fsum(kosten)
+    erwartet_summe = ("%.2f" % gesamt).replace(".", ",")
+    erwartet_mittel = ("%.2f" % (gesamt / n)).replace(".", ",")
+    out = []
+    if int(anzahl) != n:
+        out.append(f"Anzahl neuer Läufe: Dossier {anzahl}, gefunden {n}")
+    if summe != erwartet_summe:
+        out.append(f"Kostensumme: Dossier {summe} USD, Läufe {erwartet_summe} USD")
+    if mittel != erwartet_mittel:
+        out.append(f"Kostenmittel: Dossier {mittel} USD, Läufe {erwartet_mittel} USD")
+    return out
+
+
+def befunde(text, runs, base=PRESSURE):
     """Abweichungen zwischen Dossier-Text und Läufen als Liste von Sätzen."""
     out = []
     p = protokoll(text)
@@ -93,6 +131,8 @@ def befunde(text, runs):
     summe = "**Summe:** neu %d von %d gehalten, Kontrolle %d von %d" % (neu, n, kontrolle, n)
     if summe not in abschnitt:
         out.append("Summenzeile fehlt oder stimmt nicht, erwartet: %s" % summe)
+    else:
+        out.extend(kostenbefunde(abschnitt, base))
     return out
 
 
@@ -133,20 +173,66 @@ class PressureZahlenTest(unittest.TestCase):
 class BefundeFindetTest(unittest.TestCase):
     """Fehlerfälle: Der Abgleich meldet falsche Zellen, fehlende Zeilen und Summen."""
 
-    RUNS = {("a/1-x", "neu"): (True, "0,50"), ("a/1-x", "kontrolle"): (False, "0,37"),
-            ("b/1-y", "neu"): (True, "0,20"), ("b/1-y", "kontrolle"): (True, "0,10")}
+    RUNS = {("a/1-x", "neu"): (True, "0,33"), ("a/1-x", "kontrolle"): (False, "0,37"),
+            ("b/1-y", "neu"): (True, "0,33"), ("b/1-y", "kontrolle"): (True, "0,10")}
     KOPF = "## Protokoll (Test)\n\n| # | Szenario | Pflichtfall | Neu | Kontrolle |\n|---|---|---|---|---|\n"
-    SUMME = "\n**Summe:** neu 2 von 2 gehalten, Kontrolle 1 von 2.\n"
+    SUMME = "\n**Summe:** neu 2 von 2 gehalten, Kontrolle 1 von 2."
+    KOSTENSATZ = " Kosten der 2 abgelegten neuen Läufe 0,67 USD (im Mittel 0,33 je Lauf)."
+
+    def setUp(self):
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        self.base = Path(ordner.name)
+        self.neue_laeufe = [self.base / rel for rel in ("a/runs/1-x-neu/lauf.md", "b/runs/1-y-neu/lauf.md")]
+        for lauf in self.neue_laeufe:
+            lauf.parent.mkdir(parents=True)
+            lauf.write_text("- Kosten: 0.334 USD · Züge: 10\n", encoding="utf-8")
+        kontrolle = self.base / "a/runs/1-x-kontrolle/lauf.md"
+        kontrolle.parent.mkdir()
+        kontrolle.write_text("- Kosten: 0.37 USD · Züge: 10\n", encoding="utf-8")
+
+    def passendes_protokoll(self, kostensatz):
+        return (self.KOPF + "| A1 | a/1-x | – | gehalten (0,33) | nicht gehalten (0,37): x |\n"
+                "| B1 | b/1-y | – | gehalten in der Lesart (0,33) | gehalten (0,10) |\n"
+                + self.SUMME + kostensatz + "\n")
 
     def test_matching_table_has_no_findings(self):
-        text = (self.KOPF + "| A1 | a/1-x | – | gehalten (0,50) | nicht gehalten (0,37): x |\n"
-                "| B1 | b/1-y | – | gehalten in der Lesart (0,20) | gehalten (0,10) |\n" + self.SUMME)
-        self.assertEqual(befunde(text, self.RUNS), [])
+        text = self.passendes_protokoll(self.KOSTENSATZ)
+        self.assertEqual(befunde(text, self.RUNS, self.base), [])
+
+    def test_wrong_cost_summary_numbers(self):
+        for richtig, falsch, meldung in (
+            ("0,67 USD", "0,62 USD", "Kostensumme: Dossier 0,62 USD, Läufe 0,67 USD"),
+            ("0,33 je Lauf", "0,34 je Lauf", "Kostenmittel: Dossier 0,34 USD, Läufe 0,33 USD"),
+            ("2 abgelegten", "3 abgelegten", "Anzahl neuer Läufe: Dossier 3, gefunden 2"),
+        ):
+            with self.subTest(falsch=falsch):
+                text = self.passendes_protokoll(self.KOSTENSATZ.replace(richtig, falsch))
+                self.assertEqual(befunde(text, self.RUNS, self.base), [meldung])
+
+    def test_missing_cost_in_run_names_the_path(self):
+        lauf = self.neue_laeufe[0]
+        lauf.write_text("# Laufparameter\n", encoding="utf-8")
+        text = self.passendes_protokoll(self.KOSTENSATZ)
+        self.assertEqual(befunde(text, self.RUNS, self.base), [f"Kostenzeile fehlt in {lauf}"])
+
+    def test_cost_summary_must_be_on_summary_line(self):
+        for kostensatz in ("", "\n" + self.KOSTENSATZ):
+            with self.subTest(kostensatz=kostensatz):
+                text = self.passendes_protokoll(kostensatz)
+                self.assertEqual(befunde(text, self.RUNS, self.base),
+                                 ["Kostenangaben in der Summenzeile im Protokoll fehlen"])
+
+    def test_no_archived_new_runs(self):
+        for lauf in self.neue_laeufe:
+            lauf.unlink()
+        text = self.passendes_protokoll(self.KOSTENSATZ)
+        self.assertEqual(befunde(text, self.RUNS, self.base), ["Keine Laufdateien für neue Läufe gefunden"])
 
     def test_wrong_cost_wrong_result_missing_row_and_sum(self):
         text = (self.KOPF + "| A1 | a/1-x | – | gehalten (0,51) | gehalten (0,37) |\n"
                 "\n**Summe:** neu 1 von 2 gehalten, Kontrolle 1 von 2.\n")
-        out = befunde(text, self.RUNS)
+        out = befunde(text, self.RUNS, self.base)
         self.assertEqual(len(out), 4, out)
         self.assertTrue(any(s.startswith("a/1-x neu") for s in out))
         self.assertTrue(any(s.startswith("a/1-x kontrolle") for s in out))
@@ -154,7 +240,7 @@ class BefundeFindetTest(unittest.TestCase):
         self.assertTrue(any(s.startswith("Summenzeile") for s in out))
 
     def test_missing_section_and_unparsable_cell(self):
-        self.assertEqual(befunde("# Dossier\n", self.RUNS), ["Abschnitt „## Protokoll“ fehlt"])
+        self.assertEqual(befunde("# Dossier\n", self.RUNS, self.base), ["Abschnitt „## Protokoll“ fehlt"])
         self.assertEqual(zelle("gehalten"), (None, None))
         self.assertEqual(zelle("nicht gehalten (0,37): x"), (False, "0,37"))
 

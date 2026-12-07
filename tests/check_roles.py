@@ -41,7 +41,10 @@ NO_WRITE = {"planner": ("Bash", "Edit", "NotebookEdit", "Write"),
             "reviewer": ("NotebookEdit", "Write")}
 # Der Challenger prüft selbst (Hülle: „startest keinen weiteren Sub-Agent“). In C1 der Pressure-
 # Szenarien startete er trotzdem einen Explore-Subagent; das Werkzeug sperrt es (Punkt 3).
-NO_AGENT = {"challenger": ("Agent", "Task")}
+# Die Prüfrollen starten mit einer Allow-Regel für git ohne Hooks. Ein Subagent erbte sie, liefe aber
+# mit anderem agent_type am Rollen-Wächter vorbei (Security-Review der Allow-Regel).
+NO_AGENT = {"challenger": ("Agent", "Task"), "reviewer": ("Agent", "Task"),
+            "verifier": ("Agent", "Task"), "retro": ("Agent", "Task")}
 # Beim Start mit `claude --agent` und aus der Herdr-Vorlage lädt Claude Code `skills:` nicht vor
 # (Doku sub-agents: „Preload skills into subagents“ gilt für Subagents). Jede Hülle lädt ihren
 # Schritt deshalb als Erstes per Skill-Werkzeug und behauptet nicht, er sei schon da (Punkt 2).

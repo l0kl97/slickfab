@@ -2339,7 +2339,7 @@ description: Use in assisted mode when a pull request should be checked in a fre
 model: opus
 schritt: review
 skills: [slickfab:review]
-disallowedTools: Write, NotebookEdit
+disallowedTools: Write, NotebookEdit, Agent, Task
 <!-- /regel:agents/reviewer/frontmatter -->
 
 <!-- regel:agents/reviewer/einleitung -->
@@ -2441,7 +2441,7 @@ description: Use in assisted mode when, after all tickets of a spec are merged, 
 model: opus
 schritt: verify
 skills: [slickfab:verify]
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent, Task
 <!-- /regel:agents/verifier/frontmatter -->
 
 <!-- regel:agents/verifier/einleitung -->
@@ -2492,7 +2492,7 @@ description: Use in assisted mode when, after a feature or a series of pull requ
 model: opus
 schritt: retro
 skills: [slickfab:retro]
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent, Task
 <!-- /regel:agents/retro/frontmatter -->
 
 <!-- regel:agents/retro/einleitung -->

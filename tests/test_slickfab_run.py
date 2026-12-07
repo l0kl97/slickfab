@@ -319,7 +319,7 @@ class SlickfabRun(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
         self.assertEqual(argv[-10:-1], ["claude", "--agent", "slickfab:reviewer", "--disallowedTools",
-                                        "Write,NotebookEdit", "--allowedTools",
+                                        "Write,NotebookEdit,Agent,Task", "--allowedTools",
                                         "Bash(git -c core.hooksPath=/dev/null:*)", "--model", "sonnet"])
         self.assertEqual(argv[-1], "## Auftrag\nPrüfe PR 8.")
 

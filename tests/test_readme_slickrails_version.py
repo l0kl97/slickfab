@@ -75,13 +75,17 @@ class ReadmeSlickrailsVersionTest(unittest.TestCase):
                                     read("docs/project-config.md")), ["1.8.2"])
 
     def test_both_readmes_explain_the_git_allow_rule_for_manual_sessions(self):
+        # Nur beim Start der Prüfrolle, nicht in den Projekt-Settings: Dort gälte die Regel für jede
+        # Session, der Rollen-Wächter prüft aber nur die Prüfrollen (Security-Review der Allow-Regel).
         wording = (
-            "For manually started review roles, add `Bash(git -c core.hooksPath=/dev/null:*)` "
-            "to `permissions.allow` in the project settings. The rule only skips the confirmation "
-            "prompt. The Bash guards still decide which commands can run.",
-            "Für manuell gestartete Prüfrollen trägst du `Bash(git -c core.hooksPath=/dev/null:*)` "
-            "in den Projekteinstellungen unter `permissions.allow` ein. Die Regel überspringt nur "
-            "die Rückfrage. Die Bash-Wächter entscheiden weiterhin, welche Befehle laufen dürfen.",
+            "Start manually launched review roles with `--allowedTools 'Bash(git -c core.hooksPath=/dev/null:*)'`, "
+            "as the Herdr templates do, not via `permissions.allow` in the project settings: there it would "
+            "apply to every session, while the role's Bash guard only checks the review roles. "
+            "The rule only skips the confirmation prompt. The Bash guards still decide which commands can run.",
+            "Manuell gestartete Prüfrollen startest du mit `--allowedTools 'Bash(git -c core.hooksPath=/dev/null:*)'`, "
+            "wie die Herdr-Vorlagen, nicht über `permissions.allow` in den Projekteinstellungen: Dort gälte "
+            "die Regel für jede Session, der Bash-Wächter der Rolle prüft aber nur die Prüfrollen. "
+            "Die Regel überspringt nur die Rückfrage. Die Bash-Wächter entscheiden weiterhin, welche Befehle laufen dürfen.",
         )
         for (rel, heading, _), phrase in zip(READMES, wording):
             with self.subTest(file=rel):

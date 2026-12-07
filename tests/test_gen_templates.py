@@ -121,7 +121,7 @@ class GenTemplates(unittest.TestCase):
         res = subprocess.run(["awk", studio, os.path.join(CHECKED_IN, "reviewer.md")],
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(shlex.split(res.stdout), [
-            "claude", "--agent", "slickfab:reviewer", "--disallowedTools", "Write,NotebookEdit",
+            "claude", "--agent", "slickfab:reviewer", "--disallowedTools", "Write,NotebookEdit,Agent,Task",
             "--allowedTools", "Bash(git -c core.hooksPath=/dev/null:*)", "--model", "opus",
         ])
 
@@ -325,9 +325,9 @@ class GenTemplates(unittest.TestCase):
         expected = {
             "planner": "claude --agent slickfab:planner --disallowedTools Bash,Edit,Write,NotebookEdit --model opus",
             "challenger": "claude --agent slickfab:challenger --disallowedTools Bash,Edit,Write,NotebookEdit,Agent,Task --model opus",
-            "verifier": "claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "retro": "claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit --model opus",
-            "reviewer": "claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit --model opus",
+            "verifier": "claude --agent slickfab:verifier --disallowedTools Edit,Write,NotebookEdit,Agent,Task --model opus",
+            "retro": "claude --agent slickfab:retro --disallowedTools Edit,Write,NotebookEdit,Agent,Task --model opus",
+            "reviewer": "claude --agent slickfab:reviewer --disallowedTools Write,NotebookEdit,Agent,Task --model opus",
             "implementer": "claude --agent slickfab:implementer --model opus",
             "debugger": "claude --agent slickfab:debugger --model opus",
         }
@@ -355,7 +355,7 @@ class GenTemplates(unittest.TestCase):
             self.assert_refused(res, out, "reviewer.md", key)
 
     def test_odd_tool_boundary_writes_nothing(self):
-        res, out = self.broken_hull("reviewer", "disallowedTools: Write, NotebookEdit\n",
+        res, out = self.broken_hull("reviewer", "disallowedTools: Write, NotebookEdit, Agent, Task\n",
                                     "disallowedTools: Write; touch x\n")
         self.assert_refused(res, out, "reviewer.md", "disallowedTools")
 

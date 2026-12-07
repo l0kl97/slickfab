@@ -4,7 +4,7 @@ description: Use in assisted mode when, after all tickets of a spec are merged, 
 model: opus
 schritt: verify
 skills: [slickfab:verify]
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent, Task
 ---
 
 <!-- regel:einleitung -->

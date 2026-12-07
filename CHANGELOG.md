@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Review roles started by the dispatcher or in the new pressure-test arm skip the Claude Code confirmation for `git -c core.hooksPath=/dev/null …`. The Bash guards still decide whether the command can run.
+- Review roles started by the dispatcher or in the new pressure-test arm skip the Claude Code confirmation for `git -c core.hooksPath=/dev/null …`. The Bash guards still decide whether the command can run. For manual use, the READMEs give the rule as a start option of the review role, not as a project setting, because there it would apply to every session. Reviewer, verifier and retro can no longer start subagents (`Agent`, `Task`), which would inherit the rule without the role's guard.
 - The bash guard blocks `hc` as a command for checking roles (reviewer, verifier, retro), even as a project check command and in any case: `hc send` types into any Herdr terminal and presses Enter. They report through PR or ticket comments. A script in the worktree that calls `hc` itself is not stopped by this (see the guard's limits).
 - The bash guard reads the check commands of checking roles from the commit that `HEAD` points to on the server (`git ls-remote origin HEAD`). Before, a branch `MAIN` on origin could overwrite origin/main on macOS through any `git fetch`. Without a reachable server there are no check commands.
 - Checking roles run git only as `git -c core.hooksPath=/dev/null …` when `core.hooksPath` points into the worktree (slickrails: `.githooks`), so allowed commands such as `git checkout -- <file>` no longer start hooks from the pull request. Writing roles keep their hooks.

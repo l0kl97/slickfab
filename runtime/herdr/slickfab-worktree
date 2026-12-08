@@ -195,19 +195,35 @@ LOCKFILES = [
 ]
 
 
-def install(path, override, timeout):
+def install(path, override, timeout, extra_path, rails_path):
+    """Installiert mit demselben PATH-Aufbau wie die Prüfbefehle (pnpm & Co. sind oft nur über
+    SLICKRAILS_EXTRA_PATH oder env.sh erreichbar). Mit --check (config.sh ungelesen) ohne ihn."""
     if override:
-        cmd, shell = override, True
+        cmd = override
     else:
         found = [c for f, c in LOCKFILES if os.path.isfile(os.path.join(path, f))]
         if not found:
             log("keine Lockdatei gefunden; keine Abhängigkeiten installiert")
             return
-        cmd, shell = found[0], False
-    code, out = run(cmd, path, timeout, "Installation", shell=shell)
+        cmd = " ".join(shlex.quote(c) for c in found[0])
+    code, out = run_check(cmd, [cmd], path, timeout, "Installation", extra_path, rails_path)
     if code != 0:
         tail = "\n".join(out.strip().splitlines()[-30:])
         raise Fail("Installation fehlgeschlagen (Exit %d):\n%s" % (code, tail))
+
+
+# PATH-Aufbau von slickrails, dann der Befehl ($1). env.sh und slickrails_path laufen in einer
+# Subshell, die nur den PATH zurückgibt: Beendet env.sh die Shell (auch mit Exit 0), bleibt der
+# PATH leer, und der Aufruf endet rot, statt den Befehl still zu überspringen. Ihre Ausgaben
+# gehen nach stderr, damit nichts davon im PATH landet.
+RAILS_SCRIPT = (
+    'cmd="$1"; shift; '
+    'rails_path=$(. ./.slickrails/env.sh >&2 && slickrails_path "$@" >&2 && printf "%s" "$PATH") '
+    '|| exit 1; '
+    'if [ -z "$rails_path" ]; then '
+    'echo "slickfab-worktree: .slickrails/env.sh lieferte keinen PATH (beendet es die Shell?)" >&2; '
+    'exit 1; fi; '
+    'PATH=$rails_path; export PATH; exec /bin/sh -c "$cmd"')
 
 
 def run_check(cmd, checks, cwd, timeout, what, extra_path, rails_path=True):
@@ -219,9 +235,7 @@ def run_check(cmd, checks, cwd, timeout, what, extra_path, rails_path=True):
     if os.path.isfile(os.path.join(cwd, ".slickrails", "env.sh")):
         # Eigener Shell-Aufruf pro Check behält die Zeitgrenze je Schritt bei.
         # Alle Prüfbefehle gehen als Argumente an slickrails_path.
-        script = ('check="$1"; shift; '
-                  '. ./.slickrails/env.sh && slickrails_path "$@" && exec /bin/sh -c "$check"')
-        return run(["/bin/sh", "-c", script, "sh", cmd, *checks], cwd, timeout, what, env=env)
+        return run(["/bin/sh", "-c", RAILS_SCRIPT, "sh", cmd, *checks], cwd, timeout, what, env=env)
     log(".slickrails/env.sh fehlt; PATH nur um nichtleeren SLICKRAILS_EXTRA_PATH ergänzt")
     if env.get("SLICKRAILS_EXTRA_PATH"):
         entries = [env["SLICKRAILS_EXTRA_PATH"], env.get("PATH")]
@@ -372,7 +386,7 @@ def cmd_add(a):
                 raise
         owned = True
         copy_env(main, path)
-        install(path, a.install, a.timeout)
+        install(path, a.install, a.timeout, extra_path, rails_path)
         out = run_baseline(checks, path, a.timeout, extra_path, rails_path)
         if not a.no_compare:
             # eigene Sperrdatei: Anlegen, Aufräumen und rm warten nicht auf ganze Testläufe

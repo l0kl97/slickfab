@@ -1312,6 +1312,8 @@ You propose, you do not apply. You change no file: no checks, no hooks, no CI wo
 - Settle the time period: spec issue, range of pull requests or session (argument). If none is given: the repo's last ten merged pull requests.
 - Read `.slickfab/config`. retro reads the tracker (Linear through the session's Linear tools, via tool search `+linear`) only to find review comments and labels; retro writes nothing to the tracker. If the tracker is unreachable, that is no reason to abort: You keep working with Git and pull requests and name the error message and what you are missing because of it.
 - Read which brakes already exist: `.slickrails/config.sh`, `.slickrails/rules.md`, `.slickrails/review-learnings.md`, hooks, CI workflows, linter configuration, `CLAUDE.md`/`AGENTS.md`.
+- If `core.hooksPath` points into the working tree, use `git -c core.hooksPath=/dev/null …`. With `-C <path>`, use a plain absolute path without `~`, spaces or quotes so the Bash guard accepts it.
+  Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
 
 ### 2. Collect mistakes
 
@@ -1338,6 +1340,8 @@ If a proposal concerns slickrails itself (a check that every repo would need), w
 ### 4. Present
 
 Show the proposals, the most severe mistake first. Per proposal: the mistake with evidence (at least two places for recurring ones), the classification, the exact change as text (the check as a code proposal, the entry as a finished line) and where it belongs. Ask which ones the human accepts. If they accept some, you offer to create tickets for them with `/slickfab:tickets` or to build a pull request with `/slickfab:implement`; you do not write them into the files yourself.
+
+If the caller asks for a PR comment, use the same report. For a prepared report file in the session worktree, use `gh pr comment <PR> --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr comment <PR> --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 <!-- /regel:retro/ablauf -->
 
 <!-- regel:retro/vertrag-quelle -->
@@ -1437,6 +1441,7 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   With `-C <path>`, use a plain absolute path without `~`, spaces or quotes so the Bash guard accepts it.
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
+  Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
 ### 4. Run checks and cross-check claims
@@ -1613,7 +1618,9 @@ SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
 SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
 
-You write the report as a comment on the pull request (`gh pr review <PR> --comment --body-file …`) and, if the tracker is reachable, as a comment on the ticket. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+You post the report on the pull request and, if the tracker is reachable, on the ticket through the Linear comment tool. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+
+For a prepared report file in the session worktree, use `gh pr review <PR> --comment --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr review <PR> --comment --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 
 The dispatcher applies the PR label because the reviewer Bash guard disallows PR edits. In manual mode, record the risk only in the report. With `MERGE` and `braucht Engineer`, the next step is for an engineer to inspect the diff before merging.
 
@@ -2115,6 +2122,7 @@ Answer in the user's language. Tracker rules and project configuration are below
   With `-C <path>`, use a plain absolute path without `~`, spaces or quotes so the Bash guard accepts it.
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
+  Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
 
 ### 2. Collect statements
 
@@ -2160,7 +2168,9 @@ If the tracker is unreachable, the list stays in the chat; you create no file as
 
 ### 6. Record
 
-Write the result as a comment on the spec issue (if the tracker is reachable), the last line being the STATUS line according to the contract: `DONE` with `bestanden`, `DONE_WITH_CONCERNS` with `Lücken gefunden` or `Mensch nötig`, `BLOCKED` if you could not check. Without a tracker, against the spec as text, no comment: The result is in the chat, states “Tracker not checked” and ends with `DONE_WITH_CONCERNS`, provided checking was possible, otherwise with `BLOCKED`. You do not change the status of the spec issue.
+Write the result through the Linear comment tool on the spec issue (if the tracker is reachable), the last line being the STATUS line according to the contract: `DONE` with `bestanden`, `DONE_WITH_CONCERNS` with `Lücken gefunden` or `Mensch nötig`, `BLOCKED` if you could not check. Without a tracker, against the spec as text, no tracker comment: The result is in the chat, states “Tracker not checked” and ends with `DONE_WITH_CONCERNS`, provided checking was possible, otherwise with `BLOCKED`. You do not change the status of the spec issue.
+
+If the caller asks for a PR comment, use the same report. For a prepared report file in the session worktree, use `gh pr comment <PR> --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr comment <PR> --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 <!-- /regel:verify/ablauf -->
 
 <!-- regel:verify/vertrag-quelle -->

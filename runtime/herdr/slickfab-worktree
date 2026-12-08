@@ -37,7 +37,7 @@ def log(msg):
     print("slickfab-worktree: " + msg, file=sys.stderr, flush=True)
 
 
-def run(cmd, cwd, timeout, what, shell=False):
+def run(cmd, cwd, timeout, what, shell=False, env=None):
     """Startet einen externen Befehl mit Zeitgrenze; gibt (exit, ausgabe) zurück.
 
     Eigene Prozessgruppe, damit bei Zeitüberschreitung auch Kindprozesse enden
@@ -49,7 +49,7 @@ def run(cmd, cwd, timeout, what, shell=False):
     try:
         proc = subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, errors="replace",
-                                start_new_session=True)
+                                start_new_session=True, env=env)
     except OSError as e:
         raise Fail("%s: konnte nicht gestartet werden (%s)" % (what, e))
     try:
@@ -94,30 +94,37 @@ def toplevel(path):
 
 
 def read_checks(main, override):
-    """Prüfbefehle: --check, sonst CHECK_TYPECHECK/CHECK_TEST aus .slickrails/config.sh.
+    """Prüfbefehle und optionaler PATH-Zusatz aus .slickrails/config.sh.
 
-    Die Datei wird gelesen, nicht ausgeführt.
+    Die Datei wird gelesen, nicht ausgeführt. Mit --check bleibt sie ungelesen, und der Befehl läuft
+    ohne den PATH-Aufbau von slickrails: Der Dispatcher legt den Debug-Worktree bei rotem main mit
+    --check true an, und eine kaputte config.sh oder env.sh darf genau diesen Weg nicht sperren.
+    Rückgabe: (Prüfbefehle, SLICKRAILS_EXTRA_PATH oder None, slickrails-PATH ja/nein).
     """
     if override:
-        return [override]
+        return [override], None, False
     cfg = os.path.join(main, ".slickrails", "config.sh")
     values = {}
     if os.path.isfile(cfg):
-        with open(cfg, encoding="utf-8") as f:
-            for line in f:
-                m = re.match(r"^\s*(CHECK_TYPECHECK|CHECK_TEST)=(.*)$", line)
-                if not m:
-                    continue
-                try:
-                    parts = shlex.split(m.group(2), comments=True)
-                except ValueError:
-                    raise Fail("%s: Zeile für %s nicht lesbar" % (cfg, m.group(1)))
-                values[m.group(1)] = " ".join(parts).strip()
+        try:
+            with open(cfg, encoding="utf-8") as f:
+                lines = f.readlines()
+        except UnicodeDecodeError as e:
+            raise Fail("%s: kein gültiges UTF-8 (%s)" % (cfg, e))
+        for line in lines:
+            m = re.match(r"^\s*(CHECK_TYPECHECK|CHECK_TEST|SLICKRAILS_EXTRA_PATH)=(.*)$", line)
+            if not m:
+                continue
+            try:
+                parts = shlex.split(m.group(2), comments=True)
+            except ValueError:
+                raise Fail("%s: Zeile für %s nicht lesbar" % (cfg, m.group(1)))
+            values[m.group(1)] = " ".join(parts).strip()
     checks = [values[k] for k in ("CHECK_TYPECHECK", "CHECK_TEST") if values.get(k)]
     if not checks:
         raise Fail("keine Prüfbefehle: weder --check noch CHECK_TEST/CHECK_TYPECHECK "
                    "in .slickrails/config.sh")
-    return checks
+    return checks, values.get("SLICKRAILS_EXTRA_PATH"), True
 
 
 def base_ref(main, base):
@@ -144,17 +151,18 @@ def base_ref(main, base):
     raise Fail("Hauptzweig nicht gefunden; --base angeben")
 
 
-def enable_hooks(main, path):
-    """Wie slickrails: liegt .githooks/ im Repo und ist core.hooksPath leer, einschalten."""
-    code, current = git(["config", "--get", "core.hooksPath"], path, "core.hooksPath lesen", ok=False)
+def enable_hooks(path):
+    """Wie slickrails: Hooks bei vorhandenem pre-commit und leerem core.hooksPath einschalten."""
+    code, out = run(["git", "config", "--get", "core.hooksPath"], path, GIT_TIMEOUT, "core.hooksPath lesen")
+    current = out.removesuffix("\n")
     if code == 0 and current:
         log("Hooks aktiv (core.hooksPath = %s)" % current)
         return
-    if os.path.isdir(os.path.join(path, ".githooks")):
+    if os.path.isfile(os.path.join(path, ".githooks", "pre-commit")):
         git(["config", "core.hooksPath", ".githooks"], path, "Hooks einschalten")
         log("Hooks eingeschaltet (core.hooksPath = .githooks)")
     else:
-        log("kein .githooks/ im Repo; Standard-Hooks aus .git/hooks gelten")
+        log("kein .githooks/pre-commit im Repo; Standard-Hooks aus .git/hooks gelten")
 
 
 def copy_env(main, path):
@@ -202,10 +210,29 @@ def install(path, override, timeout):
         raise Fail("Installation fehlgeschlagen (Exit %d):\n%s" % (code, tail))
 
 
-def run_baseline(checks, cwd, timeout):
+def run_check(cmd, checks, cwd, timeout, what, extra_path, rails_path=True):
+    if not rails_path:
+        return run(["/bin/sh", "-c", cmd], cwd, timeout, what)
+    env = os.environ.copy()
+    if extra_path is not None:
+        env["SLICKRAILS_EXTRA_PATH"] = extra_path
+    if os.path.isfile(os.path.join(cwd, ".slickrails", "env.sh")):
+        # Eigener Shell-Aufruf pro Check behält die Zeitgrenze je Schritt bei.
+        # Alle Prüfbefehle gehen als Argumente an slickrails_path.
+        script = ('check="$1"; shift; '
+                  '. ./.slickrails/env.sh && slickrails_path "$@" && exec /bin/sh -c "$check"')
+        return run(["/bin/sh", "-c", script, "sh", cmd, *checks], cwd, timeout, what, env=env)
+    log(".slickrails/env.sh fehlt; PATH nur um nichtleeren SLICKRAILS_EXTRA_PATH ergänzt")
+    if env.get("SLICKRAILS_EXTRA_PATH"):
+        entries = [env["SLICKRAILS_EXTRA_PATH"], env.get("PATH")]
+        env["PATH"] = os.pathsep.join(entry for entry in entries if entry)
+    return run(["/bin/sh", "-c", cmd], cwd, timeout, what, env=env)
+
+
+def run_baseline(checks, cwd, timeout, extra_path, rails_path=True):
     outs = []
     for cmd in checks:
-        code, out = run(cmd, cwd, timeout, "Baseline", shell=True)
+        code, out = run_check(cmd, checks, cwd, timeout, "Baseline", extra_path, rails_path)
         outs.append(out)
         if code != 0:
             tail = "\n".join(out.strip().splitlines()[-30:])
@@ -254,11 +281,13 @@ def ensure_comparable(main, want, start):
         raise Fail("Haupt-Checkout hat Änderungen an eingecheckten Dateien: %s. %s" % ("; ".join(dirty.splitlines()), hint))
 
 
-def compare_with_main(checks, main, wt_output, timeout):
+def compare_with_main(checks, main, wt_output, timeout, extra_path, rails_path=True):
     """Laufen im Worktree weniger Tests als im Haupt-Checkout, wurden welche still übersprungen."""
     here = executed_tests(wt_output)
     # nur der Testbefehl (der letzte): ein Typecheck zählt keine Tests
-    there = executed_tests(run(checks[-1], main, timeout, "Vergleichslauf im Haupt-Checkout", shell=True)[1])
+    test = checks[-1]
+    _, out = run_check(test, [test], main, timeout, "Vergleichslauf im Haupt-Checkout", extra_path, rails_path)
+    there = executed_tests(out)
     if here is not None and there is None:
         raise Fail("Haupt-Checkout liefert keine Testanzahl (Worktree %d): Referenz kaputt, Vergleich nicht "
                    "möglich. Haupt-Checkout reparieren oder ausdrücklich ohne Vergleich: --no-compare." % here)
@@ -316,7 +345,7 @@ def cmd_add(a):
     if a.base is not None and (not BASE_RE.match(a.base) or ".." in a.base):
         raise Fail("ungültiger Startzweig '%s'" % a.base)
     main = toplevel(a.repo)
-    checks = read_checks(main, a.check)
+    checks, extra_path, rails_path = read_checks(main, a.check)
     path = wt_path(a.root, main, a.name)
     ensure_free(main, path, a.name)  # früh und billig; verbindlich erst unter der Sperre
     start = base_ref(main, a.base)
@@ -337,20 +366,20 @@ def cmd_add(a):
             try:
                 git(["worktree", "add", "-q", "-b", a.name, path, sha], main, "Worktree anlegen")
                 ensure_registered(main, path)
-                enable_hooks(main, path)
+                enable_hooks(path)
             except BaseException:
                 cleanup_failed_create(main, a.root, path, a.name, sha)  # noch unter der Sperre
                 raise
         owned = True
         copy_env(main, path)
         install(path, a.install, a.timeout)
-        out = run_baseline(checks, path, a.timeout)
+        out = run_baseline(checks, path, a.timeout, extra_path, rails_path)
         if not a.no_compare:
             # eigene Sperrdatei: Anlegen, Aufräumen und rm warten nicht auf ganze Testläufe
             with repo_lock(main, "Vergleichslauf", "slickfab-worktree-compare.lock"):
                 # erneut prüfen: der Haupt-Checkout kann sich seit dem Anlegen bewegt haben
                 ensure_comparable(main, sha, start)
-                compare_with_main(checks, main, out, a.timeout)
+                compare_with_main(checks, main, out, a.timeout, extra_path, rails_path)
                 # und danach: wurde er während des Vergleichslaufs umgestellt, zählte er
                 # einen anderen Stand (Re-Review PR #3, A1'')
                 ensure_comparable(main, sha, start)

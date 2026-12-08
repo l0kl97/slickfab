@@ -213,6 +213,105 @@ class WorktreeTest(unittest.TestCase):
         self.assertNotEqual(c.returncode, 0, "Commit ging ohne Hook durch")
         self.assertIn("hook-lief", c.stderr)
 
+    def test_add_does_not_enable_hooks_without_pre_commit(self):
+        p = self.project()
+        p.git(p.main, "rm", ".githooks/pre-commit")
+        p.write(".githooks/post-commit", "#!/bin/sh\nexit 0\n", mode=0o755)
+        p.git(p.main, "add", ".githooks")
+        p.git(p.main, "commit", "-qm", "only post-commit hook")
+        p.git(p.main, "push", "-q", "origin", "main")
+        self.assertOk(p.run("add", "missing-pre-commit"))
+        config = p.git(p.wt("missing-pre-commit"), "config", "--get", "core.hooksPath", check=False)
+        self.assertEqual((config.returncode, config.stdout), (1, ""))
+
+    def test_add_preserves_configured_hooks_path(self):
+        p = self.project()
+        for name, hooks in (("custom-hooks", ".custom-hooks"), ("space-hooks", " ")):
+            with self.subTest(hooks=hooks):
+                p.git(p.main, "config", "core.hooksPath", hooks)
+                self.assertOk(p.run("add", name))
+                config = p.git(p.wt(name), "config", "--get", "core.hooksPath")
+                self.assertEqual(config.stdout, hooks + "\n")
+
+    def test_add_prepends_literal_extra_path_without_env_script(self):
+        extra_dir = "tools ; $(touch unexpected)"
+        extra_path = extra_dir + ":other-tools"
+        p = self.project(check='CHECK_TEST="slickfab-extra-check"\n'
+                               f"SLICKRAILS_EXTRA_PATH='{extra_path}'\n"
+                               'touch config-was-sourced')
+        p.write(extra_dir + "/slickfab-extra-check",
+                '#!/bin/sh\ncase "$PATH" in "$SLICKRAILS_EXTRA_PATH":*) echo "Ran 1 test";; '
+                '*) exit 1;; esac\n', mode=0o755)
+        p.git(p.main, "add", extra_dir)
+        p.git(p.main, "commit", "-qm", "extra check tool")
+        p.git(p.main, "push", "-q", "origin", "main")
+        r = p.run("add", "extra-path")
+        self.assertOk(r)
+        self.assertIn(".slickrails/env.sh fehlt", r.stderr)
+        self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)
+        for root in (p.main, p.wt("extra-path")):
+            for marker in ("unexpected", "config-was-sourced"):
+                self.assertFalse(os.path.exists(os.path.join(root, marker)), marker)
+
+    def test_add_keeps_path_when_extra_path_is_explicitly_empty(self):
+        p = self.project(check=textwrap.dedent("""\
+            SLICKRAILS_EXTRA_PATH=""
+            CHECK_TEST='test -z "$SLICKRAILS_EXTRA_PATH" && test "$PATH" = "$EXPECTED_PATH"'
+            """))
+        p.env["EXPECTED_PATH"] = p.env["PATH"]
+        p.env["SLICKRAILS_EXTRA_PATH"] = p.tmp
+        self.assertOk(p.run("add", "empty-extra-path"))
+
+    def test_add_passes_checks_to_env_script_in_each_checkout(self):
+        p = self.project(check='CHECK_TYPECHECK="slickfab-extra-check \'two words; one argument\'"\n'
+                               'CHECK_TEST="slickfab-env-check"\n'
+                               'SLICKRAILS_EXTRA_PATH=".tools-extra"')
+        p.write(".tools-extra/slickfab-extra-check",
+                '#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = "two words; one argument" ]\n', mode=0o755)
+        p.write(".tools-env/slickfab-env-check", '#!/bin/sh\necho "Ran 1 test"\n', mode=0o755)
+        p.write(".slickrails/env.sh", textwrap.dedent("""\
+            slickrails_path() {
+                if [ -f .git ]; then
+                    [ "$#" -eq 2 ] || return 0
+                    [ "$1" = "slickfab-extra-check 'two words; one argument'" ] || return 0
+                    shift
+                fi
+                [ "$#" -eq 1 ] && [ "$1" = slickfab-env-check ] || return 0
+                [ "$SLICKRAILS_EXTRA_PATH" = .tools-extra ] || return 0
+                PATH="$SLICKRAILS_EXTRA_PATH:$PATH:$PWD/.tools-env"
+                export PATH
+            }
+            """))
+        p.git(p.main, "add", ".tools-env", ".tools-extra", ".slickrails/env.sh")
+        p.git(p.main, "commit", "-qm", "hook check paths")
+        p.git(p.main, "push", "-q", "origin", "main")
+        r = p.run("add", "env-path")
+        self.assertOk(r)
+        self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)
+
+    def test_check_override_ignores_broken_config_and_env_script(self):
+        # Der Dispatcher legt bei rotem main den Debug-Worktree mit --check true an. Kaputtes
+        # env.sh oder config.sh darf genau diesen Weg nicht blockieren.
+        p = self.project(check='CHECK_TEST="true"\nSLICKRAILS_EXTRA_PATH="unbalanced')
+        p.write(".slickrails/env.sh", "slickrails_path() {\n")  # Syntaxfehler
+        with open(os.path.join(p.main, ".slickrails", "config.sh"), "ab") as f:
+            f.write(b"# \xff kein UTF-8\n")
+        p.git(p.main, "add", ".slickrails")
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "broken slickrails files")
+        p.git(p.main, "push", "-q", "origin", "main")
+        r = p.run("add", "debug-wt", "--no-compare", "--check", "true")
+        self.assertOk(r)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_config_that_is_not_utf8_fails_clearly(self):
+        p = self.project()
+        with open(os.path.join(p.main, ".slickrails", "config.sh"), "ab") as f:
+            f.write(b"# \xff kein UTF-8\n")
+        r = p.run("add", "bad-config")
+        self.assertFails(r, "kein gültiges UTF-8")
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNoTrace(p, "bad-config")
+
     def test_add_red_baseline_fails_clearly_and_leaves_nothing(self):
         p = self.project(test=RED_TEST)
         r = p.run("add", "ex-2")

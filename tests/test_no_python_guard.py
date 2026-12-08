@@ -110,7 +110,10 @@ class WithoutPython(unittest.TestCase):
         path = bin_dir(self)
         for payload in ('{"tool_name": "Bash",\n "agent_type":\n   "slickfab:reviewer"}',
                         '{"tool_name": "Bash", "agent_type"\n : "slickfab:reviewer"}',
-                        json.dumps(json.loads(event("slickfab:reviewer")), indent=2)):
+                        json.dumps(json.loads(event("slickfab:reviewer")), indent=2),
+                        # agent_type zuerst, weitere Schlüssel auf eigenen Zeilen danach
+                        '{\n "agent_type": "slickfab:reviewer",\n "tool_name": "Bash",\n'
+                        ' "tool_input": {\n  "command": "ls"\n }\n}'):
             with self.subTest(payload=payload):
                 self.assertTrue(denied(run_group(self, "role_bash_guard.py", payload, path)))
 

@@ -334,6 +334,21 @@ class WorktreeTest(unittest.TestCase):
         self.assertOk(r)
         self.assertNotIn("Traceback", r.stderr)
 
+    def test_check_override_installs_without_broken_env_script(self):
+        # Notweg mit Lockdatei: Auch die Installation darf bei --check weder env.sh noch
+        # config.sh nutzen, sonst blockiert ein kaputtes env.sh den Debug-Worktree.
+        p = self.project(check='CHECK_TEST="true"\nSLICKRAILS_EXTRA_PATH="unbalanced')
+        p.write(".slickrails/env.sh", "slickrails_path() {\n")  # Syntaxfehler
+        p.write("package-lock.json", "{}\n")
+        p.git(p.main, "add", ".slickrails", "package-lock.json")
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "broken env script with lockfile")
+        p.git(p.main, "push", "-q", "origin", "main")
+        p.write("npm", '#!/bin/sh\necho "$@" > npm-aufruf.txt\n', mode=0o755, base=p.bin)
+        r = p.run("add", "debug-install", "--no-compare", "--check", "true")
+        self.assertOk(r)
+        with open(os.path.join(p.wt("debug-install"), "npm-aufruf.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "ci")
+
     def test_config_that_is_not_utf8_fails_clearly(self):
         p = self.project()
         with open(os.path.join(p.main, ".slickrails", "config.sh"), "ab") as f:

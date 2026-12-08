@@ -6,6 +6,12 @@
 
 Die Schritte, Rollen und die Nutzer-Doku sind englisch geschrieben. Nur noch das Entwicklungsprotokoll (Feature-Dossiers unter `docs/features/`, Recherche unter `docs/research/`) ist deutsch.
 
+| Modus | Was du brauchst |
+|---|---|
+| Hand | Claude Code mit slickfab für `grill`. Ab `spec` kommen angemeldete Linear-Werkzeuge in Claude Code und eine [`.slickfab/config`](docs/project-config.md) im Projekt dazu. Für Pull Requests brauchst du außerdem ein GitHub-Repo und ein angemeldetes `gh`. |
+| Assistiert | Dieselben Voraussetzungen wie im Handmodus. |
+| Autopilot | Dieselben Voraussetzungen wie im assistierten Modus, dazu [Herdr](https://herdr.dev/), ein Linear-API-Schlüssel, die Linear–GitHub-Integration, die Tickets beim Merge abschließt, und eine private Factory-Konfiguration. Siehe [Autopilot einrichten](docs/autopilot.md) und [Betriebsarten](docs/operating-modes.md). |
+
 ## Das Problem
 
 Wer mit Claude Code baut, kennt den Ablauf: Die Idee wird im Chat besprochen, der Agent baut los, meldet „fertig“, und du schaust nach, ob das stimmt. Dabei gehen drei Dinge schief.
@@ -28,6 +34,21 @@ slickfab macht aus diesem Ablauf einen festen Prozess mit **13 Schritten** (Tabe
 - **Sieben Rollen** führen die Schritte als frische Subagents aus: `slickfab:planner`, `slickfab:challenger`, `slickfab:implementer`, `slickfab:reviewer`, `slickfab:debugger`, `slickfab:verifier` und `slickfab:retro`. Eine Rolle kann dich nicht fragen. Wo sie eine Entscheidung bräuchte, hört sie auf und meldet `NEEDS_CONTEXT` oder `BLOCKED`, statt zu raten. Dazu kommt der Doku-Leser `slickfab:docs-reader` für `docs-lookup`.
 - **Drei Betriebsarten** mit denselben Schritten: Hand, Assistiert, Autopilot (siehe unten).
 - **Der Mensch entscheidet an Gates:** Ticket freigeben (`Backlog` → `Todo`), Einwände aus `challenge`, die Zerlegung, der Merge, alles mit `door:one-way` (Migration, Auth, Zahlung, Löschen, Deploy) und alles mit `slickfab:needs-human`. Dazwischen arbeiten die Schritte ohne dich.
+
+## Installieren
+
+slickfab ist ein Claude-Code-Plugin. Das Repo ist zugleich sein eigener Marketplace:
+
+```sh
+claude plugin marketplace add l0kl97/slickfab
+claude plugin install slickfab@slickfab
+```
+
+Zum Ausprobieren ohne Installation: `claude --plugin-dir <pfad-zu-slickfab>`.
+
+Das Projekt, in dem du arbeitest, darf nicht im Plugin-Ordner liegen. Claude Code schützt Dateien dort als „sensitive file“, und dann darf kein Schritt schreiben. Wer an slickfab selbst arbeitet, tut das deshalb in einem Worktree außerhalb des Plugin-Ordners (`git worktree add` oder `runtime/herdr/slickfab-worktree add`).
+
+Ab `spec` brauchen die Schritte im Projekt eine `.slickfab/config` mit Tracker, Team und Projekt (`docs/project-config.md`, englisch), angemeldete Linear-Werkzeuge in Claude Code und für Pull Requests ein angemeldetes `gh`. Die Regeln für Linear stehen in `tracker/linear.md`. Ausnahme: Ohne `.slickfab/config` nimmt `implement` ein Ticket als Text an und nennt die Tracker-Schritte im Ergebnis „nicht ausgeführt (kein Tracker)“; ein eingetragener, aber nicht erreichbarer Tracker hält es weiter an.
 
 ## slickfab und slickrails
 
@@ -58,21 +79,6 @@ slickrails init
 # 2. slickfab als Plugin (siehe „Installieren“), dann in Claude Code:
 /slickfab:fab
 ```
-
-## Installieren
-
-slickfab ist ein Claude-Code-Plugin. Das Repo ist zugleich sein eigener Marketplace:
-
-```sh
-claude plugin marketplace add l0kl97/slickfab
-claude plugin install slickfab@slickfab
-```
-
-Zum Ausprobieren ohne Installation: `claude --plugin-dir <pfad-zu-slickfab>`.
-
-Das Projekt, in dem du arbeitest, darf nicht im Plugin-Ordner liegen. Claude Code schützt Dateien dort als „sensitive file“, und dann darf kein Schritt schreiben. Wer an slickfab selbst arbeitet, tut das deshalb in einem Worktree außerhalb des Plugin-Ordners (`git worktree add` oder `runtime/herdr/slickfab-worktree add`).
-
-Ab `spec` brauchen die Schritte im Projekt eine `.slickfab/config` mit Tracker, Team und Projekt (`docs/project-config.md`, englisch), angemeldete Linear-Werkzeuge in Claude Code und für Pull Requests ein angemeldetes `gh`. Die Regeln für Linear stehen in `tracker/linear.md`. Ausnahme: Ohne `.slickfab/config` nimmt `implement` ein Ticket als Text an und nennt die Tracker-Schritte im Ergebnis „nicht ausgeführt (kein Tracker)“; ein eingetragener, aber nicht erreichbarer Tracker hält es weiter an.
 
 ## Update
 
@@ -127,7 +133,7 @@ Es sind immer dieselben 13 Schritte; die Betriebsart legt nur fest, wer sie star
 
 Nur der Autopilot braucht [Herdr](https://herdr.dev/); Hand und Assistiert laufen ohne.
 
-- **Hand:** Du rufst `/slickfab:<schritt>` selbst auf, in deiner Session. Geht in jedem Claude Code, ohne weitere Werkzeuge. Hat das letzte Review Nacharbeit verlangt, macht `implement` auf demselben Branch und PR weiter; solange ein blockierendes Ticket nicht erledigt ist, stoppt es mit `BLOCKED`.
+- **Hand:** Du rufst `/slickfab:<schritt>` selbst auf, in deiner Session. Hat das letzte Review Nacharbeit verlangt, macht `implement` auf demselben Branch und PR weiter; solange ein blockierendes Ticket nicht erledigt ist, stoppt es mit `BLOCKED`.
 - **Assistiert:** Eine Session, die Schritte laufen als frische Subagents in den sieben Rollen. Du gibst jeder Rolle nur ihren Eingang (Ticket, PR, Spec-Issue) und entscheidest in der Haupt-Session, wenn sie `NEEDS_CONTEXT` oder `BLOCKED` meldet. Wächter-Hooks begrenzen die Bash-Befehle der prüfenden Rollen und des Doku-Lesers, auch wenn eine Rolle in einem Herdr-Terminal läuft (`claude --agent slickfab:<rolle>`). Die erlaubten Prüfbefehle kommen aus `origin/HEAD`, ein PR kann sie also nicht für sich selbst erweitern; context-guard warnt Rollen in Herdr-Terminals, wenn der Kontext voll wird.
 - **Autopilot:** noch nicht live, aber gebaut. Ein Dispatcher (`runtime/herdr/slickfab-dispatch`, `tick`, `watch`, `--dry-run`) startet die Rollen parallel in Herdr-Terminals, Linear ist die Zustandsmaschine, du greifst nur an den Gates ein. Er meldet einen gemergten PR, dessen Ticket offen bleibt, verifiziert eine Spec nach einem Fix-Ticket erneut und ignoriert PRs aus Forks; wie man ein geparktes Ticket freigibt, steht in `docs/autopilot.md` (englisch). Er ist gegen nachgestellte Dienste getestet und lief als Dry-Run gegen ein echtes Linear; im Produktiveinsatz ist er noch nicht.
 

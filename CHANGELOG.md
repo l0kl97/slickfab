@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Both READMEs show what each mode needs and give the slickfab installation commands before the slickrails example. The operating-modes guide uses the same marketplace commands.
 - fab fills `.slickfab/config` proposals only with values it saw in the repository or tracker and uses angle-bracket placeholders for every other value.
 - Worktree baselines, post-merge checks and test-count comparisons use the slickrails hook PATH, including `SLICKRAILS_EXTRA_PATH` and `.slickrails/env.sh` when present.
 - Worktree setup enables hooks only when `.githooks/pre-commit` exists and `core.hooksPath` is empty.

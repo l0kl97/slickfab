@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -128,6 +129,50 @@ class OldOrBrokenPython(unittest.TestCase):
             with self.subTest(guard=guard):
                 results = run_group(self, guard, event(roles[0]), path)
                 self.assertEqual(results, [(0, "")] * len(results))
+
+
+def fallback(tc, guard, payload, path):
+    """Nur den Rückfall-Hook der Gruppe starten (der Wächter selbst darf mit echtem python3
+    eigene Entscheidungen treffen); gibt (Exit, stdout)."""
+    c, = [c for c in group(guard)["hooks"] if "no_python_guard.sh" in c["command"]]
+    r = subprocess.run(["/bin/sh", "-c", c["command"]], input=payload, capture_output=True,
+                       text=True, timeout=30,
+                       env={"PATH": path, "CLAUDE_PLUGIN_ROOT": ROOT, "HOME": os.environ.get("HOME", "/")})
+    return r.returncode, r.stdout
+
+
+class RealPython(unittest.TestCase):
+    """Die Versionsprüfung läuft mit einem echten Interpreter (Pre-Push-Review): eine falsche
+    Grenze oder ein Syntaxfehler im Prüfcode würde sonst jede Rolle sperren, ohne dass ein
+    Test es merkt."""
+
+    def python3(self, sitecustomize=None):
+        """python3 im PATH-Ordner, das den laufenden Interpreter startet; mit `sitecustomize`
+        wird dessen Code vor dem Aufruf geladen."""
+        site = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, site)
+        env = ""
+        if sitecustomize is not None:
+            with open(os.path.join(site, "sitecustomize.py"), "w", encoding="utf-8") as f:
+                f.write(sitecustomize)
+            env = "PYTHONPATH='%s' " % site
+        return bin_dir(self, python3="%sexec '%s' \"$@\"\n" % (env, sys.executable))
+
+    def test_current_python3_passes_the_check(self):
+        self.assertGreaterEqual(sys.version_info, (3, 9))
+        path = self.python3()
+        for guard, (roles, _) in GROUPS.items():
+            with self.subTest(guard=guard):
+                self.assertEqual(fallback(self, guard, event(roles[0]), path), (0, ""))
+
+    def test_python3_older_than_3_9_is_denied(self):
+        for version, deny in (((3, 8, 18), True), ((3, 9, 0), False), ((2, 7, 18), True)):
+            path = self.python3("import sys\nsys.version_info = %r\n" % (version + ("final", 0),))
+            for guard, (roles, _) in GROUPS.items():
+                with self.subTest(guard=guard, version=version):
+                    code, out = fallback(self, guard, event(roles[0]), path)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(denied([(code, out)]), deny, out)
 
 
 if __name__ == "__main__":

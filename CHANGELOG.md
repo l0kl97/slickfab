@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Worktree baselines, post-merge checks and test-count comparisons use the slickrails hook PATH, including `SLICKRAILS_EXTRA_PATH` and `.slickrails/env.sh` when present.
 - Worktree setup enables hooks only when `.githooks/pre-commit` exists and `core.hooksPath` is empty.
 - Review, verify and retro document which Git hook-override calls can run together and use `--body-file` for GitHub PR reports.
+- Without a working `python3` (3.9 or newer), the role guards no longer switch off silently: tool calls of the reviewer, verifier, retro and docs-reader roles are denied. Other sessions are not affected.
 
 ## [0.3.0] - 2026-12-07
 

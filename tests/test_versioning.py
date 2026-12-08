@@ -293,6 +293,17 @@ class ReadmeInstallTest(unittest.TestCase):
                 self.assertLess(install[0], min(slickrails),
                                 f"{heading} must precede the slickrails init example")
 
+    def test_readmes_name_python3_in_the_first_mode(self):
+        # Erstlauf eines Fremden: python3 stand nur in CONTRIBUTING.md. Die Wächter der Rollen
+        # laufen darauf; die übrigen Modi bauen auf dem ersten auf.
+        cases = (("README.md", "Manual", "`python3` 3.9 or newer"),
+                 ("README.de.md", "Hand", "`python3` 3.9 oder neuer"))
+        for rel, mode, needle in cases:
+            with self.subTest(file=rel):
+                row = re.search(rf"^\| {mode} \| ([^\n]+) \|$", read(rel), re.M)
+                self.assertIsNotNone(row, mode)
+                self.assertIn(needle, row[1])
+
 
 class ReadmeUpdateTest(unittest.TestCase):
     def test_update_section_names_both_commands_in_order(self):

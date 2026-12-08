@@ -502,6 +502,14 @@ class SlickrailsHintTest(unittest.TestCase):
         self.assertIn("The sentence is a recommendation; on its own it does not change the status.",
                       self.result)
 
+    def test_hint_in_the_users_language_with_optional_tool_and_link(self):
+        # Erstlauf eines Fremden: Der Satz kam bei deutscher Antwort englisch, und er las sich
+        # wie Pflicht, ohne zu sagen, woher slickrails kommt.
+        self.assertIn("Write the sentence and the note in the user's language; keep the command "
+                      "and the link as they are. Follow the sentence with this note: “slickrails is "
+                      "a separate tool, optional and recommended: "
+                      "https://github.com/l0kl97/slickrails#quickstart”", self.result)
+
     def test_hint_names_command_and_reason(self):
         for part in ("`slickrails init`", "git hooks", "Stop gate", "check commands"):
             with self.subTest(part=part):

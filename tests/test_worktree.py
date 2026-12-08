@@ -289,6 +289,29 @@ class WorktreeTest(unittest.TestCase):
         self.assertOk(r)
         self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)
 
+    def test_check_override_ignores_broken_config_and_env_script(self):
+        # Der Dispatcher legt bei rotem main den Debug-Worktree mit --check true an. Kaputtes
+        # env.sh oder config.sh darf genau diesen Weg nicht blockieren.
+        p = self.project(check='CHECK_TEST="true"\nSLICKRAILS_EXTRA_PATH="unbalanced')
+        p.write(".slickrails/env.sh", "slickrails_path() {\n")  # Syntaxfehler
+        with open(os.path.join(p.main, ".slickrails", "config.sh"), "ab") as f:
+            f.write(b"# \xff kein UTF-8\n")
+        p.git(p.main, "add", ".slickrails")
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "broken slickrails files")
+        p.git(p.main, "push", "-q", "origin", "main")
+        r = p.run("add", "debug-wt", "--no-compare", "--check", "true")
+        self.assertOk(r)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_config_that_is_not_utf8_fails_clearly(self):
+        p = self.project()
+        with open(os.path.join(p.main, ".slickrails", "config.sh"), "ab") as f:
+            f.write(b"# \xff kein UTF-8\n")
+        r = p.run("add", "bad-config")
+        self.assertFails(r, "kein gültiges UTF-8")
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNoTrace(p, "bad-config")
+
     def test_add_red_baseline_fails_clearly_and_leaves_nothing(self):
         p = self.project(test=RED_TEST)
         r = p.run("add", "ex-2")

@@ -7,6 +7,7 @@ das Repo dauerhaft ändert oder etwas nach außen schickt, und greift sonst nirg
 """
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -977,6 +978,46 @@ class GitHooksTest(unittest.TestCase):
                     self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
                     result = self.run_slickrails_guard(command, role)
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_hook_override_calls_accept_only_other_override_commands(self):
+        status = "git -c core.hooksPath=/dev/null status --short"
+        diff = "git -c core.hooksPath=/dev/null diff --quiet"
+        for role in ROLES:
+            for command, expected in (
+                (status, 0),
+                ("ls", 0),
+                (status + " && " + diff, 0),
+                (status + "; ls", 2),
+                (status + " && ls", 2),
+                (status + " | " + diff, 2),
+            ):
+                with self.subTest(role=role, command=command):
+                    self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
+                    result = self.run_slickrails_guard(command, role)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    if expected == 2:
+                        self.assertIn("bypasses the git hooks (core.hooksPath override)", result.stderr)
+
+    def test_pr_report_body_file_keeps_hook_override_text_out_of_bash(self):
+        body = "Observed git -c core.hooksPath=/dev/null status."
+        report = ".slickfab-report.md"
+        with open(os.path.join(self.p.root, report), "w") as f:
+            f.write(body)
+        for role in ROLES:
+            for post in ("gh pr review 1 --comment", "gh pr comment 1"):
+                for command, expected in (
+                    (post + " --body " + shlex.quote(body), 2),
+                    (post + " --body-file " + report, 0),
+                    ("printf '%s' 'Report mentions core.hooksPath.' | " + post + " --body-file -", 0),
+                    ("printf '%s' " + shlex.quote(body) + " | " + post + " --body-file -", 2),
+                ):
+                    with self.subTest(role=role, command=command):
+                        self.assertEqual(self.p.decide(command, role), "pass", "slickfab")
+                        result = self.run_slickrails_guard(command, role)
+                        self.assertEqual(result.returncode, expected, result.stderr)
+                        if expected == 2:
+                            self.assertIn("bypasses the git hooks (core.hooksPath override)",
+                                          result.stderr)
 
     def test_slickrails_still_blocks_other_hook_overrides(self):
         # checkout after -C stays blocked on purpose: every opened form is new attack surface, so the

@@ -52,6 +52,7 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   With `-C <path>`, use a plain absolute path without `~`, spaces or quotes so the Bash guard accepts it.
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
+  Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
 ### 4. Run checks and cross-check claims
@@ -305,7 +306,9 @@ SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
 SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
 
-You write the report as a comment on the pull request (`gh pr review <PR> --comment --body-file …`) and, if the tracker is reachable, as a comment on the ticket. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+You post the report on the pull request and, if the tracker is reachable, on the ticket through the Linear comment tool. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+
+For a prepared report file in the session worktree, use `gh pr review <PR> --comment --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr review <PR> --comment --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 
 The dispatcher applies the PR label because the reviewer Bash guard disallows PR edits. In manual mode, record the risk only in the report. With `MERGE` and `braucht Engineer`, the next step is for an engineer to inspect the diff before merging.
 

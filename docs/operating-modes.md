@@ -4,7 +4,7 @@ slickfab is a process of 13 steps. You can run it in three ways, and it is alway
 
 ## Your first step in five minutes
 
-1. Install the plugin: `claude plugin marketplace add <path-to-repo>`, then `claude plugin install slickfab@slickfab` (details in the README, "Install"). To try it without installing, use `claude --plugin-dir <path-to-slickfab>`.
+1. Install the plugin: `claude plugin marketplace add l0kl97/slickfab`, then `claude plugin install slickfab@slickfab` (details in the README, "Install"). To try it without installing, use `claude --plugin-dir <path-to-slickfab>`.
 2. Start Claude Code in your project and enter `/slickfab:fab`. fab tells you where you stand, what is missing from the setup and which step comes next. In a repo without prior work, that is `/slickfab:grill`.
 3. `/slickfab:grill <your plan>` does not answer questions for you, it asks them: in rounds, with a recommendation, until no decision is left open.
 

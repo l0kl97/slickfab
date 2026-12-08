@@ -6,6 +6,12 @@
 
 The steps, roles and user docs are written in English. Only the development record (feature dossiers under `docs/features/`, research under `docs/research/`) is in German.
 
+| Mode | What you need |
+|---|---|
+| Manual | Claude Code with slickfab for `grill`. From `spec` on, add signed-in Linear tools in Claude Code and a project [`.slickfab/config`](docs/project-config.md). For pull requests, you also need a GitHub repo and signed-in `gh`. |
+| Assisted | Same setup as Manual. |
+| Autopilot | Same setup as Assisted, plus [Herdr](https://herdr.dev/), a Linear API key, the Linear–GitHub integration that closes tickets on merge, and a private factory configuration. See [Autopilot setup](docs/autopilot.md) and [Operating modes](docs/operating-modes.md). |
+
 ## The problem
 
 If you build with Claude Code, you know the routine: the idea is discussed in chat, the agent starts building, reports "done", and you go and check whether that is true. Three things go wrong along the way.
@@ -28,6 +34,21 @@ slickfab turns this routine into a fixed process with **13 steps** (table below)
 - **Seven roles** run the steps as fresh subagents: `slickfab:planner`, `slickfab:challenger`, `slickfab:implementer`, `slickfab:reviewer`, `slickfab:debugger`, `slickfab:verifier` and `slickfab:retro`. A role cannot ask you anything. Where it would need a decision, it stops and reports `NEEDS_CONTEXT` or `BLOCKED` instead of guessing. `docs-lookup` has its own docs reader, `slickfab:docs-reader`.
 - **Three operating modes** with the same steps: manual, assisted, autopilot (see below).
 - **You decide at gates:** approving a ticket (`Backlog` → `Todo`), objections from `challenge`, the ticket split, the merge, everything labelled `door:one-way` (migration, auth, payment, deletion, deploy) and everything labelled `slickfab:needs-human`. In between, the steps work without you.
+
+## Install
+
+slickfab is a Claude Code plugin. The repo is its own marketplace:
+
+```sh
+claude plugin marketplace add l0kl97/slickfab
+claude plugin install slickfab@slickfab
+```
+
+To try it without installing: `claude --plugin-dir <path-to-slickfab>`.
+
+The project you work in must not live inside the plugin folder. Claude Code protects files there as "sensitive files", and then no step may write. If you work on slickfab itself, do it in a worktree outside the plugin folder (`git worktree add` or `runtime/herdr/slickfab-worktree add`).
+
+From `spec` on, the steps need a `.slickfab/config` in the project with tracker, team and project (`docs/project-config.md`), signed-in Linear tools in Claude Code and, for pull requests, a signed-in `gh`. The rules for Linear are in `tracker/linear.md`. Exception: without `.slickfab/config`, `implement` takes a ticket as text and names the tracker steps in its result as “not run (no tracker)”; a configured tracker that is unreachable still stops it.
 
 ## slickfab and slickrails
 
@@ -58,21 +79,6 @@ slickrails init
 # 2. slickfab as a plugin (see "Install"), then in Claude Code:
 /slickfab:fab
 ```
-
-## Install
-
-slickfab is a Claude Code plugin. The repo is its own marketplace:
-
-```sh
-claude plugin marketplace add l0kl97/slickfab
-claude plugin install slickfab@slickfab
-```
-
-To try it without installing: `claude --plugin-dir <path-to-slickfab>`.
-
-The project you work in must not live inside the plugin folder. Claude Code protects files there as "sensitive files", and then no step may write. If you work on slickfab itself, do it in a worktree outside the plugin folder (`git worktree add` or `runtime/herdr/slickfab-worktree add`).
-
-From `spec` on, the steps need a `.slickfab/config` in the project with tracker, team and project (`docs/project-config.md`), signed-in Linear tools in Claude Code and, for pull requests, a signed-in `gh`. The rules for Linear are in `tracker/linear.md`. Exception: without `.slickfab/config`, `implement` takes a ticket as text and names the tracker steps in its result as “not run (no tracker)”; a configured tracker that is unreachable still stops it.
 
 ## Update
 
@@ -127,7 +133,7 @@ It is always the same 13 steps; the mode only decides who starts them. In detail
 
 Only the autopilot needs [Herdr](https://herdr.dev/); manual and assisted mode run without it.
 
-- **Manual:** You call `/slickfab:<step>` yourself, in your session. Works in any Claude Code, without further tools. If the last review asked for rework, `implement` continues on the same branch and pull request; while a blocking ticket is not done, it stops with `BLOCKED`.
+- **Manual:** You call `/slickfab:<step>` yourself, in your session. If the last review asked for rework, `implement` continues on the same branch and pull request; while a blocking ticket is not done, it stops with `BLOCKED`.
 - **Assisted:** One session, the steps run as fresh subagents in the seven roles. You give each role only its input (ticket, PR, spec issue) and decide in the main session when it reports `NEEDS_CONTEXT` or `BLOCKED`. Guard hooks limit the Bash commands of the checking roles and the docs reader, also when a role runs in a Herdr terminal (`claude --agent slickfab:<role>`). The allowed check commands come from `origin/HEAD`, so a pull request cannot widen them for itself; context-guard warns roles in Herdr terminals when the context fills up.
 - **Autopilot:** not yet live, but built. A dispatcher (`runtime/herdr/slickfab-dispatch`, `tick`, `watch`, `--dry-run`) starts the roles in parallel in Herdr terminals, Linear is the state machine, you step in only at the gates. It flags a merged pull request whose ticket stays open, verifies a spec again after a fix ticket and ignores pull requests from forks; `docs/autopilot.md` explains how to release a parked ticket. It is tested against simulated services and ran as a dry run against a real Linear; it is not in production use yet.
 

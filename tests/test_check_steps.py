@@ -840,6 +840,74 @@ class GitWithoutPrHooksTest(unittest.TestCase):
             with self.subTest(step=step):
                 self.assertIn(hint, read("skills/%s/SKILL.md" % step))
 
+    def test_checking_steps_keep_hook_overrides_in_their_own_bash_call(self):
+        hint = (
+            "Run `git -c core.hooksPath=/dev/null …` in its own Bash call. "
+            "To combine several such git commands, join them only with ` && `. "
+            "Keep semicolons, pipes and other programs out of that call."
+        )
+        for step in ("review", "verify", "retro"):
+            with self.subTest(step=step):
+                self.assertIn(hint, read("skills/%s/SKILL.md" % step))
+
+    def test_checking_steps_post_pr_reports_with_body_file(self):
+        for step, command in (("review", "review <PR> --comment"),
+                              ("verify", "comment <PR>"), ("retro", "comment <PR>")):
+            with self.subTest(step=step):
+                skill = read("skills/%s/SKILL.md" % step)
+                self.assertIn(
+                    "For a prepared report file in the session worktree, use "
+                    "`gh pr %s --body-file <file>`." % command, skill,
+                )
+                self.assertIn(
+                    "With no file, send the report on stdin with "
+                    "`printf '%s' '<report>' | gh pr " + command + " --body-file -`.",
+                    skill,
+                )
+                self.assertIn("Keep report text out of `--body`.", skill)
+                self.assertIn("write each `'` of the report as `'\\''`", skill)
+                self.assertIn("describe that form in words in the PR text and post again", skill)
+                self.assertIn(
+                    "If posting still fails, the status stays as decided: add the line "
+                    "`PR comment not posted: <guard message>` to the report for the caller, "
+                    "above the marker block.",
+                    skill,
+                )
+                # Ein gescheiterter PR-Kommentar ändert den Status nicht (sonst widerspräche er
+                # dem Ticket-Kommentar und den Statusregeln des Schritts).
+                self.assertNotIn("name the missing posting route", skill)
+                self.assertNotIn("a prepared file from the caller is needed", skill)
+                # retro schreibt nichts in den Tracker.
+                tracker = "the tracker comment through the Linear tool keeps the literal text"
+                if step == "retro":
+                    self.assertNotIn(tracker, skill)
+                else:
+                    self.assertIn(tracker, skill)
+
+
+
+class ReportStdinQuotingTest(unittest.TestCase):
+    """Die stdin-Vorlage für PR-Berichte trägt jeden Text unverändert durch sh und zsh."""
+
+    REPORT = ("It's `$(touch pwned)` and $HOME, *.md, 100 % done, a\\b \\n\n"
+              "second line with 'quotes' and \"double\"")
+
+    def test_template_with_escaped_quotes_keeps_text(self):
+        import shutil
+        import subprocess
+        import tempfile
+        body = self.REPORT.replace("'", "'\\''")
+        cmd = "printf '%s' '" + body + "'"
+        for shell in ("sh", "zsh"):
+            if not shutil.which(shell):
+                continue
+            with self.subTest(shell=shell), tempfile.TemporaryDirectory() as d:
+                out = subprocess.run([shell, "-c", cmd], cwd=d, capture_output=True,
+                                     text=True, timeout=10)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual(out.stdout, self.REPORT)
+                self.assertFalse(os.path.exists(os.path.join(d, "pwned")))
+
 
 if __name__ == "__main__":
     unittest.main()

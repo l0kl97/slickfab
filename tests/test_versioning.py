@@ -230,6 +230,13 @@ class ReleaseChecklistTest(unittest.TestCase):
     def test_changelog_links_to_the_checklist(self):
         self.assertIn("(docs/releasing.md)", read(CHANGELOG))
 
+    def test_known_validate_warning_about_claude_md_is_explained(self):
+        # `claude plugin validate .` warnt: CLAUDE.md im Wurzelordner wird nicht als Kontext
+        # geladen. Die Datei ist der slickrails-Block für die Arbeit am Repo und bleibt.
+        text = read(RELEASING)
+        self.assertIn("CLAUDE.md at the plugin root is not loaded as project context", text)
+        self.assertIn("This warning is expected", text)
+
 
 # (Datei, Überschrift des Abschnitts, Wort für Auto-Update)
 READMES = (
@@ -292,6 +299,17 @@ class ReadmeInstallTest(unittest.TestCase):
                 self.assertTrue(slickrails, "slickrails init example missing")
                 self.assertLess(install[0], min(slickrails),
                                 f"{heading} must precede the slickrails init example")
+
+    def test_readmes_name_python3_in_the_first_mode(self):
+        # Erstlauf eines Fremden: python3 stand nur in CONTRIBUTING.md. Die Wächter der Rollen
+        # laufen darauf; die übrigen Modi bauen auf dem ersten auf.
+        cases = (("README.md", "Manual", "`python3` 3.9 or newer"),
+                 ("README.de.md", "Hand", "`python3` 3.9 oder neuer"))
+        for rel, mode, needle in cases:
+            with self.subTest(file=rel):
+                row = re.search(rf"^\| {mode} \| ([^\n]+) \|$", read(rel), re.M)
+                self.assertIsNotNone(row, mode)
+                self.assertIn(needle, row[1])
 
 
 class ReadmeUpdateTest(unittest.TestCase):

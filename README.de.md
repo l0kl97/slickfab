@@ -8,7 +8,7 @@ Die Schritte, Rollen und die Nutzer-Doku sind englisch geschrieben. Nur noch das
 
 | Modus | Was du brauchst |
 |---|---|
-| Hand | Claude Code mit slickfab für `grill`. Ab `spec` kommen angemeldete Linear-Werkzeuge in Claude Code und eine [`.slickfab/config`](docs/project-config.md) im Projekt dazu. Für Pull Requests brauchst du außerdem ein GitHub-Repo und ein angemeldetes `gh`. |
+| Hand | Claude Code mit slickfab für `grill`, dazu `python3` 3.9 oder neuer für die Wächter des Plugins. Ab `spec` kommen angemeldete Linear-Werkzeuge in Claude Code und eine [`.slickfab/config`](docs/project-config.md) im Projekt dazu. Für Pull Requests brauchst du außerdem ein GitHub-Repo und ein angemeldetes `gh`. |
 | Assistiert | Dieselben Voraussetzungen wie im Handmodus. |
 | Autopilot | Dieselben Voraussetzungen wie im assistierten Modus, dazu [Herdr](https://herdr.dev/), ein Linear-API-Schlüssel, die Linear–GitHub-Integration, die Tickets beim Merge abschließt, und eine private Factory-Konfiguration. Siehe [Autopilot einrichten](docs/autopilot.md) und [Betriebsarten](docs/operating-modes.md). |
 

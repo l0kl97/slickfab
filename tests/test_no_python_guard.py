@@ -94,7 +94,7 @@ class WithoutPython(unittest.TestCase):
         path = bin_dir(self)
         for guard, (roles, tools) in GROUPS.items():
             for role in roles:
-                for tool in ("sh", "cat", "sed"):
+                for tool in tools:
                     with self.subTest(guard=guard, role=role, tool=tool):
                         results = run_group(self, guard, event(role, tool), path)
                         self.assertTrue(all(code == 0 for code, _ in results), results)

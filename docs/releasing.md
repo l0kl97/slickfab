@@ -25,3 +25,4 @@ Work through it on a release branch, in this order. `X.Y.Z` is the new version.
 - Tags are named `vX.Y.Z`, like slickrails. `claude plugin tag` would create `slickfab--vX.Y.Z`; that scheme is meant for marketplaces with several plugins and is not used here.
 - Tag and release are visible to everyone who watches the repo. They are made by a maintainer, never by an agent on its own.
 - After the release, users get the update as described in the README, section "Update".
+- `claude plugin validate .` warns: "CLAUDE.md at the plugin root is not loaded as project context." This warning is expected. `CLAUDE.md` holds the slickrails rules for working on this repo and is maintained by slickrails; it was never meant as context for plugin users. Steps and roles carry everything users need.

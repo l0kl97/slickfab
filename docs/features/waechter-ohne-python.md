@@ -25,13 +25,14 @@ Ein Erstlauf-Test aus Sicht eines Fremden (frischer Klon, Plugin per `--plugin-d
 - `hooks/hooks.json`: je Wächter-Gruppe ein zweiter Hook mit dem Rückfall.
 - `tests/test_no_python_guard.py`: Hook-Befehl mit einem PATH ohne python3, in der Rolle und außerhalb.
 - `skills/fab/SKILL.md`, Block `regel:ergebnis`: slickrails-Satz in Nutzersprache mit Hinweis.
-- `README.md`, `README.de.md`: python3 ≥ 3.9 in „What you need“ / „Was du brauchst“.
-- `docs/releasing.md`: bekannte Warnung zu `CLAUDE.md`.
+- `README.md`, `README.de.md`: python3 ≥ 3.9 in der Zeile „Manual“ / „Hand“ von „What you need“ / „Was du brauchst“ (Test in `tests/test_versioning.py`).
+- `docs/releasing.md`, Abschnitt Notes: bekannte Warnung zu `CLAUDE.md` (Test in `tests/test_versioning.py`).
 
 ## So testet man es
 
 1. `sh tests/run.sh` (ganze Suite).
-2. Gezielt: `cd tests && python3 -m unittest test_no_python_guard test_fab_steps.SlickrailsHintTest`.
+2. Gezielt: `cd tests && python3 -m unittest test_no_python_guard test_fab_steps.SlickrailsHintTest test_versioning`.
+3. Von Hand: `printf '{"agent_type":"slickfab:reviewer"}' | PATH=<ordner nur mit sh, cat, sed> sh hooks/no_python_guard.sh slickfab:reviewer` gibt ein JSON mit `deny` aus; mit `general-purpose` gibt es nichts aus.
 
 ## Charakterisierung (vor der Änderung)
 

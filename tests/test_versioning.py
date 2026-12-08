@@ -230,6 +230,13 @@ class ReleaseChecklistTest(unittest.TestCase):
     def test_changelog_links_to_the_checklist(self):
         self.assertIn("(docs/releasing.md)", read(CHANGELOG))
 
+    def test_known_validate_warning_about_claude_md_is_explained(self):
+        # `claude plugin validate .` warnt: CLAUDE.md im Wurzelordner wird nicht als Kontext
+        # geladen. Die Datei ist der slickrails-Block für die Arbeit am Repo und bleibt.
+        text = read(RELEASING)
+        self.assertIn("CLAUDE.md at the plugin root is not loaded as project context", text)
+        self.assertIn("This warning is expected", text)
+
 
 # (Datei, Überschrift des Abschnitts, Wort für Auto-Update)
 READMES = (

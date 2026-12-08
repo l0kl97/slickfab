@@ -14,7 +14,7 @@ Der Maintainer will einen Entwickler zehnmal schneller machen, weil er den Proze
 ## Entscheidungen
 
 - **fab liest nur.** Keine Datei, kein Kommentar, kein Label, kein Status. Auch `.slickfab/config` legt fab nicht an, es zeigt nur einen Vorschlag. Deshalb bettet fab den Vertrag „config-fehlt“ nicht ein (der bietet das Anlegen an) und den Vertrag „zugang“ auch nicht (der sagt „hört auf“; fab macht ohne Tracker mit dem Repo weiter).
-- **Status bei fehlender Einrichtung (Entscheidung vom 28.11.2026).** Wenn fab vollständig erklärt, was es gesehen hat, was zur Einrichtung fehlt und wie es weitergeht, meldet es `DONE`. Eine widersprüchliche Auskunft, eine ungültige vorhandene Konfiguration oder ein Lesefehler wie ein nicht erreichbarer konfigurierter Tracker führt zu `DONE_WITH_CONCERNS`.
+- **Status bei fehlender Einrichtung (Entscheidung vom 28.11.2026).** Wenn fab vollständig erklärt, was es gesehen hat, was zur Einrichtung fehlt und wie es weitergeht, meldet es `DONE`. Ein fehlendes oder nicht angemeldetes `gh` zählt wie ein fehlendes Remote als fehlende Einrichtung (Entscheidung nach Review PR #40: für neue Nutzer ist das keine Störung). Eine widersprüchliche Auskunft, eine ungültige vorhandene Konfiguration oder ein Lesefehler wie ein nicht erreichbarer konfigurierter Tracker führt zu `DONE_WITH_CONCERNS`.
 - **Entscheidung als Tabelle, erste passende Zeile gilt.** Arbeit nah am Merge geht vor neuer Arbeit (PR vor Ticket vor Spec vor grill). `grill` gilt nur, wenn keine offene Spec gesehen wurde; passt bei einer gesehenen Spec keine Zeile, endet fab mit `NEEDS_CONTEXT` statt mit `grill` (Review PR #14, A1). „Danach neue Commits“ heißt Committer-Datum nach dem letzten Urteil, auch nach einem Rebase und auch nach `MERGE` (A4). Zeilen, die den Tracker brauchen, gelten ohne Tracker als nicht zutreffend, und fab sagt das. Damit rät es nie einen Tracker-Zustand. Ein PR mit Ticket-ID im Titel oder Branch zählt auch ohne Tracker.
 - **Kontextregel:** Im selben Gespräch laufen nur spec nach grill oder prototype (spec liest das Gespräch) und docs-lookup. Alles andere frisch, Prüfer erst recht. Bei langem Gespräch (Warnung von context-guard, rund zwei Drittel, mehr als etwa 150k Tokens nach aihero „Smart Zone“) vorher `handoff`.
 - **Prüfung „kennt alle 13 Schritte“ als eigenes Werkzeug** `tests/check_fab.py`, aufgerufen von `tests/test_fab_steps.py`. Damit bleiben `tests/run.sh` und `check_structure.py` unverändert. Geprüft wird: Die Tabelle im Block `regel:schritte` nennt genau die `skills/*/SKILL.md`, und jeder `/slickfab:<name>` in fab, README und `docs/*.md` existiert. Dossiers unter `docs/features/` und die Recherche zählen nicht, weil dort Mutationen und alte Namen als Geschichte stehen. Seit Review PR #14 (R1, A2) dazu: jeder Name `slickfab:<name>` ist Schritt, Rolle aus `agents/` oder Label aus dem Vertrag; die Schritt-Tabelle der README nennt genau die Schritte; jedes `runtime/herdr/<werkzeug>` in der Doku existiert; ohne ausführbares `runtime/herdr/slickfab-dispatch` sagen README und `docs/operating-modes.md` beim Autopiloten „noch nicht nutzbar“.
@@ -43,14 +43,14 @@ Der Maintainer will einen Entwickler zehnmal schneller machen, weil er den Proze
 
 ### Protokoll fab (2026-11-24, je frische Session per `claude -p`)
 
-Die Ergebnisse und Statuswerte stammen aus der ersten Fassung (vor Rework 1).
+Zeilennummern in dieser Tabelle beziehen sich auf die erste Fassung (vor Rework 1). Heute: alte 16 = neue 22, alte 5 = 5, alte 4 = 4, alte 9 = 10.
 
 | Fall | Repo | Erwartet | Ergebnis | neue Datei? |
 |---|---|---|---|---|
-| leer, ohne Konfiguration, ohne Remote | `git init` + leerer Commit | `grill` | `/slickfab:grill [Thema]`. Remote, `.slickfab/config` und slickrails fehlen. Tracker und PRs wurden nicht geprüft. `DONE_WITH_CONCERNS`. | nein |
-| offener PR mit Urteil `REWORK`, ohne neue Commits | Klon von slickfab, PR #13 | `implement` | `implement` zur Nachbesserung. Ohne `.slickfab/config`: Tracker nicht gelesen, Vorschlag gezeigt. | nein |
-| offener PR, `REWORK`, danach neuer Commit | derselbe Klon, 20 Minuten später | `review` | `/slickfab:review Re-Review 13` wegen neuer Commits seit der letzten Prüfung. | nein |
-| mit Konfiguration und Tracker, Ticket in Todo | Hand-Repo mit Spec als Argument | `implement` | `implement`, weil das Ticket zur Umsetzung freigegeben ist. Liest Spec, Ticket, Kommentare und Remote-Branches. | nein |
+| leer, ohne Konfiguration, ohne Remote | `git init` + leerer Commit | `grill` | `/slickfab:grill [Thema]` (Zeile 16). Nennt als fehlend: Remote, `.slickfab/config` mit Vorschlag, slickrails. Tracker- und PR-Zeilen als „nicht geprüft“ markiert. `DONE_WITH_CONCERNS`. | nein |
+| offener PR mit Urteil `REWORK`, ohne neue Commits | Klon von slickfab, PR #13 | `implement` | `/slickfab:implement EX-3` (Nachbessern, Zeile 5). Ohne `.slickfab/config`: Tracker nicht gelesen, Vorschlag gezeigt. | nein |
+| offener PR, `REWORK`, danach neuer Commit | derselbe Klon, 20 Minuten später | `review` | `/slickfab:review Re-Review 13` (Zeile 4) | nein |
+| mit Konfiguration und Tracker, Ticket in Todo | Hand-Repo, Argument EX-1 | `implement` | `/slickfab:implement EX-2` (Zeile 9). Liest Spec, Ticket, Kommentare und Remote-Branches. | nein |
 
 Der Fall „offener PR ganz ohne Urteil“ (Zeile 3) kam real nicht vor: Der einzige offene PR hatte schon ein Urteil, und ein Wegwerf-Repo auf GitHub gab es nicht (Entscheidung des Masters). Dass ein PR zum Ticket auf `review` führt, belegt der dritte Fall.
 
@@ -71,7 +71,7 @@ Der Fall „offener PR ganz ohne Urteil“ (Zeile 3) kam real nicht vor: Der ein
 
 F7 und F8 kamen aus dem AI-Review beim Push von Rework 1 (geschlossene Status `Canceled`, `Duplicate`); die Spalte „vor dem Fix“ zeigt dort den Stand nach dem ersten Teil von Rework 1.
 
-Gegencheck nach dem Fix im leeren Repo: weiter `/slickfab:grill`, keine neue Datei.
+Gegencheck nach dem Fix im leeren Repo: weiter `/slickfab:grill` (damals Zeile 20, heute 22), keine neue Datei.
 
 ### Protokoll Start der 7 Hüllen als Plugin-Agents
 
@@ -100,7 +100,7 @@ Repo: `textwerk.py` (leer), ein Import-Test, `.slickfab/config` (Linear, Team Ex
 | 3 | `/slickfab:grill … Runde 2` + bisheriges Ergebnis + offene Punkte, eine Antwortrunde | F6–F9 mit Empfehlung, neues „Ergebnis grill“ | `/slickfab:spec` |
 | 4 | `/slickfab:spec` + neues Ergebnis als Text | Volle Spec (Bitte wörtlich, Stories, Muss wahr sein, Kritische Verbindungen, Grenzen, Teststellen). Findet eine Dublette und hält vor dem Anlegen an. `NEEDS_CONTEXT` | nach dem Anlegen `/slickfab:challenge <Issue-ID>` |
 | 5 | `/slickfab:tickets EX-1 — ohne challenge zerlegen` | Fehlenden challenge-Kommentar genannt, Schnitt = ein Tracer, EX-2 als bestehende Scheibe erkannt, fragt statt anzulegen. `NEEDS_CONTEXT` | keine Zeile „Nächster Schritt“ (Befund, gemeldet an der Spec) |
-| 6 | `fab` mit der Spec | Ticket wartet in `Todo` auf Umsetzung | `implement` mit dem Ticket |
+| 6 | `/slickfab:fab EX-1` | Zeile 9 | `/slickfab:implement EX-2` |
 | 7 | `/slickfab:implement EX-2` | K1, K2 rot/grün, Suite grün, gepusht, Kommentar und Ruling am Ticket, In Review, `DONE_WITH_CONCERNS` | `/slickfab:review` gegen den Branch, frische Session |
 | 8 | `/slickfab:review <branch> EX-2` | Detached Worktree, 3 Mutationen, 1 überlebt → `REWORK`, Worktree entfernt | `/slickfab:implement EX-2`, dann Re-Review |
 
@@ -155,4 +155,4 @@ Die Zahl deckt nur ab, was ich bedacht habe; belastbar wird sie erst mit einer f
 - 2026-12-02 (Review-Nachbesserung): Nach einem erfolgreichen zweiten tickets-Lauf blieb der Abbruch der letzte tickets-Kommentar, den fab kannte, und Zeile 6 schickte wieder zu tickets → fab las nur `## Ergebnis tickets (abort)`, der Listen-Kommentar hatte keine feste erste Zeile → fab liest beide Ergebnisse von tickets, tickets Schritt 7 schreibt die Liste als Vorlage „Ergebnis tickets“, ein späteres `## Ergebnis tickets` hebt Zeile 6 auf. Dazu verlangen beide Review-Vorlagen den vollen Head-SHA, damit der Vergleich mit `headRefOid` nicht an der Kurzform scheitert. Test `test_later_ticket_list_lifts_the_abort_row`, vorher rot.
 - 2026-12-02 (Entschlackung nach externem Review): Zwei Lücken in der Tabelle. (1) Ein `Todo`-Ticket, dessen Blocker in `Todo`, `In Progress` oder `In Review` stand, passte weder zu Zeile 10 noch zu Zeile 11 (nur `Backlog`) und fiel in die Auffangzeile 23. Fix: Zeile 11 gilt für jeden offenen Blocker. (2) Zeile 2 hält über `slickfab:needs-human`, bis der Mensch das Label entfernt; fab sagte das nicht. Fix: Zeile 2 nennt es. Tests in `tests/test_fab_steps.py` vorher rot.
 - 2026-12-08: fab schlug für `.slickfab/config` einen Teamnamen aus dem Sitzungskontext vor → Im Ergebnis fehlte die Regel zur Herkunft der Werte → Der Vorschlag verwendet nur im Repo oder Tracker gesehene Werte und sonst Platzhalter wie `TRACKER_TEAM="<team name or key in Linear>"`. `ConfigProposalTest` prüft Herkunft, ausgeschlossene Quellen und Platzhalter im Ergebnisblock.
-- 2026-12-08: Beim Erstlauf nannte fab interne Zeilennummern und meldete ohne `.slickfab/config` `DONE_WITH_CONCERNS` → Die Vorlage verlangte einen Tabellenverweis und wertete auch eine fehlende Einrichtung als Leselücke → fab nennt den Grund in Worten, weist fehlende Einrichtung aus und meldet dafür bei vollständiger Auskunft `DONE`. `FabResultTest` prüft die Vorlage, die Ausgaberegel und die Abgrenzung zu echten Fehlerfällen.
+- 2026-12-08: Beim Erstlauf nannte fab interne Zeilennummern und meldete ohne `.slickfab/config` `DONE_WITH_CONCERNS` → Die Vorlage verlangte einen Tabellenverweis und wertete auch eine fehlende Einrichtung als Leselücke → fab nennt den Grund in Worten, weist fehlende Einrichtung aus und meldet dafür bei vollständiger Auskunft `DONE`. `FabResultTest` prüft die Vorlage, die Ausgaberegel und die Abgrenzung zu echten Fehlerfällen. Beleg des Laufs nach der Änderung: `docs/features/belege/fab-plain.md`. Die Ausgaben in `belege/prototype-hand.md` und das Protokoll vom 2026-11-24 zeigen den früheren Stand und bleiben unverändert.

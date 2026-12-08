@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- fab explains the next step in plain words and reports `DONE` when the only gaps are missing setup.
+- fab explains the next step in plain words and reports `DONE` when the only gaps are missing setup (no config, no GitHub remote, no logged-in `gh`).
 - fab fills `.slickfab/config` proposals only with values it saw in the repository or tracker and uses angle-bracket placeholders for every other value.
 - Worktree baselines, post-merge checks and test-count comparisons use the slickrails hook PATH, including `SLICKRAILS_EXTRA_PATH` and `.slickrails/env.sh` when present.
 - Worktree setup enables hooks only when `.githooks/pre-commit` exists and `core.hooksPath` is empty.

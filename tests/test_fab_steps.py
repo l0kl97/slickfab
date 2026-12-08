@@ -545,7 +545,7 @@ class FabResultTest(unittest.TestCase):
     def test_complete_result_with_only_setup_missing_is_done(self):
         self.assertIn("`DONE` if the report is complete and there are no read failures or contradictions, "
                       "including when the only gaps are missing setup", self.result)
-        for missing in ("no `.slickfab/config`", "no GitHub remote", "no `.slickrails/config.sh`"):
+        for missing in ("no `.slickfab/config`", "no GitHub remote or no logged-in `gh`", "no `.slickrails/config.sh`"):
             with self.subTest(missing=missing):
                 self.assertIn(missing, self.result)
 
@@ -564,7 +564,9 @@ class FabResultTest(unittest.TestCase):
                       "report the error and continue without tracker data.", tracker)
         self.assertIn("You do not abort.", tracker)
         repo = block(self.text, "regel:repo-lesen")
-        self.assertIn("If the repo has no GitHub remote, skip the PR lookup and report missing setup.", repo)
+        self.assertIn("If the repo has no GitHub remote, or `gh` is not installed or not logged in, "
+                      "skip the PR lookup and report missing setup.", repo)
+        self.assertIn("a logged-in `gh` cannot read the PRs of the remote", repo)
 
 
 class ManualModeWithoutDeadEndsTest(unittest.TestCase):

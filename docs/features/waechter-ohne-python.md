@@ -23,7 +23,7 @@ Ein Erstlauf-Test aus Sicht eines Fremden (frischer Klon, Plugin per `--plugin-d
 
 - `hooks/no_python_guard.sh`: Rückfall ohne python3.
 - `hooks/hooks.json`: je Wächter-Gruppe ein zweiter Hook mit dem Rückfall.
-- `tests/test_no_python_guard.py`: Hook-Befehl mit einem PATH ohne python3, in der Rolle und außerhalb.
+- `tests/test_no_python_guard.py`: Hook-Befehl mit einem PATH ohne python3, mit zu altem oder hängendem python3, in der Rolle und außerhalb.
 - `skills/fab/SKILL.md`, Block `regel:ergebnis`: slickrails-Satz in Nutzersprache mit Hinweis.
 - `README.md`, `README.de.md`: python3 ≥ 3.9 in der Zeile „Manual“ / „Hand“ von „What you need“ / „Was du brauchst“ (Test in `tests/test_versioning.py`).
 - `docs/releasing.md`, Abschnitt Notes: bekannte Warnung zu `CLAUDE.md` (Test in `tests/test_versioning.py`).
@@ -44,11 +44,20 @@ Betroffenes Verhalten, festgehalten gegen den unveränderten Stand (Commit 63d60
 
 Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
 
+Zweite Runde (mehrzeiliges JSON, erster Treffer, hängendes python3), gegen Commit 9369140:
+
+- `hooks/no_python_guard.sh` → `tests/test_no_python_guard.py` (alle Klassen).
+- Befehl: `cd tests && python3 -m unittest test_no_python_guard` (zusammen mit den Tests aus `slickfab-worktree.md`: `Ran 17 tests … OK`).
+
 ## Grenzen & offene Punkte
 
 - Der Rückfall braucht `sh`, `cat` und `sed` im PATH. Fehlen auch die, ist der Hook still aus wie vorher.
-- `agent_type` wird per Muster gelesen, nicht per JSON-Parser. Ein Treffer in einem Text-Feld ist ausgeschlossen, weil Anführungszeichen dort maskiert sind (`\"agent_type\"`).
+- `agent_type` wird per Muster gelesen, nicht per JSON-Parser. Ein Treffer in einem Text-Feld ist ausgeschlossen, weil Anführungszeichen dort maskiert sind (`\"agent_type\"`). Zeilenumbrüche zwischen Schlüssel und Wert sind erlaubt; es zählt der erste Schlüssel `"agent_type":`. Ein gleichnamiger Schlüssel in einem verschachtelten Objekt vor dem obersten würde diesen verdecken; die betroffenen Werkzeuge (Bash, Write, Edit, NotebookEdit) haben keine solchen Felder.
+- **Hängendes python3:** Die Versionsprüfung läuft mit einem Wachhund (`sleep 5`, dann `kill -9`). Hängt python3 beim Start, lehnt der Rückfall nach 5 s ab, vor dem Hook-Timeout von 10 s. Ohne `sleep` im PATH gibt es keinen Wachhund, dann läuft der Hook bei hängendem python3 wie vorher in den Timeout. Der Hauptwächter selbst hängt in diesem Fall weiter bis zum Timeout; Claude Code führt die Hooks parallel aus, die Ablehnung des Rückfalls genügt.
 
 ## Historie
 
 - 2026-12-08: angelegt (Erstlauf-Befunde 1–4).
+- 2026-12-08 (Nachbefunde Codex-Review):
+  - Symptom: Bei mehrzeiligem JSON (Schlüssel und Wert auf verschiedenen Zeilen) blieb `agent_type` leer, und der Rückfall ließ durch; bei zwei Treffern zählte der letzte. Ursache: `sed` las zeilenweise und gierig. Fix: Zeilen verbinden, ersten Schlüssel nehmen. Tests: `test_key_and_value_on_separate_lines_are_read` (auch mit `agent_type` vor weiteren Schlüsseln auf eigenen Zeilen, nach Review PR #42), `test_first_agent_type_counts`, `test_text_value_agent_type_does_not_hide_the_key`.
+  - Symptom: Hing python3 beim Start, liefen beide Hooks in den Timeout, und Claude Code ließ den Aufruf durch. Fix: Wachhund nach 5 s. Tests: `test_hanging_python3_is_denied_by_the_watchdog`, `test_python3_with_watchdog_is_not_cut_off_and_not_waited_for` (ereignisbasiert über ein unechtes `sleep`, ohne Zeitmessung).

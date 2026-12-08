@@ -289,6 +289,37 @@ class WorktreeTest(unittest.TestCase):
         self.assertOk(r)
         self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)
 
+    def commit_env_script(self, p, script, *extra):
+        p.write(".slickrails/env.sh", script)
+        p.git(p.main, "add", ".slickrails/env.sh", *extra)
+        p.git(p.main, "commit", "-qm", "env script")
+        p.git(p.main, "push", "-q", "origin", "main")
+
+    def test_env_script_that_exits_zero_does_not_skip_the_check(self):
+        # Ein env.sh, das die Shell mit Exit 0 beendet, darf den Prüfbefehl nicht ersetzen.
+        for name, script in (("exit-top", "exit 0\n"),
+                             ("exit-in-function", "slickrails_path() { exit 0; }\n")):
+            with self.subTest(script=name):
+                p = self.project(check='CHECK_TEST="echo \'Ran 1 test\'"')
+                self.commit_env_script(p, script)
+                r = p.run("add", name)
+                self.assertFails(r, "Baseline rot", "env.sh")
+                self.assertNoTrace(p, name)
+
+    def test_env_script_that_prints_or_fails_is_handled(self):
+        # Ausgaben von env.sh gehören nicht in den PATH; ein Fehler darin macht die Baseline rot.
+        p = self.project(check='CHECK_TEST="slickfab-env-check"')
+        p.write(".tools-env/slickfab-env-check",
+                '#!/bin/sh\ncase "$PATH" in *noise*) exit 1;; esac\necho "Ran 1 test"\n', mode=0o755)
+        self.commit_env_script(p, 'echo noise\nslickrails_path() { echo more-noise; '
+                                  'PATH="$PATH:$PWD/.tools-env"; export PATH; }\n', ".tools-env")
+        self.assertOk(p.run("add", "noisy-env"))
+        p = self.project()
+        self.commit_env_script(p, "slickrails_path() { echo env-kaputt >&2; return 4; }\n")
+        r = p.run("add", "failing-env")
+        self.assertFails(r, "Baseline rot", "env-kaputt")
+        self.assertNoTrace(p, "failing-env")
+
     def test_check_override_ignores_broken_config_and_env_script(self):
         # Der Dispatcher legt bei rotem main den Debug-Worktree mit --check true an. Kaputtes
         # env.sh oder config.sh darf genau diesen Weg nicht blockieren.
@@ -302,6 +333,21 @@ class WorktreeTest(unittest.TestCase):
         r = p.run("add", "debug-wt", "--no-compare", "--check", "true")
         self.assertOk(r)
         self.assertNotIn("Traceback", r.stderr)
+
+    def test_check_override_installs_without_broken_env_script(self):
+        # Notweg mit Lockdatei: Auch die Installation darf bei --check weder env.sh noch
+        # config.sh nutzen, sonst blockiert ein kaputtes env.sh den Debug-Worktree.
+        p = self.project(check='CHECK_TEST="true"\nSLICKRAILS_EXTRA_PATH="unbalanced')
+        p.write(".slickrails/env.sh", "slickrails_path() {\n")  # Syntaxfehler
+        p.write("package-lock.json", "{}\n")
+        p.git(p.main, "add", ".slickrails", "package-lock.json")
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "broken env script with lockfile")
+        p.git(p.main, "push", "-q", "origin", "main")
+        p.write("npm", '#!/bin/sh\necho "$@" > npm-aufruf.txt\n', mode=0o755, base=p.bin)
+        r = p.run("add", "debug-install", "--no-compare", "--check", "true")
+        self.assertOk(r)
+        with open(os.path.join(p.wt("debug-install"), "npm-aufruf.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "ci")
 
     def test_config_that_is_not_utf8_fails_clearly(self):
         p = self.project()
@@ -540,6 +586,50 @@ class WorktreeTest(unittest.TestCase):
         self.assertOk(r)
         with open(os.path.join(p.wt("ex-14"), "npm-aufruf.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read().strip(), "ci")
+
+    def project_with_extra_tool(self, env_script=None):
+        """Projekt mit pnpm-Lockdatei; pnpm und slickfab-extra-tool gibt es nur in
+        SLICKRAILS_EXTRA_PATH (.tools-extra), optional mit env.sh."""
+        p = self.project(check='CHECK_TEST="python3 -m unittest discover -s tests"\n'
+                               'SLICKRAILS_EXTRA_PATH=".tools-extra"')
+        p.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+        p.write(".tools-extra/pnpm", '#!/bin/sh\necho "$@" > pnpm-aufruf.txt\n', mode=0o755)
+        p.write(".tools-extra/slickfab-extra-tool", '#!/bin/sh\necho "$@" > extra-aufruf.txt\n', mode=0o755)
+        files = ["pnpm-lock.yaml", ".tools-extra"]
+        if env_script is not None:
+            p.write(".slickrails/env.sh", env_script)
+            files.append(".slickrails/env.sh")
+        p.git(p.main, "add", *files)
+        p.git(p.main, "commit", "-q", "--no-verify", "-m", "pnpm via extra path")
+        p.git(p.main, "push", "-q", "origin", "main")
+        return p
+
+    def test_install_finds_tool_only_reachable_through_extra_path(self):
+        env_script = ('slickrails_path() { PATH="$SLICKRAILS_EXTRA_PATH:$PATH"; export PATH; }\n')
+        for name, script in (("with-env", env_script), ("without-env", None)):
+            with self.subTest(env_script=name):
+                p = self.project_with_extra_tool(script)
+                r = p.run("add", name)
+                self.assertOk(r)
+                with open(os.path.join(p.wt(name), "pnpm-aufruf.txt"), encoding="utf-8") as f:
+                    self.assertEqual(f.read().strip(), "install --frozen-lockfile")
+
+    def test_install_override_uses_extra_path_only_when_config_is_read(self):
+        p = self.project_with_extra_tool()
+        self.assertOk(p.run("add", "with-config", "--install", "slickfab-extra-tool los"))
+        with open(os.path.join(p.wt("with-config"), "extra-aufruf.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "los")
+        # --check: config.sh bleibt ungelesen, also auch kein PATH-Zusatz für die Installation
+        r = p.run("add", "with-check", "--no-compare", "--check", "true",
+                  "--install", "slickfab-extra-tool los")
+        self.assertFails(r, "Installation fehlgeschlagen")
+        self.assertNoTrace(p, "with-check")
+
+    def test_install_fails_when_env_script_exits_zero(self):
+        p = self.project_with_extra_tool("exit 0\n")
+        r = p.run("add", "env-exit")
+        self.assertFails(r, "Installation fehlgeschlagen", "env.sh")
+        self.assertNoTrace(p, "env-exit")
 
     def test_relative_root_resolves_from_caller_directory(self):
         p = self.project()

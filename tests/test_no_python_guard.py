@@ -10,8 +10,8 @@ import os
 import shutil
 import subprocess
 import sys
+import signal
 import tempfile
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,11 +31,11 @@ def group(guard):
     return found[0]
 
 
-def bin_dir(tc, python3=None, tools=("sh", "cat", "sed")):
-    """Ordner mit sh, cat und sed (oder `tools`); python3 nur, wenn als Skriptinhalt angegeben."""
+def bin_dir(tc, python3=None):
+    """Ordner mit sh, cat und sed; python3 nur, wenn als Skriptinhalt angegeben."""
     d = tempfile.mkdtemp()
     tc.addCleanup(shutil.rmtree, d)
-    for tool in tools:
+    for tool in ("sh", "cat", "sed"):
         os.symlink(shutil.which(tool), os.path.join(d, tool))
     if python3 is not None:
         p = os.path.join(d, "python3")
@@ -43,6 +43,20 @@ def bin_dir(tc, python3=None, tools=("sh", "cat", "sed")):
             f.write("#!/bin/sh\n" + python3)
         os.chmod(p, 0o755)
     return d
+
+
+def kill_listed(pidfile):
+    """Beendet die Prozesse, deren PIDs in pidfile stehen (Aufräumen nach einem Test)."""
+    try:
+        with open(pidfile, encoding="utf-8") as f:
+            pids = [int(line) for line in f if line.strip()]
+    except OSError:
+        return
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def event(agent_type, tool="Bash"):
@@ -80,7 +94,7 @@ class WithoutPython(unittest.TestCase):
         path = bin_dir(self)
         for guard, (roles, tools) in GROUPS.items():
             for role in roles:
-                for tool in tools:
+                for tool in ("sh", "cat", "sed"):
                     with self.subTest(guard=guard, role=role, tool=tool):
                         results = run_group(self, guard, event(role, tool), path)
                         self.assertTrue(all(code == 0 for code, _ in results), results)
@@ -151,28 +165,42 @@ class OldOrBrokenPython(unittest.TestCase):
             with self.subTest(guard=guard):
                 self.assertTrue(denied(run_group(self, guard, event(roles[0]), path)))
 
-    def test_hanging_python3_is_denied_before_the_hook_timeout(self):
-        # Ein python3, das beim Start hängt (z. B. ein Versionsmanager-Shim): Der Rückfall wartet
-        # höchstens 5 s und lehnt dann ab, statt in den Hook-Timeout von 10 s zu laufen.
-        path = bin_dir(self, python3="sleep 20\n", tools=("sh", "cat", "sed", "sleep"))
-        self.assertEqual(group("role_bash_guard.py")["hooks"][1]["timeout"], 10)
-        for guard, (roles, _) in GROUPS.items():
-            with self.subTest(guard=guard):
-                start = time.monotonic()
-                code, out = fallback(self, guard, event(roles[0]), path)
-                elapsed = time.monotonic() - start
-                self.assertTrue(denied([(code, out)]), out)
-                self.assertLess(elapsed, 8, "Rückfall wartete %.1f s" % elapsed)
+    def fake_sleep(self, path, body):
+        """Legt ein unechtes sleep in den PATH-Ordner; `body` sieht $1 und $SLEEP (das echte)."""
+        f = os.path.join(path, "sleep")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\nSLEEP='%s'\n%s" % (shutil.which("sleep"), body))
+        os.chmod(f, 0o755)
 
-    def test_python3_with_sleep_available_is_not_cut_off(self):
-        # Mit dem Wachhund (sleep im PATH): ein schnelles python3 bleibt ohne Ablehnung,
-        # und der Hook endet sofort, ohne auf den Wachhund zu warten.
-        path = bin_dir(self, python3="cat >/dev/null\nexit 0\n", tools=("sh", "cat", "sed", "sleep"))
+    def test_hanging_python3_is_denied_by_the_watchdog(self):
+        # Ein python3, das beim Start hängt (z. B. ein Versionsmanager-Shim). Das unechte sleep
+        # des Wachhunds kehrt sofort zurück: Der Rückfall muss python3 dann beenden und
+        # ablehnen, statt auf es zu warten. Die Wartezeit des Wachhunds liegt unter dem
+        # Hook-Timeout.
+        args = os.path.join(tempfile.mkdtemp(), "sleep-args")
+        self.addCleanup(shutil.rmtree, os.path.dirname(args))
+        path = bin_dir(self, python3="exec '%s' 20\n" % shutil.which("sleep"))
+        self.fake_sleep(path, 'echo "$1" > \'%s\'\n' % args)
         for guard, (roles, _) in GROUPS.items():
             with self.subTest(guard=guard):
-                start = time.monotonic()
+                code, out = fallback(self, guard, event(roles[0]), path)
+                self.assertTrue(denied([(code, out)]), out)
+                with open(args, encoding="utf-8") as f:
+                    wait = int(f.read().strip())
+                hook, = [c for c in group(guard)["hooks"] if "no_python_guard.sh" in c["command"]]
+                self.assertLess(wait, hook["timeout"])
+
+    def test_python3_with_watchdog_is_not_cut_off_and_not_waited_for(self):
+        # Ein schnelles python3 mit Wachhund: keine Ablehnung, und der Hook kehrt zurück,
+        # während das sleep des Wachhunds noch läuft (er wartet nicht auf ihn).
+        pids = os.path.join(tempfile.mkdtemp(), "sleep-pids")
+        self.addCleanup(shutil.rmtree, os.path.dirname(pids))
+        self.addCleanup(kill_listed, pids)
+        path = bin_dir(self, python3="cat >/dev/null\nexit 0\n")
+        self.fake_sleep(path, 'echo $$ >> \'%s\'\nexec "$SLEEP" 60\n' % pids)
+        for guard, (roles, _) in GROUPS.items():
+            with self.subTest(guard=guard):
                 self.assertEqual(fallback(self, guard, event(roles[0]), path), (0, ""))
-                self.assertLess(time.monotonic() - start, 3)
 
     def test_working_python3_leaves_the_decision_to_the_guard(self):
         # Ein python3, das die Versionsprüfung besteht und sonst nichts tut: kein deny vom Rückfall.

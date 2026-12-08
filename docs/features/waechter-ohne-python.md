@@ -59,5 +59,5 @@ Zweite Runde (mehrzeiliges JSON, erster Treffer, hängendes python3), gegen Comm
 
 - 2026-12-08: angelegt (Erstlauf-Befunde 1–4).
 - 2026-12-08 (Nachbefunde Codex-Review):
-  - Symptom: Bei mehrzeiligem JSON (Schlüssel und Wert auf verschiedenen Zeilen) blieb `agent_type` leer, und der Rückfall ließ durch; bei zwei Treffern zählte der letzte. Ursache: `sed` las zeilenweise und gierig. Fix: Zeilen verbinden, ersten Schlüssel nehmen. Tests: `test_key_and_value_on_separate_lines_are_read`, `test_first_agent_type_counts`.
-  - Symptom: Hing python3 beim Start, liefen beide Hooks in den Timeout, und Claude Code ließ den Aufruf durch. Fix: Wachhund nach 5 s. Tests: `test_hanging_python3_is_denied_before_the_hook_timeout`, `test_python3_with_sleep_available_is_not_cut_off`.
+  - Symptom: Bei mehrzeiligem JSON (Schlüssel und Wert auf verschiedenen Zeilen) blieb `agent_type` leer, und der Rückfall ließ durch; bei zwei Treffern zählte der letzte. Ursache: `sed` las zeilenweise und gierig. Fix: Zeilen verbinden, ersten Schlüssel nehmen. Tests: `test_key_and_value_on_separate_lines_are_read`, `test_first_agent_type_counts`, `test_text_value_agent_type_does_not_hide_the_key`.
+  - Symptom: Hing python3 beim Start, liefen beide Hooks in den Timeout, und Claude Code ließ den Aufruf durch. Fix: Wachhund nach 5 s. Tests: `test_hanging_python3_is_denied_by_the_watchdog`, `test_python3_with_watchdog_is_not_cut_off_and_not_waited_for` (ereignisbasiert über ein unechtes `sleep`, ohne Zeitmessung).

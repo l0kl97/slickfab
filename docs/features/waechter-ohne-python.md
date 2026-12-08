@@ -44,6 +44,11 @@ Betroffenes Verhalten, festgehalten gegen den unveränderten Stand (Commit 63d60
 
 Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
 
+Zweite Runde (mehrzeiliges JSON, erster Treffer, hängendes python3), gegen Commit 9369140:
+
+- `hooks/no_python_guard.sh` → `tests/test_no_python_guard.py` (alle Klassen).
+- Befehl: `cd tests && python3 -m unittest test_no_python_guard` (zusammen mit den Tests aus `slickfab-worktree.md`: `Ran 17 tests … OK`).
+
 ## Grenzen & offene Punkte
 
 - Der Rückfall braucht `sh`, `cat` und `sed` im PATH. Fehlen auch die, ist der Hook still aus wie vorher.

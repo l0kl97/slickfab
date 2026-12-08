@@ -50,6 +50,16 @@ Ist die Baseline rot, bricht `add` ab: Ein Umsetzer startet nie auf kaputtem Sta
    ```
    Protokoll 2026-11-24: `add` grün, `.env` kopiert, `core.hooksPath = .githooks`, „Testanzahl: Worktree 24, Haupt-Checkout 24“; doppeltes `add` und zweites `rm` mit klarer Meldung; danach nur noch der Haupt-Checkout in `git worktree list`.
 
+## Charakterisierung (PATH-Aufbau vor der Installation, env.sh mit Exit 0)
+
+Betroffenes Verhalten, festgehalten gegen den unveränderten Stand (Commit 9369140):
+
+- `run_check` (PATH über `.slickrails/env.sh`, `SLICKRAILS_EXTRA_PATH`, `--check` ohne PATH-Aufbau) → `test_worktree.WorktreeTest`: `test_add_passes_checks_to_env_script_in_each_checkout`, `test_add_prepends_literal_extra_path_without_env_script`, `test_add_keeps_path_when_extra_path_is_explicitly_empty`, `test_check_override_ignores_broken_config_and_env_script`, `test_add_red_baseline_fails_clearly_and_leaves_nothing`.
+- `install` (Lockdatei, `--install`, Fehler, Zeitgrenze) → `test_install_detected_from_lockfile`, `test_failing_install_fails_and_cleans_up`, `test_install_timeout_fails_and_cleans_up`.
+- Befehl (zusammen mit `test_no_python_guard`, siehe `waechter-ohne-python.md`): `cd tests && python3 -m unittest test_no_python_guard test_worktree.WorktreeTest.<die acht Tests oben>` → `Ran 17 tests … OK`.
+
+Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
+
 ## Grenzen & offene Punkte
 
 - Die Erkennung übersprungener Tests braucht eine Testanzahl in der Ausgabe. Verrät die Ausgabe keine Zahl (z. B. `go test` ohne `-v`), gibt `add` eine WARNUNG aus und vergleicht nicht.

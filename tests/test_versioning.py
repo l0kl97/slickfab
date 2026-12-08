@@ -12,6 +12,8 @@ zwischengespeicherte Fassung, auch bei neuen Commits. Darum gilt:
 - `docs/releasing.md` ist die Checkliste für ein Release.
 - Beide READMEs erklären im Abschnitt Update, wie Nutzer ein Update holen und
   wie sie Auto-Update einschalten.
+- Die Installationsbefehle stimmen in beiden READMEs und der Betriebsarten-Doku
+  überein. Beide READMEs zeigen früh die Voraussetzungen und danach die Installation.
 """
 import json
 import os
@@ -249,6 +251,47 @@ def section(text, heading):
         return None
     end = next((i for i in heads if i > start), len(lines))
     return "".join(lines[start:end])
+
+
+class ReadmeInstallTest(unittest.TestCase):
+    def test_all_documented_install_commands_match(self):
+        expected = {
+            "claude plugin marketplace add l0kl97/slickfab",
+            "claude plugin install slickfab@slickfab",
+        }
+        command = re.compile(r"\bclaude plugin (?:marketplace add|install)\b[^`\r\n]*")
+        for rel in ("README.md", "README.de.md", "docs/operating-modes.md"):
+            with self.subTest(file=rel):
+                actual = {match.strip() for match in command.findall(read(rel))}
+                self.assertEqual(actual, expected,
+                                 f"{rel}: unexpected {sorted(actual - expected)}, "
+                                 f"missing {sorted(expected - actual)}")
+
+    def test_readmes_show_requirements_early_and_install_before_slickrails(self):
+        cases = (
+            ("README.md", "## Install", "Mode | What you need", ("Manual", "Assisted", "Autopilot")),
+            ("README.de.md", "## Installieren", "Modus | Was du brauchst", ("Hand", "Assistiert", "Autopilot")),
+        )
+        for rel, heading, header, modes in cases:
+            text = read(rel)
+            with self.subTest(file=rel, check="requirements table"):
+                intro = re.split(r"^## ", without_code_blocks(text), maxsplit=1, flags=re.M)[0]
+                table = re.search(rf"^\| {re.escape(header)} \|\n"
+                                  r"\| *:?-+:? *\| *:?-+:? *\|\n((?:\|[^\n]+\|\n)+)", intro, re.M)
+                self.assertIsNotNone(table, "requirements table missing before the first section")
+                rows = re.findall(r"^\| ([^|]+?) \| [^|\n]+ \|$", table[1], re.M)
+                self.assertCountEqual(rows, modes)
+
+            with self.subTest(file=rel, check="installation order"):
+                lines = text.splitlines()
+                install = [i for i, (line, code) in enumerate(zip(lines, in_code_block(lines)))
+                           if not code and line == heading]
+                slickrails = [i for i, (line, code) in enumerate(zip(lines, in_code_block(lines)))
+                              if code and line.strip() == "slickrails init"]
+                self.assertEqual(len(install), 1, f"expected one {heading} heading")
+                self.assertTrue(slickrails, "slickrails init example missing")
+                self.assertLess(install[0], min(slickrails),
+                                f"{heading} must precede the slickrails init example")
 
 
 class ReadmeUpdateTest(unittest.TestCase):

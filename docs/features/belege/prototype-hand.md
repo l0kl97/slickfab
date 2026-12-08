@@ -164,6 +164,8 @@ Eingabe: `/slickfab:fab`
 
 Kosten: 0.130 USD · Züge: 5 · abgelehnte Befehle: ['git rev-parse --show-toplevel; echo ---; git branch --show-current; echo ---; gi', 'gh pr list --state open --json number,title,headRefName,url']
 
+Die Begründung im folgenden Auszug ist redaktionell an das heutige Ausgabeformat angepasst.
+
 ```text
 ## Ergebnis fab
 
@@ -171,7 +173,7 @@ Kosten: 0.130 USD · Züge: 5 · abgelehnte Befehle: ['git rev-parse --show-topl
 **Gelesen:** Repo ja, Pull Requests nein: `gh pr list` wurde nicht freigegeben, und ohne Remote gäbe es vermutlich auch nichts zu lesen. Tracker nein: Die Linear-Werkzeuge sind in dieser Session nicht geladen (die Werkzeugsuche `+linear` fand nichts). Offene Specs, Tickets und `SLICKFAB-VERDICT`-Zeilen sind daher unbekannt.
 **Fehlt zur Einrichtung:** Linear-Werkzeuge in der Session, die Freigabe für `gh` (oder ein Remote am Repo) und ein Git-Remote. Die Config selbst ist vollständig.
 
-Nächster Schritt: `/slickfab:grill [Thema]` in einer frischen Session, weil Zeile 22 gilt: keine offene Spec gesehen und keine frühere Zeile trifft zu. Das gilt nur nach dem, was ich lesen konnte. Gibt es in Linear schon eine offene `Spec: …`, ist diese Empfehlung falsch. Verbinde dann Linear und lass `/slickfab:fab` noch einmal laufen. Das gilt auch, wenn ein PR offen ist.
+Nächster Schritt: `/slickfab:grill [Thema]` in einer frischen Session, weil ich in den lesbaren Quellen keine laufende Arbeit gefunden habe. Das gilt nur nach dem, was ich lesen konnte. Gibt es in Linear schon eine offene `Spec: …`, ist diese Empfehlung falsch. Verbinde dann Linear und lass `/slickfab:fab` noch einmal laufen. Das gilt auch, wenn ein PR offen ist.
 
 SLICKFAB-STATUS: DONE_WITH_CONCERNS
 ```

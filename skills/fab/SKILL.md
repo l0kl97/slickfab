@@ -33,7 +33,7 @@ Read-only commands only, each with its result recorded:
 - Whether `.slickfab/config` exists and has the required values (format in the contract), and whether `.slickrails/config.sh` exists. You read both as text.
 - Open pull requests with `gh pr list --state open --json number,title,headRefName,headRefOid,url`. For every PR that names a ticket (ticket ID in the title or branch name), you read with `gh pr view <PR> --json comments,reviews` the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its `Checked at commit`; a verdict line in any other comment does not count.
 
-If a command fails (not a Git repo, `gh` missing or not logged in, no remote), you record that as a gap with the error message and carry on with the rest. What you could not read counts as unknown, not as empty.
+If the repo has no GitHub remote, skip the PR lookup and report missing setup. If a command fails (for example `git status` fails or `gh` cannot read PRs for a configured remote), record the error message under “Read” and carry on. What you could not read counts as unknown, not as empty.
 <!-- /regel:repo-lesen -->
 
 <!-- regel:tracker-lesen -->
@@ -45,7 +45,7 @@ Only if `.slickfab/config` is complete and the tracker is reachable (the session
 - “blocked by” relations,
 - the comments from `challenge`, `verify` (with status `bestanden` (passed), `Lücken gefunden` (gaps found) or `Mensch nötig` (human needed)), handoffs (`handoff`), results of `tickets` (first line `## Ergebnis tickets` or `## Ergebnis tickets (abort)`) and revisions of the spec (first line `## Spec überarbeitet`), each with its time and its last marker line.
 
-If the configuration is missing or the tracker is unreachable, you do not read it and guess nothing about it: no spec, no ticket and no status you have not seen. You then decide only with what the repo and the conversation show, and name under “Missing for setup” what is missing. You do not abort.
+If `.slickfab/config` is absent, skip the tracker and report missing setup. If it exists but is invalid, or the configured tracker is unreachable, report the error and continue without tracker data. In either case, decide only with what the repo and the conversation show. Unseen specs, tickets and statuses stay unknown. You do not abort.
 <!-- /regel:tracker-lesen -->
 
 <!-- regel:entscheiden -->
@@ -81,7 +81,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 
 “Closed” means `Done`, `Canceled` or `Duplicate` (status flow in the tracker contract). “New commits after it” means: the PR's head commit (`headRefOid`) is not the `Checked at commit` of the last verdict. This also applies after a rebase or a force push, because no review has seen the new state yet.
 
-Rows that need the tracker you do not check without the tracker; they then count as not applicable, and you say so. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID. If you reach row 22 without the tracker, you add that open specs are unknown.
+Rows that need the tracker count as not applicable without it. Tell the user which tracker information you could not check. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID. If you reach row 22 without the tracker, you add that open specs are unknown.
 <!-- /regel:entscheiden -->
 
 <!-- regel:kontext -->
@@ -191,18 +191,22 @@ Answer in the user's language.
 
 **State:** <one to three sentences, each with a source: issue link, PR link or command>
 **Read:** repo <yes|no: reason>, pull requests <yes|no: reason>, tracker <yes|no: reason>
-**Missing for setup:** <e.g. `.slickfab/config` with TRACKER, TRACKER_TEAM, TRACKER_PROJECT (proposal below), Linear tools, `gh` login> or “nothing”
+**Missing for setup:** <e.g. `.slickfab/config` with TRACKER, TRACKER_TEAM, TRACKER_PROJECT (proposal below), a GitHub remote> or “nothing”
 
-Nächster Schritt: `/slickfab:<step> <argument>` in <this conversation|a fresh session>, because <row of the table>
+Nächster Schritt: `/slickfab:<step> <argument>` in <this conversation|a fresh session>, because <reason in plain words>
 
 SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT>
 ```
+
+In the user-facing result, explain the facts behind the next step in plain words, for example “because the ticket is approved and has no open blockers.” Never mention row numbers or the decision table, including the word "table" or its translation when referring to the decision rules.
 
 In the `.slickfab/config` proposal, use only values you have seen in this repo (its files or Git remote) or in the tracker. Treat any value known only from conversation context, memory, or global instructions outside this repo as unseen. Use an angle-bracket placeholder for every unseen value, for example `TRACKER_TEAM="<team name or key in Linear>"`.
 
 If `.slickrails/config.sh` does not exist, add under “Missing for setup” this one sentence: “slickrails is missing: `slickrails init` adds git hooks and a Stop gate that run the check commands mechanically, instead of leaving them to the agent.” If `.slickrails/config.sh` exists, leave the sentence out. The sentence is a recommendation; on its own it does not change the status.
 
-`DONE` if everything could be read; `DONE_WITH_CONCERNS` if something was unreadable and the recommendation therefore rests only on the rest; `NEEDS_CONTEXT` if two paths fit equally well and only the human can choose (then name both) or row 17, 19 or 23 applies. If the next move is a decision by the human (rows 2, 7, 8, 11, 15, 16, 17, 19), it stands in the line `Nächster Schritt` instead of a command; for row 23, that line states what you cannot place. The line is never missing.
+Use `NEEDS_CONTEXT` if two paths fit equally well and only the human can choose (then name both) or row 17, 19 or 23 applies. Otherwise, use `DONE` if the report is complete and there are no read failures or contradictions, including when the only gaps are missing setup (no `.slickfab/config`, no GitHub remote, or no `.slickrails/config.sh`). Use `DONE_WITH_CONCERNS` only for a read failure of the repo or a configured component, or for a contradiction. Examples include an unreachable configured tracker, an invalid existing configuration, and two conflicting statuses. State the problem in the report.
+
+If the next move is a decision by the human (rows 2, 7, 8, 11, 15, 16, 17, 19), it stands in the line `Nächster Schritt` instead of a command; for row 23, that line states what you cannot place. The line is never missing.
 <!-- /regel:ergebnis -->
 
 ## Nächster Schritt

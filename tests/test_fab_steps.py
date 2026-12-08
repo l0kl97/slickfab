@@ -525,6 +525,48 @@ class ConfigProposalTest(unittest.TestCase):
                       '`TRACKER_TEAM="<team name or key in Linear>"`.', self.result)
 
 
+class FabResultTest(unittest.TestCase):
+    def setUp(self):
+        self.text = read(os.path.join(ROOT, FAB))
+        self.result = block(self.text, "regel:ergebnis")
+
+    def test_next_step_template_requires_reason_in_plain_words(self):
+        template = self.result.split("```")[1]
+        next_step = next(line for line in template.splitlines() if line.startswith("Nächster Schritt:"))
+        self.assertNotIn("because <row of the table>", next_step)
+        self.assertIn("because <reason in plain words>", next_step)
+
+    def test_user_facing_result_keeps_decision_references_internal(self):
+        self.assertIn("In the user-facing result, explain the facts behind the next step in plain words",
+                      self.result)
+        self.assertIn('Never mention row numbers or the decision table, including the word "table" '
+                      'or its translation when referring to the decision rules.', self.result)
+
+    def test_complete_result_with_only_setup_missing_is_done(self):
+        self.assertIn("`DONE` if the report is complete and there are no read failures or contradictions, "
+                      "including when the only gaps are missing setup", self.result)
+        for missing in ("no `.slickfab/config`", "no GitHub remote", "no `.slickrails/config.sh`"):
+            with self.subTest(missing=missing):
+                self.assertIn(missing, self.result)
+
+    def test_concerns_require_a_real_read_failure_or_contradiction(self):
+        self.assertIn("`DONE_WITH_CONCERNS` only for a read failure of the repo or a configured "
+                      "component, or for a contradiction", self.result)
+        for concern in ("an unreachable configured tracker", "an invalid existing configuration",
+                        "two conflicting statuses"):
+            with self.subTest(concern=concern):
+                self.assertIn(concern, self.result)
+
+    def test_tracker_and_pr_reads_distinguish_missing_setup_from_failure(self):
+        tracker = block(self.text, "regel:tracker-lesen")
+        self.assertIn("If `.slickfab/config` is absent, skip the tracker and report missing setup.", tracker)
+        self.assertIn("If it exists but is invalid, or the configured tracker is unreachable, "
+                      "report the error and continue without tracker data.", tracker)
+        self.assertIn("You do not abort.", tracker)
+        repo = block(self.text, "regel:repo-lesen")
+        self.assertIn("If the repo has no GitHub remote, skip the PR lookup and report missing setup.", repo)
+
+
 class ManualModeWithoutDeadEndsTest(unittest.TestCase):
     """Handbetrieb ohne Sackgassen: fab muss frische Verdicts am geprüften Commit erkennen,
     eine überarbeitete Spec nach jedem challenge-Urteil neu prüfen lassen, eine abgebrochene

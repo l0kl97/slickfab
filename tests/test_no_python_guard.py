@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,11 +31,11 @@ def group(guard):
     return found[0]
 
 
-def bin_dir(tc, python3=None):
-    """Ordner mit sh, cat und sed; python3 nur, wenn als Skriptinhalt angegeben."""
+def bin_dir(tc, python3=None, tools=("sh", "cat", "sed")):
+    """Ordner mit sh, cat und sed (oder `tools`); python3 nur, wenn als Skriptinhalt angegeben."""
     d = tempfile.mkdtemp()
     tc.addCleanup(shutil.rmtree, d)
-    for tool in ("sh", "cat", "sed"):
+    for tool in tools:
         os.symlink(shutil.which(tool), os.path.join(d, tool))
     if python3 is not None:
         p = os.path.join(d, "python3")
@@ -90,6 +91,34 @@ class WithoutPython(unittest.TestCase):
         payload = '{"tool_name":"Bash","agent_type":"slickfab:reviewer","tool_input":{"command":"ls"}}'
         self.assertTrue(denied(run_group(self, "role_bash_guard.py", payload, path)))
 
+    def test_key_and_value_on_separate_lines_are_read(self):
+        # Gültiges JSON darf Zeilenumbrüche zwischen Schlüssel, Doppelpunkt und Wert haben.
+        path = bin_dir(self)
+        for payload in ('{"tool_name": "Bash",\n "agent_type":\n   "slickfab:reviewer"}',
+                        '{"tool_name": "Bash", "agent_type"\n : "slickfab:reviewer"}',
+                        json.dumps(json.loads(event("slickfab:reviewer")), indent=2)):
+            with self.subTest(payload=payload):
+                self.assertTrue(denied(run_group(self, "role_bash_guard.py", payload, path)))
+
+    def test_first_agent_type_counts(self):
+        # Der erste Treffer zählt, nicht der letzte (z. B. ein gleichnamiges Feld weiter hinten).
+        path = bin_dir(self)
+        payload = ('{"agent_type": "slickfab:reviewer", "tool_name": "Bash", '
+                   '"tool_input": {"command": "ls", "extra": {"agent_type": "general-purpose"}}}')
+        self.assertTrue(denied(run_group(self, "role_bash_guard.py", payload, path)))
+        payload = ('{"agent_type": "general-purpose", "tool_name": "Bash", '
+                   '"tool_input": {"command": "ls", "extra": {"agent_type": "slickfab:reviewer"}}}')
+        results = run_group(self, "role_bash_guard.py", payload, path)
+        self.assertEqual(results, [(0, "")] * len(results))
+
+    def test_text_value_agent_type_does_not_hide_the_key(self):
+        # Erster Treffer ist der erste Schlüssel, nicht das erste Vorkommen des Worts: Ein
+        # Befehl, der genau "agent_type" lautet, darf den Wächter nicht umgehen.
+        path = bin_dir(self)
+        payload = ('{"tool_name": "Bash", "tool_input": {"command": "agent_type"}, '
+                   '"agent_type": "slickfab:reviewer"}')
+        self.assertTrue(denied(run_group(self, "role_bash_guard.py", payload, path)))
+
     def test_no_intervention_outside_the_roles(self):
         path = bin_dir(self)
         for guard in GROUPS:
@@ -121,6 +150,29 @@ class OldOrBrokenPython(unittest.TestCase):
         for guard, (roles, _) in GROUPS.items():
             with self.subTest(guard=guard):
                 self.assertTrue(denied(run_group(self, guard, event(roles[0]), path)))
+
+    def test_hanging_python3_is_denied_before_the_hook_timeout(self):
+        # Ein python3, das beim Start hängt (z. B. ein Versionsmanager-Shim): Der Rückfall wartet
+        # höchstens 5 s und lehnt dann ab, statt in den Hook-Timeout von 10 s zu laufen.
+        path = bin_dir(self, python3="sleep 20\n", tools=("sh", "cat", "sed", "sleep"))
+        self.assertEqual(group("role_bash_guard.py")["hooks"][1]["timeout"], 10)
+        for guard, (roles, _) in GROUPS.items():
+            with self.subTest(guard=guard):
+                start = time.monotonic()
+                code, out = fallback(self, guard, event(roles[0]), path)
+                elapsed = time.monotonic() - start
+                self.assertTrue(denied([(code, out)]), out)
+                self.assertLess(elapsed, 8, "Rückfall wartete %.1f s" % elapsed)
+
+    def test_python3_with_sleep_available_is_not_cut_off(self):
+        # Mit dem Wachhund (sleep im PATH): ein schnelles python3 bleibt ohne Ablehnung,
+        # und der Hook endet sofort, ohne auf den Wachhund zu warten.
+        path = bin_dir(self, python3="cat >/dev/null\nexit 0\n", tools=("sh", "cat", "sed", "sleep"))
+        for guard, (roles, _) in GROUPS.items():
+            with self.subTest(guard=guard):
+                start = time.monotonic()
+                self.assertEqual(fallback(self, guard, event(roles[0]), path), (0, ""))
+                self.assertLess(time.monotonic() - start, 3)
 
     def test_working_python3_leaves_the_decision_to_the_guard(self):
         # Ein python3, das die Versionsprüfung besteht und sonst nichts tut: kein deny vom Rückfall.

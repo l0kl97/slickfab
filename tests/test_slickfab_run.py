@@ -113,6 +113,10 @@ def gone(pid):
     return False
 
 
+NO_SIZE = "slickfab-run: keine Größe für den Umsetzer (--size S|M|L fehlt), falle auf Opus zurück"
+MECH_OFF = "slickfab-run: Bahn mech ist aus (Schalter lane_mech), Modell nach Größe"
+
+
 def labels(argv):
     return [argv[i + 1] for i, a in enumerate(argv) if a == "--label"]
 
@@ -131,6 +135,8 @@ class SlickfabRun(unittest.TestCase):
             "studio.role=implementer", "studio.issue=EX-126", "herdr.space=sp1", "slickfab.dispatch=1"]))
         self.assertEqual(argv[-6:-1], ["claude", "--agent", "slickfab:implementer", "--model", "opus"])
         self.assertEqual(argv[-1], "## Auftrag\nBaue EX-126.")
+        # Umsetzer ohne Größe: startet trotzdem, mit Opus, und sagt warum (Entscheidung am Ticket)
+        self.assertIn(NO_SIZE + "\n", res.stderr)
 
     def test_without_issue_and_space_only_role_and_dispatch(self):
         e = Env(self)
@@ -148,6 +154,75 @@ class SlickfabRun(unittest.TestCase):
                 argv = e.call()
                 self.assertEqual(argv[argv.index("--model") + 1], "opus")
                 self.assertEqual(argv.count("--model"), 1)
+
+    def model_of(self, e, args, role="implementer"):
+        res = e.run(args + [role, "n1", e.work, "-", "Auftrag.", "EX-1"])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        argv = e.call()
+        self.assertEqual(argv.count("--model"), 1)
+        return argv[argv.index("--model") + 1], res.stderr
+
+    def test_size_picks_implementer_model_from_table(self):
+        e = Env(self)
+        for size, model in (("S", "sonnet"), ("M", "opus"), ("L", "opus")):
+            with self.subTest(size=size):
+                got, err = self.model_of(e, ["--size", size])
+                self.assertEqual(got, model)
+                self.assertNotIn(NO_SIZE, err)
+                self.assertIn("starte implementer als n1 (Modell %s)" % model, err)
+
+    def test_fast_lane_picks_sonnet_for_implementer_and_opus_for_reviewer(self):
+        e = Env(self)
+        self.assertEqual(self.model_of(e, ["--size", "S", "--lane", "fast"])[0], "sonnet")
+        self.assertEqual(self.model_of(e, ["--lane", "fast", "--size", "M"])[0], "sonnet")
+        self.assertEqual(self.model_of(e, ["--size", "S", "--lane", "fast"], "reviewer")[0], "opus")
+
+    def test_mech_lane_is_off_and_says_so(self):
+        e = Env(self)
+        got, err = self.model_of(e, ["--size", "S", "--lane", "mech"])
+        self.assertEqual(got, "sonnet")
+        self.assertIn(MECH_OFF + "\n", err)
+        got, err = self.model_of(e, ["--size", "S", "--lane", "fast"])
+        self.assertNotIn("lane_mech", err)
+
+    def test_other_roles_ignore_size_and_lane(self):
+        e = Env(self)
+        for role in ("reviewer", "planner", "challenger", "verifier", "debugger", "retro"):
+            with self.subTest(role=role):
+                got, err = self.model_of(e, ["--size", "S", "--lane", "fast"], role)
+                self.assertEqual(got, "opus")
+                got, err = self.model_of(e, [], role)
+                self.assertEqual(got, "opus")
+                self.assertNotIn(NO_SIZE, err)
+
+    def test_model_option_overrides_table_without_size_warning(self):
+        e = Env(self)
+        got, err = self.model_of(e, ["--model", "haiku", "--size", "M", "--lane", "fast"])
+        self.assertEqual(got, "haiku")
+        got, err = self.model_of(e, ["--model", "sonnet"])
+        self.assertEqual(got, "sonnet")
+        self.assertNotIn(NO_SIZE, err)
+
+    def test_invalid_size_or_lane_is_refused_before_hc(self):
+        e = Env(self)
+        for args, reason in ((["--size", "XL"], "ungültige Größe 'XL' (erlaubt: S, M, L)"),
+                             (["--size", "s"], "ungültige Größe 's' (erlaubt: S, M, L)"),
+                             (["--size", ""], "ungültige Größe '' (erlaubt: S, M, L)"),
+                             (["--lane", "lane:fast"], "ungültige Bahn 'lane:fast' (erlaubt: fast, mech)"),
+                             (["--lane", "slow", "--size", "S"], "ungültige Bahn 'slow' (erlaubt: fast, mech)"),
+                             (["--size"], "--size ohne Wert"), (["--lane"], "--lane ohne Wert")):
+            with self.subTest(args=args):
+                # Ohne Wert steht die Option als letztes Wort da; sonst folgt ein gültiger Aufruf
+                res = e.run(args if len(args) == 1 else args + ["implementer", "n1", e.work, "-", "x"])
+                self.assert_refused(e, res, 2, "slickfab-run: " + reason + "\n", "usage")
+                self.assertFalse(os.path.exists(e.log), args)
+
+    def test_size_or_lane_twice_is_refused(self):
+        e = Env(self)
+        for args in (["--size", "S", "--size", "M"], ["--lane", "fast", "--lane", "fast"]):
+            res = e.run(args + ["implementer", "n1", e.work, "-", "x"])
+            self.assert_refused(e, res, 2, "usage")
+            self.assertFalse(os.path.exists(e.log), args)
 
     def test_model_option_overrides_role_model(self):
         e = Env(self)
@@ -242,13 +317,23 @@ class SlickfabRun(unittest.TestCase):
         return agents
 
     def test_other_agents_folder(self):
+        # Entscheidung am Ticket: Das Modell kommt nur aus der Modelltabelle, model in der Hülle zählt nicht.
+        # Dass der fremde Ordner gelesen wird, belegt die Hülle, die nur dort liegt (nur dort kaputt).
         e = Env(self)
         agents = self.copy_agents(e, "debugger", "model: opus\n", "model: sonnet\n")
         for args in (["--agents", agents], ["--agents", agents, "--model", "haiku"], ["--model", "haiku", "--agents", agents]):
             res = e.run(args + ["debugger", "dbg-1", e.work, "-", "x"])
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(e.call()[-6:-1], ["claude", "--agent", "slickfab:debugger", "--model",
-                                               "haiku" if "--model" in args else "sonnet"])
+                                               "haiku" if "--model" in args else "opus"])
+        with open(os.path.join(agents, "retro.md"), "w", encoding="utf-8") as f:
+            f.write("---\nname: retro\n---\nnur im fremden Ordner\n")
+        os.remove(e.log)
+        res = e.run(["--agents", agents, "retro", "r-1", e.work, "-", "x"])
+        self.assert_refused(e, res, 1, "Hülle nicht lesbar: retro.md: Pflichtfeld fehlt")
+        self.assertFalse(os.path.exists(e.log))
+        res = e.run(["retro", "r-1", e.work, "-", "x"])   # Standardordner: dieselbe Rolle startet
+        self.assertEqual(res.returncode, 0, res.stderr)
 
     def test_broken_hull_fails_cleanly(self):
         e = Env(self)
@@ -383,6 +468,24 @@ class DispatcherStartTest(unittest.TestCase):
                 else:
                     self.assertNotIn("--allowedTools", claude)
 
+
+    def test_reviewer_gets_model_of_the_action(self):
+        # decide() gibt dem Reviewer einer Bahn das Modell aus der Tabelle mit; ohne Feld kein --model
+        loader = SourceFileLoader("dispatch_start_cli2", DISPATCH)
+        cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cli)
+        ctx = mock.Mock(cfg={"timeout": 5})
+        ctx.project.return_value = {"github": "o/a"}
+        for action, model in (({"model": "sonnet"}, "sonnet"), ({}, None)):
+            with self.subTest(model=model), mock.patch.object(cli, "worktree_rm", return_value=True), \
+                    mock.patch.object(cli, "worktree", return_value=(0, "/wt/pr-7\n", "")), \
+                    mock.patch.object(cli, "call_ok", return_value="h7\n"), \
+                    mock.patch.object(cli, "start_role") as start:
+                cli.do_start_reviewer(ctx, dict({"ticket": "EX-1", "pr": 7}, **action))
+                self.assertEqual(start.call_args[0][:2], (ctx, ctx.project.return_value))
+                self.assertEqual(start.call_args[0][2], "reviewer")
+                self.assertEqual(start.call_args[0][7], model)
+                self.assertEqual(start.call_args[1], {"labels": {"slickfab.head": "h7"}})
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `runtime/herdr/slickfab-run` warns at start when the installed plugin is older than the repository it comes from, by version or, at the same version, by the content of `agents/`, `skills/` and `hooks/`. The warning names the update commands; `--strict` refuses to start the role. A missing or unreadable plugin index is only a hint. The release checklist now ends with updating the local plugin.
+- One model table (`runtime/herdr/slickfab_models.py`) decides the model per role, size and lane; `slickfab-run` and the dispatcher read it from there, and the `model` field of a role wrapper no longer counts. `slickfab-run` takes `--size S|M|L` and `--lane fast|mech`; an implementer without a size starts on Opus with a warning, and `--model` still overrides. In the dispatcher, a lane ticket whose implementer reports BLOCKED or NEEDS_CONTEXT, whose review has a Critical finding, or that reaches its second rework round gets a fresh Opus implementer and loses its lane label. Both lane switches (`review_model_fast`, `lane_mech`) are off.
 
 ### Fixed
 

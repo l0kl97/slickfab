@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """slickfab-run: startet eine Rolle als Claude-Session in einem Herdr-Terminal.
 
-  slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
+  slickfab-run [--size S|M|L] [--lane fast|mech] [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict]
+               <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
 
 Nachfolger von dem früheren privaten Startskript studio-run. Die Rolle startet als Plugin-Agent
-(`claude --agent slickfab:<rolle>`), die Hülle agents/<rolle>.md liefert Modell und Werkzeuggrenze;
+(`claude --agent slickfab:<rolle>`), die Hülle agents/<rolle>.md liefert die Werkzeuggrenze;
 die erste Nachricht ist `## Auftrag` und der Auftrag. Sie geht als Argument an claude, nicht über `hc run <vorlage>`: ein nacktes
 `claude` öffnet seit v2.1.32x die Sitzungsübersicht, die erste Nachricht käme nicht an.
 
 Labels: studio.role, studio.issue (falls Issue), herdr.space (falls nicht "-"),
-slickfab.dispatch=1. Ohne --model gilt das Modell der Hülle, ohne --effort der Standard von claude.
+slickfab.dispatch=1. Das Modell kommt aus der Modelltabelle (slickfab_models) nach Rolle, --size und
+--lane; das Feld model der Hülle zählt nicht. --model übersteuert die Tabelle. Ein Umsetzer ohne --size
+startet mit Opus und einer Warnung. Ohne --effort gilt der Standard von claude.
 Vor dem Start vergleicht es das installierte Plugin mit diesem Repo (slickfab_plugin_version) und
 warnt, wenn es veraltet ist. Mit --strict startet eine veraltete Rolle nicht (Exit 3); ein
 Lesefehler bei der Prüfung ist immer nur ein Hinweis.
@@ -28,8 +31,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slickfab_templates as st  # noqa: E402
 import slickfab_plugin_version as pv  # noqa: E402
+import slickfab_models as models  # noqa: E402
 
-USAGE = 'usage: slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]'
+USAGE = ('usage: slickfab-run [--size S|M|L] [--lane fast|mech] [--model <modell>] [--effort <stufe>] '
+         '[--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]')
+OPTIONS = ("--model", "--effort", "--agents", "--strict", "--size", "--lane")
+NO_SIZE = "keine Größe für den Umsetzer (--size S|M|L fehlt), falle auf Opus zurück"
+MECH_OFF = "Bahn mech ist aus (Schalter lane_mech), Modell nach Größe"
 HC_TIMEOUT = 30
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # Regel von `hc run --name`
@@ -52,7 +60,7 @@ def log(msg):
 def parse(argv):
     """Optionen nur vor den Positionsargumenten, je höchstens einmal; danach zählt jedes Wort als Argument."""
     opts = {}
-    while argv[:1] in (["--model"], ["--effort"], ["--agents"], ["--strict"]) and argv[0] not in opts:
+    while argv[:1] and argv[0] in OPTIONS and argv[0] not in opts:
         key = argv[0]
         if key == "--strict":
             opts[key], argv = True, argv[1:]
@@ -65,6 +73,11 @@ def parse(argv):
         raise Usage("ungültiges --effort %r (erlaubt: %s)" % (effort, ", ".join(EFFORTS)))
     if model is not None and not st.MODEL_RE.match(model):
         raise Usage("ungültiges --model %r" % model)
+    size, lane = opts.get("--size"), opts.get("--lane")
+    try:
+        models.model_for("implementer", size, lane)   # prüft Größe und Bahn vor allem anderen
+    except ValueError as e:
+        raise Usage(str(e))
     if not os.path.isdir(agents):
         raise Usage("Ordner der Hüllen (--agents) nicht gefunden: %s" % agents)
     if len(argv) not in (5, 6):
@@ -85,7 +98,22 @@ def parse(argv):
     if issue and not ID_RE.match(issue):
         raise Usage("ungültige Issue-ID %r" % issue)
     return (model, effort, agents, role, name, os.path.abspath(folder), space, task, issue,
-            opts.get("--strict", False))
+            opts.get("--strict", False), size, lane)
+
+
+def pick_model(role, size, lane, model):
+    """Modell aus der Tabelle, --model übersteuert. Gibt (modell, hinweise) zurück."""
+    if model:
+        return model, []
+    notes = []
+    if role == "implementer" and size is None:
+        notes.append(NO_SIZE)
+    if lane == "mech" and not models.SWITCHES["lane_mech"]:
+        notes.append(MECH_OFF)
+    try:
+        return models.model_for(role, size, lane), notes
+    except ValueError as e:
+        raise Usage(str(e))
 
 
 def hc_timeout():
@@ -132,8 +160,9 @@ def run_hc(cmd, timeout):
 
 def main(argv):
     try:
-        model, effort, agents, role, name, folder, space, task, issue, strict = parse(argv)
+        model, effort, agents, role, name, folder, space, task, issue, strict, size, lane = parse(argv)
         timeout = hc_timeout()
+        model, notes = pick_model(role, size, lane, model)
         fields, _ = st.load(role, agents)
     except Usage as e:
         log(str(e))
@@ -142,6 +171,8 @@ def main(argv):
     except (st.Fail, OSError) as e:
         log("Hülle nicht lesbar: %s" % e)
         return 1
+    for msg in notes:
+        log(msg)
     plugin = pv.check(folder)
     for msg in plugin.messages:
         log(msg)
@@ -160,7 +191,7 @@ def main(argv):
     if effort:
         cmd += ["--effort", effort]
     cmd.append(prompt)
-    log("starte %s als %s (Modell %s)" % (role, name, model or fields["model"]))
+    log("starte %s als %s (Modell %s)" % (role, name, model))
     try:
         sys.stdout.write(run_hc(cmd, timeout))
     except Fail as e:

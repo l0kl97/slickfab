@@ -1132,6 +1132,55 @@ class NoCompare(unittest.TestCase):
 
 
 class FreshImplementer(unittest.TestCase):
+    def lane_state(self, comments, status="In Progress", stype="started", prs=()):
+        e = Env(self)
+        e.linear.issues["Alpha"] = [issue("EX-4", status, stype, labels=("S", "lane:fast"), files=["a4.py"],
+                                          comments=comments)]
+        e.gh["repos"]["o/alpha"] = repo_data(prs=list(prs))
+        e.hc["terminals"] = [term("t2", "EX-4", seq=B + 1)]
+        os.makedirs(os.path.join(e.wt_root, "alpha", "ex-4"))
+        return e
+
+    def assert_fresh_opus(self, e, *words):
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(e.linear.labels_removed(), [("uuid-EX-4", "L-lane:fast")])
+        t = one(self, started(e), **{"studio.issue": "EX-4", "studio.role": "implementer"})
+        self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "opus")
+        self.assertNotIn("--effort", t["argv"])
+        self.assertEqual(t["cwd"], os.path.join(e.wt_root, "alpha", "ex-4"))
+        for w in words:
+            self.assertIn(w, t["argv"][-1])
+        self.assertFalse([c for c in e.calls("hc") if c[0] == "send"])
+        return t
+
+    def test_lane_blocked_drops_label_and_starts_fresh_opus_in_worktree(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "lane:fast", "meldete BLOCKED", "ex-4")
+
+    def test_lane_critical_rework_drops_label_and_starts_fresh_opus_for_the_pr(self):
+        e = self.lane_state([(marker("DONE"), B + 2),
+                             (marker("DONE", "REWORK", text="- [Critical] wrong: prüft nichts"), B + 4)],
+                            "In Review", prs=[pr(4, "ex-4", head="h4")])
+        e.hc["terminals"].append(term("t3", "EX-4", "reviewer", seq=B + 3, labels={"slickfab.head": "h4"}))
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "Critical", "Pull Request #4")
+
+    def test_lane_fallback_without_worktree_keeps_label_and_starts_nobody(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        os.rmdir(os.path.join(e.wt_root, "alpha", "ex-4"))
+        e.run("tick")   # Exit 3: eine Aktion ist gescheitert, das Ticket bekommt needs-human
+        self.assertEqual(started(e), [])
+        self.assertEqual(e.linear.labels_removed(), [])
+        self.assertTrue(any("Worktree für den Rückfall fehlt" in c for c in e.linear.comments("EX-4")),
+                        e.linear.comments("EX-4"))
+
+    def test_lane_label_removal_fails_starts_nobody(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.mode = "fail_writes"
+        r = e.run("tick")
+        self.assertEqual(started(e), [])
+        self.assertIn("lane:fast", r.stderr + e.log())
+
     def test_round_3_is_fresh_on_opus_high_in_existing_worktree(self):
         e = Env(self)
         rework_state(e, rounds=3)

@@ -731,16 +731,43 @@ def book_round(ctx, a):
         linear_label(ctx, a["ticket"], a["unlabel"], remove=True)
 
 
+FALLBACK_TEXT = {  # Rückfall einer Bahn auf Opus, Anlass aus decide()
+    "BLOCKED": "meldete BLOCKED", "NEEDS_CONTEXT": "meldete NEEDS_CONTEXT",
+    "critical": "bekam ein REWORK mit Critical-Befund", "second_rework": "bekam das zweite REWORK",
+}
+
+
+def fallback_line(a):
+    return ("Rückfall auf Opus: Dein Vorgänger in der Bahn %s %s; das Bahn-Label ist ab. "
+            % (a["drop_lane"], FALLBACK_TEXT.get(a["fallback"], a["fallback"])))
+
+
 def do_start_implementer(ctx, a):
     p, ticket = ctx.project(a), a["ticket"]
+    if a.get("drop_lane"):
+        # Erst das Label ab, dann starten: scheitert der Start, läuft das Ticket ohne Bahn weiter und
+        # kommt beim nächsten Stopp zum Menschen, statt endlos neue Umsetzer zu bekommen.
+        folder = wt_path(ctx, p, a["worktree"])
+        if not os.path.isdir(folder):
+            raise ActionError("Worktree für den Rückfall fehlt: %s" % folder)
+        linear_label(ctx, ticket, a["drop_lane"], remove=True)
+        if not a.get("round"):
+            task = ("%sÜbernimm Linear %s (Repo %s) frisch: Lies das Ticket mit allen Kommentaren, besonders den "
+                    "letzten Bericht. Arbeite im Worktree %s auf dem vorhandenen Branch weiter, push den Branch, "
+                    "öffne einen Pull Request gegen den Hauptzweig mit der Ticket-ID, falls noch keiner offen ist, "
+                    "und setze das Ticket auf In Review. %s"
+                    % (fallback_line(a), ticket, p["github"], folder, report_hint(ticket)))
+            start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"))
+            return
     if a.get("fresh") and a.get("round"):
         folder = wt_path(ctx, p, a["worktree"])
         if not os.path.isdir(folder):
             raise ActionError("Worktree für die Nachbesserung fehlt: %s" % folder)
-        task = ("Nachbesserung Runde %s an Linear %s (Repo %s, Pull Request #%s). Du übernimmst frisch: Lies das "
+        task = ("%sNachbesserung Runde %s an Linear %s (Repo %s, Pull Request #%s). Du übernimmst frisch: Lies das "
                 "Ticket mit allen Kommentaren. %s Bessere im Worktree %s auf dem vorhandenen Branch nach; push in "
                 "denselben Pull Request. %s"
-                % (a["round"], ticket, p["github"], a.get("pr"), rework_text(a, ticket), folder, report_hint(ticket)))
+                % (fallback_line(a) if a.get("drop_lane") else "", a["round"], ticket, p["github"], a.get("pr"),
+                   rework_text(a, ticket), folder, report_hint(ticket)))
         start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
                    {"slickfab.seq": handed_seq(ctx)})
         book_round(ctx, a)
@@ -797,7 +824,8 @@ def do_start_reviewer(ctx, a):
             "Schließe nach dem Marker-Vertrag: SLICKFAB-STATUS zuletzt, davor SLICKFAB-VERDICT: MERGE|REWORK|REPLAN. "
             "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels={"slickfab.head": head})
+    # Modell aus decide() (Modelltabelle, je Bahn); ohne Feld wählt slickfab-run den Standard der Rolle
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels={"slickfab.head": head})
 
 
 def do_send_rework(ctx, a):

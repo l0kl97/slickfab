@@ -7,12 +7,14 @@ docs/features/slickfab-dispatch.md. Nur Python-Standardbibliothek (3.9).
 """
 import re
 
-SIZES = ("S", "M", "L")
-# Vom Maintainer entschieden am 2026-11-24: S = Sonnet 5.5, M und L = Opus 5.5 (Aliase für slickfab-run).
-# Runde 3 der Nachbesserung: frischer Umsetzer auf Opus mit höherer Reasoning-Effort.
-MODEL_BY_SIZE = {"S": "sonnet", "M": "opus", "L": "opus"}
-FRESH_MODEL = "opus"
+import slickfab_models as models
+
+SIZES = models.SIZES
+# Modelle stehen nur in slickfab_models (Rolle × Größe × Bahn). Runde 3 der Nachbesserung: frischer
+# Umsetzer auf Opus mit höherer Reasoning-Effort.
 FRESH_EFFORT = "high"  # None = Standard der Rolle
+# Rückfall einer Bahn (lane:fast, lane:mech) auf einen frischen Opus-Umsetzer; das Bahn-Label kommt ab.
+CRITICAL_RE = re.compile(r"^\s*- \[Critical\]", re.M)   # Befundzeile im Review-Bericht
 CI_VALUES = ("green", "red", "pending", None)  # None = noch kein Stand
 # Projekt-Schalter: use = GitHub-Checks zählen (Standard); ignore = gelten als nicht vorhanden,
 # für main zählt nur die lokale Prüfung (liefert die Ausführung), für PRs nur das Review.
@@ -45,7 +47,8 @@ MERGED_OPEN = "PR gemergt, Ticket noch offen: Linear-GitHub-Automatik prüfen (d
 # Plugin-Verzeichnis hooks/ mit seinen Wächtern und der Autopilot selbst: diese Regeln, sein
 # ausführender Teil slickfab-dispatch mit slickfab-run, slickfab-worktree mit Baseline und Vergleich
 # und die Werkzeuggrenzen: Rollen in agents/ mit disallowedTools, deren Übersetzung in
-# slickfab_templates.py/gen-templates und die erzeugten Vorlagen in runtime/herdr/templates/).
+# slickfab_templates.py/gen-templates und die erzeugten Vorlagen in runtime/herdr/templates/, dazu die
+# Modelltabelle slickfab_models.py, die festlegt, welches Modell baut und prüft).
 # agents/ nur auf Repo-Ebene: ein src/agents/ in einem App-Projekt ist keine Bremse. Dazu die
 # Merge-Bedingung des Reviewers (skills/review/), der Prüfbefehl tests/run.sh mit seinen
 # Prüfskripten tests/check_*.py und die Fabrik-Konfiguration .slickfab/; normale Testdateien
@@ -56,7 +59,7 @@ SENSITIVE_PATHS = tuple(re.compile(p, re.I) for p in (
     r"(^|/)\.codex/", r"(^|/)runtime/herdr/slickfab_dispatch\.py$",
     r"(^|/)runtime/herdr/slickfab-dispatch$", r"(^|/)runtime/herdr/slickfab-run$",
     r"(^|/)runtime/herdr/slickfab-worktree$", r"(^|/)runtime/herdr/slickfab_templates\.py$",
-    r"(^|/)runtime/herdr/gen-templates$", r"^agents/", r"(^|/)runtime/herdr/templates/",
+    r"(^|/)runtime/herdr/gen-templates$", r"(^|/)runtime/herdr/slickfab_models\.py$", r"^agents/", r"(^|/)runtime/herdr/templates/",
     r"^skills/review/", r"^tests/run\.sh$", r"^tests/check_[^/]*\.py$", r"(^|/)\.slickfab/",
 ))
 STATUS_RE = re.compile(r"^SLICKFAB-STATUS: ([A-Z_]+)$")
@@ -71,6 +74,23 @@ def _num(ticket_id):
 def _size(labels):
     found = [l for l in labels if l in SIZES]
     return found[0] if len(found) == 1 else None
+
+
+def _lane(labels):
+    return models.lane_of(labels)
+
+
+def _has_critical(report):
+    return bool(CRITICAL_RE.search(report or ""))
+
+
+def _fallback(t, why, **extra):
+    """Frischer Opus-Umsetzer statt der Bahn; die Ausführung nimmt zuerst das Bahn-Label ab."""
+    a = {"action": "start_implementer", "ticket": t["id"], "project": t["project"], "model": models.FALLBACK_MODEL,
+         "effort": None, "worktree": t["id"].lower(), "fresh": True, "fallback": why,
+         "drop_lane": models.lane_label(_lane(t["labels"]))}
+    a.update(extra)
+    return a
 
 
 def _open_blockers(ticket):
@@ -147,6 +167,10 @@ def _ticket_error(t):
             isinstance(b, dict) and isinstance(b.get("id"), str) and isinstance(b.get("state_type"), str)
             for b in blockers):
         return "blockers ist keine Liste aus {id, state_type}"
+    try:
+        _lane(t["labels"])
+    except ValueError as exc:
+        return str(exc)
     if not _is_int(t.get("rework_rounds")):
         return "rework_rounds ist keine Zahl"
     if not _opt(t.get("spec"), str):
@@ -330,7 +354,8 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
         if files & busy_files or running >= limit:
             continue
         actions.append({"action": "start_implementer", "ticket": t["id"], "project": name,
-                        "model": MODEL_BY_SIZE[_size(t["labels"])], "effort": None,
+                        "model": models.model_for("implementer", _size(t["labels"]), _lane(t["labels"])),
+                        "effort": None,
                         "worktree": t["id"].lower(), "fresh": False})
         busy_files |= files
         running += 1
@@ -419,12 +444,17 @@ def _in_flight(t, terms, proj):
     status, verdict, err, risk = parse_marker(current.get("report"), role)
     if err:
         return [_needs_human(t, err)]
+    lane_impl = role == "implementer" and _lane(t["labels"]) is not None
     if status == "BLOCKED":
+        if lane_impl:
+            return [_fallback(t, "BLOCKED")]
         return [_needs_human(t, "%s meldet BLOCKED" % role)]
     known = role in ("implementer", "reviewer")
     fresh = _fresh_comments(t, terms, proj) if known else []
     if fresh and not (role == "reviewer" and verdict == "REPLAN"):
         actions = _on_comments(t, terms, role, verdict, fresh)
+    elif status == "NEEDS_CONTEXT" and lane_impl:
+        return [_fallback(t, "NEEDS_CONTEXT")]
     elif status == "NEEDS_CONTEXT":
         return [_restart_or_human(t, current, terms, "%s meldet NEEDS_CONTEXT" % role)]
     elif not known:
@@ -437,8 +467,12 @@ def _in_flight(t, terms, proj):
             return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
         if pr.get("merged"):
             return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
-        return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
-                 "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}]
+        start = {"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
+                 "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}
+        lane = _lane(t["labels"])
+        if lane:   # ohne Bahn gilt der Standard der Rolle aus der Tabelle (slickfab-run)
+            start["model"] = models.model_for("reviewer", _size(t["labels"]), lane)
+        return [start]
     pr = t.get("pr") or {}
     labels, head = pr.get("risk_labels"), pr.get("head")
     if risk and labels is not None and head and not pr.get("merged") and head == current["labels"].get("slickfab.head"):
@@ -477,7 +511,7 @@ def _on_comments(t, terms, role, verdict, fresh):
     Menschen), nie ein Merge. Mit REWORK-Verdict ist es dieselbe Runde, sonst eine eigene."""
     pr, rounds = t.get("pr") or {}, t.get("rework_rounds")
     if role == "reviewer" and verdict == "REWORK":
-        return _rework(t, terms, pr, rounds, comments=fresh)
+        return _rework(t, terms, pr, rounds, comments=fresh, critical=_has_critical(_youngest(terms).get("report")))
     cause = _pr_causes(pr) if role == "reviewer" and verdict == "MERGE" else []
     return _rework(t, terms, pr, rounds + 1 if _is_int(rounds) else rounds, cause + ["comment"], fresh)
 
@@ -517,7 +551,7 @@ def _after_review(t, terms, reviewer, status, verdict, proj, risk):
     if verdict == "REPLAN":
         return [_label(t, "slickfab:replan", "Reviewer: REPLAN")]
     if verdict == "REWORK":
-        return _rework(t, terms, pr, t.get("rework_rounds"))
+        return _rework(t, terms, pr, t.get("rework_rounds"), critical=_has_critical(reviewer.get("report")))
     if pr.get("merged"):
         return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
     # Rotes CI und Konflikte mit main gehen nie als ready zum Menschen, sondern zurück an den
@@ -535,21 +569,29 @@ def _after_review(t, terms, reviewer, status, verdict, proj, risk):
     return [{"action": "merge", "ticket": t["id"], "project": t["project"], "pr": pr["number"], "head": pr["head"]}]
 
 
-def _rework(t, terms, pr, n, cause=None, comments=None):
-    """Nachbesserung Runde n. `cause` gesetzt: Runde ohne REWORK-Verdict, die Ausführung bucht sie."""
+def _rework(t, terms, pr, n, cause=None, comments=None, critical=False):
+    """Nachbesserung Runde n. `cause` gesetzt: Runde ohne REWORK-Verdict, die Ausführung bucht sie.
+    In einer Bahn: Critical-Befund oder ab Runde 2 frischer Opus-Umsetzer (Rückfall)."""
     if not isinstance(n, int) or n < 1:
         return [_needs_human(t, "REWORK ohne gültige Rundenzahl (rework_rounds=%r)" % (n,))]
     if n > MAX_REWORK_ROUNDS:
         return [_needs_human(t, "Nachbessern erschöpft: Runde %d von höchstens %d" % (n, MAX_REWORK_ROUNDS))]
-    base = MODEL_BY_SIZE[_size(t.get("labels") or [])]
+    labels = t.get("labels") or []
+    lane = _lane(labels)
+    base = models.model_for("implementer", _size(labels), lane)
     start = {"action": "start_implementer", "ticket": t["id"], "project": t["project"], "model": base,
              "effort": None, "worktree": t["id"].lower(), "fresh": True, "round": n, "pr": pr.get("number")}
     extra = {"cause": cause} if cause else {}
     if comments:
         extra["comments"] = comments
     start.update(extra)
+    if lane and (critical or n >= 2):
+        start = _fallback(t, "critical" if critical else "second_rework", **{k: v for k, v in start.items()
+                                                                              if k in ("round", "pr", "cause", "comments")})
     if n > SAME_IMPLEMENTER_ROUNDS:
-        start["model"], start["effort"] = FRESH_MODEL, FRESH_EFFORT
+        start["model"], start["effort"] = models.FALLBACK_MODEL, FRESH_EFFORT
+        return [start]
+    if start.get("fallback"):
         return [start]
     impls = [x for x in terms if x["labels"].get("studio.role") == "implementer"]
     if not impls or _youngest(impls)["status"] == DEAD:

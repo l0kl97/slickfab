@@ -651,6 +651,10 @@ def start_role(ctx, p, role, ident, folder, task, issue, model=None, effort=None
         e = NotStarted("slickfab-run %s endete mit %d: %s" % (role, code, err.strip()[-300:] or "(keine Meldung)"))
         e.name, e.folder = name, folder
         raise e
+    # Warnung oder Hinweis zum installierten Plugin: Bei Erfolg liest sonst niemand stderr.
+    for line in err.splitlines():
+        if "Plugin" in line:
+            ctx.log(line.strip())
     # Adressiert wird über den eindeutigen Namen, den wir selbst vergeben haben. `hc run` druckt Text;
     # eine Adresse daraus zu raten träfe jedes Wort, das mit „t“ beginnt.
     addr = name

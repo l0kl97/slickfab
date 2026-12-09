@@ -27,16 +27,18 @@ Nicht in diesem Ticket: Die Vorlagen live nach `~/.config/herdr-core/templates/`
 - **Eingaben streng geprüft, bevor `hc` läuft:** Rolle (Kleinbuchstaben, muss eine Rolle sein), Name (Regel von `hc run --name`: 1–32 Zeichen `a-z 0-9 - _`), Ordner existiert, Space- und Issue-ID ohne `=` und Leerzeichen und nicht mit `-` am Anfang, `--model` wie oben, der Auftrag nicht leer (auch nicht nur Leerzeichen; Review A1). Grund: Ein Fehler im Dispatcher soll kein falsch beschriftetes Terminal erzeugen.
 - **Zeitgrenze für `hc`:** 30 Sekunden (`SLICKFAB_HC_TIMEOUT`, eine endliche Zahl über 0; `nan`, `inf`, `0` und Text enden vor dem Start von `hc` mit Exit 2), eigene Prozessgruppe. Bei Überschreitung und bei jedem anderen Abbruch (Strg-C) wird die Gruppe beendet, damit `hc` nicht später doch noch ein Terminal startet, während der Aufrufer von einem Fehlschlag ausgeht. `hc run --bg` kommt sofort zurück. Hängt es trotzdem, antwortet der Core nicht.
 - **Dispatch-Kennzeichen immer.** `slickfab.dispatch=1` sitzt an jedem Start, auch beim Start von Hand. Laut Plan fasst der Dispatcher nur Terminals mit diesem Label an. Ein Schalter zum Abwählen war nicht verlangt.
-- **Fehlercodes:** 2 = falscher Aufruf (mit Usage), 1 = Hülle kaputt oder `hc` fehlt, scheitert oder hängt, 130 = Strg-C, 0 = gestartet.
+- **Fehlercodes:** 2 = falscher Aufruf (mit Usage), 1 = Hülle kaputt oder `hc` fehlt, scheitert oder hängt, 3 = installiertes Plugin veraltet und `--strict` gesetzt, 130 = Strg-C, 0 = gestartet.
+- **Plugin-Stand:** Vor `hc` vergleicht `slickfab-run` das installierte Plugin mit dem Repo und warnt bei Altstand; Einzelheiten in `plugin-versionswarnung.md`.
 
 ## Schnittstelle für slickfab-dispatch
 
 ```
-slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]
+slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]
 ```
 
 - `--effort low|medium|high|xhigh|max` geht als `claude --effort <stufe>` nach `--model` an Claude (Nachbessern Runde 3); ohne die Option gilt der Standard von Claude.
 - Optionen nur vor den Positionsargumenten, in beliebiger Reihenfolge, je höchstens einmal. Ohne `--model` gilt `model` aus `agents/<rolle>.md`. `--agents` nimmt andere Hüllen als `agents/` dieses Repos (für Tests und andere Repos); daraus kommen nur noch Modell und Werkzeuggrenze, die Rollenanweisung liefert `--agent` aus dem installierten Plugin.
+- `--strict` bricht den Start mit Exit 3 ab, wenn das installierte Plugin älter ist als das Repo; ohne die Option bleibt es bei der Warnung. Ein Lesefehler bei dieser Prüfung bricht nie ab.
 - Ein leerer Auftrag ist ein falscher Aufruf (Exit 2).
 - Aufruf an Herdr: `hc run --bg --name <name> --cwd <ordner absolut> --label studio.role=<rolle> [--label studio.issue=<issue-id>] [--label herdr.space=<space-id>] --label slickfab.dispatch=1 claude --agent slickfab:<rolle> [--disallowedTools <liste der Hülle>] --model <modell> [--effort <stufe>] "## Auftrag\n<auftrag>"`
 - Label-Namen: `studio.role`, `studio.issue`, `herdr.space`, `slickfab.dispatch=1`.
@@ -68,6 +70,10 @@ gen-templates --out <ordner> | --check <ordner> [--agents <ordner>]
 - Der Text der Hülle sagt „Du läufst als frischer Subagent“. In Herdr ist es eine eigene Session, die ebenfalls niemanden fragen kann. Inhaltlich passt das, der Wortlaut gehört den Hüllen.
 - `hc run` setzt ohne `--outlive-parent` den startenden Terminal als Eltern, wie bei `studio-run`. Ob der Dispatcher das braucht, entscheidet der Dispatcher.
 
+## Charakterisierung vor der Plugin-Prüfung (2026-12-09)
+
+Bevor `slickfab-run` eine Option `--strict` und eine Prüfung vor `hc` bekommt: Die betroffenen Stellen (Optionen vor den Positionsargumenten, je höchstens einmal; Fehlercodes; Aufruf an `hc`) decken die vorhandenen Tests in `tests/test_slickfab_run.py` ab, unter anderem `test_option_twice_is_refused`, `test_other_agents_folder`, `test_effort_option_reaches_claude`, `test_starts_role_with_task_and_labels`, `test_wrong_number_of_arguments`. Lauf gegen den unveränderten Stand f6dd4a8: `cd tests && python3 -m unittest test_slickfab_run` → `Ran 25 tests … OK`. Ein neuer Test war dafür nicht nötig.
+
 ## Historie
 
 - 2026-11-24: angelegt.
@@ -81,3 +87,4 @@ gen-templates --out <ordner> | --check <ordner> [--agents <ordner>]
 - 2026-12-02: Pre-Push-Review zu `--agent`. (1) Frage: Was, wenn `slickfab:<rolle>` in der Zielsitzung nicht auflösbar ist (Plugin fehlt oder ist zu alt)? Dann liefe die Rolle ohne Anweisung und ohne Wächter. Live geprüft mit claude 2.1.334: Ein unbekannter `--agent` beendet claude mit Exit 1 und der Meldung `--agent '…' not found`, auch interaktiv im Pseudo-Terminal. Es entsteht keine Sitzung ohne Rolle, darum gibt es keinen Code dafür. Die Hülle bleibt bewusst nicht als Rückfall im Prompt (Entscheidung am Ticket). (2) Symptom: `--agent` nahm `name` aus der Hülle, die Labels nehmen den Dateinamen. Ein `reviewer.md` mit `name: implementer` wäre als Reviewer beschriftet gewesen, aber ohne Bash-Wächter gelaufen. Fix: `load()` lehnt eine Hülle ab, deren `name` nicht zum Dateinamen passt. Test vorher rot.
 - 2026-12-02 (Entschlackung nach externem Review): Die Vorlagen trugen die Hülle zusätzlich als Body, obwohl sie seit dem Start mit `--agent` als Agent-Definition ankommt (doppelt). Fix: Body ist ein Start-Prompt in einer Zeile, `command:` bleibt mit `--agent`. Test in `tests/test_gen_templates.py` vorher rot.
 - 2026-12-02 (Nachbesserung nach Review): Der Start-Prompt sagte „Schritt laden, dann auf den Auftrag warten“; beim planner steht der Schritt (spec oder tickets) aber erst mit dem Auftrag fest. Fix: ein Satz für alle Rollen, erst der Auftrag, dann der Schritt, den die Hülle dafür nennt. Test in `tests/test_gen_templates.py` vorher rot.
+- 2026-12-09: Rollen liefen in Herdr mit einem Plugin-Cache, der mehrere Releases alt war, ohne dass es auffiel. Neu: Warnung bei veraltetem Plugin und Option `--strict` (eigenes Dossier `plugin-versionswarnung.md`).

@@ -19,6 +19,8 @@ Work through it on a release branch, in this order. `X.Y.Z` is the new version.
   `git tag -a vX.Y.Z -m "slickfab X.Y.Z"` and `git push origin vX.Y.Z`
 - [ ] Create the GitHub release from the tag, with the notes of this version from `CHANGELOG.md` (the text of its section, without the heading):
   `gh release create vX.Y.Z --title "slickfab X.Y.Z" --notes-file <notes>`
+- [ ] Update your own local plugin, so that roles started from Herdr run the new release and not an old cached copy:
+  `claude plugin marketplace update slickfab` and `claude plugin update slickfab@slickfab`, then restart Claude Code. `runtime/herdr/slickfab-run` warns at every start while the installed plugin is older than the repository (`--strict` refuses to start the role).
 
 ## Notes
 

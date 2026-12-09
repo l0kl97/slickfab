@@ -531,6 +531,7 @@ def _ticket(i, project, prs, own_comments):
         labels.append("%s:%s" % (parent, l["name"]) if parent == GROUP else l["name"])
     rounds = 0
     gate = any(GATE_LINE in c["body"].splitlines() for c in own_comments)
+    fallback = any(l.startswith(FALLBACK_LINE) for c in own_comments for l in c["body"].splitlines())
     for c in own_comments:
         if parse_marker(c["body"], "reviewer")[1] == "REWORK" or any(
                 l.startswith(ROUND_LINE) for l in c["body"].splitlines()):
@@ -539,6 +540,7 @@ def _ticket(i, project, prs, own_comments):
         "id": i["identifier"], "project": project, "spec": (i.get("parent") or {}).get("identifier"),
         "status": i["state"]["name"], "assignee": (i.get("assignee") or {}).get("email"),
         "labels": labels, "files": files_from(i.get("description")), "rework_rounds": rounds, "human_gate": gate,
+        "fallback": fallback,
         "blockers": [{"id": r["issue"]["identifier"], "state_type": r["issue"]["state"]["type"]}
                      for r in i["inverseRelations"]["nodes"] if r.get("type") == "blocks"],
         "pr": prs.get(i["identifier"].lower()),
@@ -690,6 +692,9 @@ ROUND_LINE = "SLICKFAB-ROUND: "   # gebuchte Runde ohne REWORK-Verdict; zählt n
 # Ruling des Masters (Review A3): Ein Kommentar hat das Ticket aus ready zurückgeholt; dauerhaft am Ticket,
 # danach nie mehr Auto-Merge. Zählt nur vom Dispatch-User.
 GATE_LINE = "SLICKFAB-GATE: human"
+# Rückfall einer Bahn auf Opus, dauerhaft am Ticket: Auch ohne Bahn-Label bekommt jeder spätere frische
+# Umsetzer Opus (Zweitmeinung). Zählt nur vom Dispatch-User.
+FALLBACK_LINE = "SLICKFAB-FALLBACK: "
 
 
 def handed_seq(ctx):
@@ -706,6 +711,12 @@ def rework_text(a, ticket):
         text = "Der Reviewer verlangt REWORK; lies seinen letzten Kommentar an Linear %s." % ticket
     else:
         text = " ".join(CAUSE_TEXT[c] for c in cause if c in CAUSE_TEXT)
+    return text + links_text(a)
+
+
+def links_text(a):
+    """Links der neuen PR-Kommentare erlaubter Autoren, mit Hinweis; leer ohne Kommentare."""
+    text = ""
     links = [str(u) for u in a.get("comments") or []]
     if links:
         # Nur diese Kommentare stammen von erlaubten Autoren; alles andere am PR ist kein Auftrag.
@@ -731,16 +742,47 @@ def book_round(ctx, a):
         linear_label(ctx, a["ticket"], a["unlabel"], remove=True)
 
 
+FALLBACK_TEXT = {  # Rückfall einer Bahn auf Opus, Anlass aus decide()
+    "BLOCKED": "meldete BLOCKED", "NEEDS_CONTEXT": "meldete NEEDS_CONTEXT",
+    "critical": "bekam ein REWORK mit Critical-Befund", "second_rework": "bekam das zweite REWORK",
+}
+
+
+def fallback_line(a):
+    return ("Rückfall auf Opus: Dein Vorgänger in der Bahn %s %s; das Bahn-Label ist ab. "
+            % (a["drop_lane"], FALLBACK_TEXT.get(a["fallback"], a["fallback"])))
+
+
 def do_start_implementer(ctx, a):
     p, ticket = ctx.project(a), a["ticket"]
+    if a.get("drop_lane"):
+        # Erst das Label ab, dann starten: scheitert der Start, läuft das Ticket ohne Bahn weiter und
+        # kommt beim nächsten Stopp zum Menschen, statt endlos neue Umsetzer zu bekommen.
+        folder = wt_path(ctx, p, a["worktree"])
+        if not os.path.isdir(folder):
+            raise ActionError("Worktree für den Rückfall fehlt: %s" % folder)
+        # Erst der Merker, dann das Label ab: Ohne Label hielte sonst nichts den Rückfall fest.
+        linear_comment(ctx, ticket, "slickfab-dispatch: Rückfall auf Opus, das Bahn-Label %s kommt ab (%s).\n\n%s%s"
+                       % (a["drop_lane"], a["fallback"], FALLBACK_LINE, a["drop_lane"]))
+        linear_label(ctx, ticket, a["drop_lane"], remove=True)
+        if not a.get("round"):
+            task = ("%sÜbernimm Linear %s (Repo %s) frisch: Lies das Ticket mit allen Kommentaren, besonders den "
+                    "letzten Bericht. Arbeite im Worktree %s auf dem vorhandenen Branch weiter, push den Branch, "
+                    "öffne einen Pull Request gegen den Hauptzweig mit der Ticket-ID, falls noch keiner offen ist, "
+                    "und setze das Ticket auf In Review.%s %s"
+                    % (fallback_line(a), ticket, p["github"], folder, links_text(a), report_hint(ticket)))
+            start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
+                       {"slickfab.seq": handed_seq(ctx)})
+            return
     if a.get("fresh") and a.get("round"):
         folder = wt_path(ctx, p, a["worktree"])
         if not os.path.isdir(folder):
             raise ActionError("Worktree für die Nachbesserung fehlt: %s" % folder)
-        task = ("Nachbesserung Runde %s an Linear %s (Repo %s, Pull Request #%s). Du übernimmst frisch: Lies das "
+        task = ("%sNachbesserung Runde %s an Linear %s (Repo %s, Pull Request #%s). Du übernimmst frisch: Lies das "
                 "Ticket mit allen Kommentaren. %s Bessere im Worktree %s auf dem vorhandenen Branch nach; push in "
                 "denselben Pull Request. %s"
-                % (a["round"], ticket, p["github"], a.get("pr"), rework_text(a, ticket), folder, report_hint(ticket)))
+                % (fallback_line(a) if a.get("drop_lane") else "", a["round"], ticket, p["github"], a.get("pr"),
+                   rework_text(a, ticket), folder, report_hint(ticket)))
         start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
                    {"slickfab.seq": handed_seq(ctx)})
         book_round(ctx, a)
@@ -797,7 +839,8 @@ def do_start_reviewer(ctx, a):
             "Schließe nach dem Marker-Vertrag: SLICKFAB-STATUS zuletzt, davor SLICKFAB-VERDICT: MERGE|REWORK|REPLAN. "
             "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, labels={"slickfab.head": head})
+    # Modell aus decide() (Modelltabelle, je Bahn); ohne Feld wählt slickfab-run den Standard der Rolle
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels={"slickfab.head": head})
 
 
 def do_send_rework(ctx, a):
@@ -993,11 +1036,18 @@ def label_id(ctx, ident, label):
     data = linear(ctx.cfg, "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) "
                            "{ nodes { id name parent { name } team { id } } } }", {"name": name}, ActionError)
     team = (ref.get("team") or {}).get("id")
+    # Wie beim Lesen (_ticket) zählt nur die Gruppe slickfab zum Namen; ein Label in einer anderen Gruppe
+    # heißt wie eines ohne Gruppe (Zweitmeinung: lane:fast in einer Labelgruppe wurde nicht gefunden).
+    def same_group(l):
+        parent = (l.get("parent") or {}).get("name")
+        return parent == group if group else parent != GROUP
+
     match = [l for l in (data.get("issueLabels") or {}).get("nodes") or []
-             if l.get("name") == name and (l.get("parent") or {}).get("name") == group
-             and (not l.get("team") or l["team"].get("id") == team)]
+             if l.get("name") == name and same_group(l) and (not l.get("team") or l["team"].get("id") == team)]
     if not match:
         raise ActionError("Label %s fehlt im Team von %s" % (label, ident))
+    if not group and len(match) > 1:   # ohne Gruppe im Namen nicht raten, welches gemeint ist
+        raise ActionError("Label %s ist im Team von %s mehrdeutig (%d Treffer)" % (label, ident, len(match)))
     return ref, match[0]["id"]
 
 

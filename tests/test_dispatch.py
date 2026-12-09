@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "runtime", "herdr"))
 
 from slickfab_dispatch import decide, is_report  # noqa: E402
+import slickfab_models  # noqa: E402
 
 BOT = "bot@example.com"
 KIM = "kim@example.com"
@@ -288,6 +289,146 @@ class Markers(unittest.TestCase):
         self.assertFalse(is_report(DONE + "\n```\nDanach ein Satz"))
 
 
+CRITICAL = "### Task\n- [Critical] wrong: Test prüft nichts\n  Location: `a.py:3`"
+REQUIRED = "### Task\n- [Required] missing: Kriterium 2\n  Location: `a.py:3`"
+
+
+class LaneRule(unittest.TestCase):
+    """Bahn-Labels: Modell aus der Modelltabelle, Rückfall auf einen frischen Opus-Umsetzer (Spec, „Drei Bahnen“)."""
+
+    def start_models(self, *label_sets):
+        acts = decide(state([ticket("EX-%d" % i, labels=list(l)) for i, l in enumerate(label_sets, 1)]))
+        return [a["model"] for a in acts if a["action"] == "start_implementer"]
+
+    def test_start_model_per_lane(self):
+        self.assertEqual(self.start_models(["S", "lane:fast"], ["M", "lane:fast"], ["L", "lane:fast"]),
+                         ["sonnet", "sonnet", "sonnet"])
+        # lane:mech ist aus: Modell nach Größe
+        self.assertEqual(self.start_models(["S", "lane:mech"], ["M", "lane:mech"]), ["sonnet", "opus"])
+        with mock.patch.dict(slickfab_models.SWITCHES, lane_mech=True):
+            self.assertEqual(self.start_models(["S", "lane:mech"], ["L", "lane:mech"]), ["haiku", "haiku"])
+
+    def test_todo_start_after_fallback_stays_on_opus(self):
+        # Re-Review-Beobachtung: ein Ticket, das nach dem Rückfall wieder auf Todo steht, startet mit Opus
+        acts = decide(state([ticket("EX-1", labels=["S"], fallback=True), ticket("EX-2", labels=["S"])]))
+        self.assertEqual([(a["ticket"], a["model"]) for a in acts if a["action"] == "start_implementer"],
+                         [("EX-1", "opus"), ("EX-2", "sonnet")])
+
+    def test_two_lane_labels_need_human(self):
+        acts = decide(state([ticket("EX-1", labels=["S", "lane:fast", "lane:mech"])]))
+        self.assertEqual(acts, [{"action": "needs_human", "ticket": "EX-1", "project": "slickfab",
+                                 "reason": "Ticket unlesbar: mehrere Bahn-Labels: lane:fast, lane:mech"}])
+
+    def review_start(self, labels):
+        t = ticket("EX-1", status="In Review", labels=list(labels), pr=pr())
+        acts = decide(state([t], [terminal("t1", "EX-1", status="done", report=DONE)]))
+        self.assertEqual(kinds(acts), ["start_reviewer"])
+        return acts[0]
+
+    def test_reviewer_model_per_lane(self):
+        self.assertEqual(self.review_start(["S", "lane:fast"])["model"], "opus")
+        with mock.patch.dict(slickfab_models.SWITCHES, review_model_fast=True):
+            self.assertEqual(self.review_start(["S", "lane:fast"])["model"], "sonnet")
+        with mock.patch.dict(slickfab_models.SWITCHES, lane_mech=True):
+            self.assertEqual(self.review_start(["S", "lane:mech"])["model"], "sonnet")
+        # ohne (aktive) Bahn kein Feld: der Standard der Rolle aus der Tabelle gilt
+        self.assertNotIn("model", self.review_start(["S"]))
+        self.assertNotIn("model", self.review_start(["S", "lane:mech"]))
+
+    def finished_impl(self, report, labels=("S", "lane:fast")):
+        t = ticket("EX-1", status="In Progress", labels=list(labels))
+        return decide(state([t], [terminal("t1", "EX-1", status="done", report=report)]))
+
+    def fallback(self, why, lane="lane:fast", **extra):
+        a = {"action": "start_implementer", "ticket": "EX-1", "project": "slickfab", "model": "opus",
+             "effort": None, "worktree": "ex-1", "fresh": True, "fallback": why, "drop_lane": lane}
+        a.update(extra)
+        return [a]
+
+    def test_blocked_implementer_falls_back_to_fresh_opus(self):
+        self.assertEqual(self.finished_impl("Stopp.\nSLICKFAB-STATUS: BLOCKED"), self.fallback("BLOCKED"))
+        with mock.patch.dict(slickfab_models.SWITCHES, lane_mech=True):
+            self.assertEqual(self.finished_impl("Stopp.\nSLICKFAB-STATUS: BLOCKED", ("S", "lane:mech")),
+                             self.fallback("BLOCKED", "lane:mech"))
+
+    def test_needs_context_implementer_falls_back_to_fresh_opus(self):
+        self.assertEqual(self.finished_impl("Frage.\nSLICKFAB-STATUS: NEEDS_CONTEXT"), self.fallback("NEEDS_CONTEXT"))
+
+    def test_fallback_hands_over_new_pr_comments(self):
+        # Pre-Push-Review: ohne die Links gingen neue Kommentare erlaubter Autoren beim Rückfall verloren.
+        # Review: NEEDS_CONTEXT mit neuem Kommentar ging in Runde 0 als send_rework an denselben Umsetzer.
+        for report, why, rounds in (("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED", 1),
+                                    ("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED", 0),
+                                    ("x\nSLICKFAB-STATUS: NEEDS_CONTEXT", "NEEDS_CONTEXT", 0),
+                                    ("x\nSLICKFAB-STATUS: NEEDS_CONTEXT", "NEEDS_CONTEXT", 1)):
+            with self.subTest(why=why, rounds=rounds):
+                t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=rounds,
+                           pr=dict(pr(), comments=[{"author": "lokl97", "at": 5, "url": "u1", "body": "Bitte so."}]))
+                acts = decide(state([t], [terminal("t1", "EX-1", status="done", report=report, seq=1)],
+                                    {"slickfab": project(comment_authors=["lokl97"])}))
+                self.assertEqual(acts, self.fallback(why, comments=["u1"]))
+
+    def test_without_active_lane_blocked_and_needs_context_stay_as_before(self):
+        for labels in (("S",), ("S", "lane:mech")):
+            with self.subTest(labels=labels):
+                self.assertEqual(kinds(self.finished_impl("x\nSLICKFAB-STATUS: BLOCKED", labels)), ["needs_human"])
+                self.assertEqual(kinds(self.finished_impl("x\nSLICKFAB-STATUS: NEEDS_CONTEXT", labels)),
+                                 ["restart_agent"])
+
+    def test_blocked_reviewer_in_lane_goes_to_human(self):
+        t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], pr=pr())
+        acts = decide(state([t], [terminal("t2", "EX-1", role="reviewer", status="done",
+                                           report="Stopp.\nSLICKFAB-STATUS: BLOCKED")]))
+        self.assertEqual(kinds(acts), ["needs_human"])
+
+    def test_critical_rework_falls_back_to_fresh_opus(self):
+        acts = reviewed("REWORK", rounds=1, labels=("S", "lane:fast"), text=CRITICAL)
+        self.assertEqual(acts, self.fallback("critical", round=1, pr=7))
+
+    def test_required_rework_in_round_1_stays_with_same_implementer(self):
+        acts = reviewed("REWORK", rounds=1, labels=("S", "lane:fast"), text=REQUIRED)
+        self.assertEqual(acts, [{"action": "send_rework", "ticket": "EX-1", "project": "slickfab",
+                                 "terminal": "t1", "round": 1, "pr": 7}])
+
+    def test_second_rework_falls_back_to_fresh_opus(self):
+        acts = reviewed("REWORK", rounds=2, labels=("S", "lane:fast"), text=REQUIRED)
+        self.assertEqual(acts, self.fallback("second_rework", round=2, pr=7))
+
+    def test_round_3_in_lane_keeps_higher_effort(self):
+        acts = reviewed("REWORK", rounds=3, labels=("S", "lane:fast"), text=REQUIRED)
+        self.assertEqual(acts, self.fallback("second_rework", round=3, pr=7, effort="high"))
+
+    def test_critical_and_second_rework_without_lane_stay_as_before(self):
+        self.assertEqual(kinds(reviewed("REWORK", rounds=1, text=CRITICAL)), ["send_rework"])
+        self.assertEqual(kinds(reviewed("REWORK", rounds=2, text=CRITICAL)), ["send_rework"])
+
+    def test_fallback_lasts_after_the_lane_label_is_gone(self):
+        # Zweitmeinung: S-Ticket nach Critical-Rückfall, Bahn-Label ab, Terminal tot: wieder Sonnet statt Opus
+        for rounds in (1, 2):
+            with self.subTest(rounds=rounds):
+                t = ticket("EX-1", status="In Review", labels=["S"], rework_rounds=rounds, pr=pr(), fallback=True)
+                terms = [terminal("t1", "EX-1", status="dead", report=DONE, seq=1),
+                         terminal("t2", "EX-1", role="reviewer", status="done",
+                                  report=review_verdict("REWORK", text=REQUIRED), seq=2)]
+                acts = decide(state([t], terms))
+                self.assertEqual([(a["action"], a["model"]) for a in acts], [("start_implementer", "opus")])
+        # Ohne Merker bleibt es beim Modell nach Größe
+        t = ticket("EX-1", status="In Review", labels=["S"], rework_rounds=1, pr=pr())
+        terms = [terminal("t1", "EX-1", status="dead", report=DONE, seq=1),
+                 terminal("t2", "EX-1", role="reviewer", status="done",
+                          report=review_verdict("REWORK", text=REQUIRED), seq=2)]
+        self.assertEqual([a["model"] for a in decide(state([t], terms))], ["sonnet"])
+
+    def test_critical_rework_with_new_comment_falls_back_too(self):
+        t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=1,
+                   pr=dict(pr(), comments=[{"author": "lokl97", "at": 5, "url": "u1", "body": "Bitte so."}]))
+        terms = [terminal("t1", "EX-1", status="done", report=DONE, seq=1),
+                 terminal("t2", "EX-1", role="reviewer", status="done",
+                          report=review_verdict("REWORK", text=CRITICAL), seq=2)]
+        acts = decide(state([t], terms, {"slickfab": project(comment_authors=["lokl97"])}))
+        self.assertEqual(acts, self.fallback("critical", round=1, pr=7, comments=["u1"]))
+
+
 def reviewed(verdict, status="DONE", rounds=0, labels=("S",), pr_=None, impl_status="done",
              with_impl=True, head="abc123", projects=None, **report_fields):
     """Ticket nach dem Review: Umsetzer t1 fertig, Reviewer t2 hat zuletzt gemeldet."""
@@ -439,6 +580,11 @@ class MergeRule(unittest.TestCase):
                      # Herdr-Vorlagen (Entscheidung des Masters)
                      "agents/implementer.md", "agents/reviewer.md", "runtime/herdr/templates/implementer.md",
                      "runtime/herdr/templates/reviewer.md"):
+            self.assert_ready(reviewed("MERGE", pr_=pr(paths=[path])), "sensibl")
+
+    def test_model_table_is_never_auto_merged(self):
+        # Die Modelltabelle entscheidet, welches Modell prüft: ein PR daran ist selbst Bremse
+        for path in ("runtime/herdr/slickfab_models.py", "sub/runtime/herdr/slickfab_models.py"):
             self.assert_ready(reviewed("MERGE", pr_=pr(paths=[path])), "sensibl")
 
     def test_merge_condition_and_checks_are_never_auto_merged(self):

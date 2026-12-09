@@ -10,7 +10,7 @@ import sys
 import os
 import unittest
 
-from dispatch_fakes import ME, SCRIPT, Env, gh_note, issue, marker, planned, pr, repo_data, term  # noqa: F401
+from dispatch_fakes import ME, SCRIPT, Env, gh_note, iso, issue, marker, planned, pr, repo_data, term  # noqa: F401
 
 WRITE_HC = ("run", "label", "send", "kill", "rm", "keys", "interrupt")
 B = 1700000000000  # Zeitbasis in ms für Terminal-seq und Kommentare
@@ -131,6 +131,13 @@ class ExecuteEveryKind(unittest.TestCase):
         self.assertEqual(t["cwd"], os.path.join(self.e.wt_root, "alpha", "pr-3"))
         self.assertIn("SLICKFAB-VERDICT", t["argv"][-1])
         self.assertIn("VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT", t["argv"][-1])
+
+    def test_review_and_project_roles_start_on_opus(self):
+        # Charakterisierung vor der Modelltabelle: Reviewer, Debug, Retro und Verify laufen mit Opus.
+        for issue_id, role in (("EX-3", "reviewer"), ("alpha", "debug"), ("alpha", "retro"), ("EX-200", "verify")):
+            with self.subTest(role=role):
+                t = one(self, self.new, **{"studio.issue": issue_id, "studio.role": role})
+                self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "opus")
 
     def test_send_rework_types_into_same_implementer_without_if_or_force(self):
         sends = [c for c in self.e.calls("hc") if c[0] == "send"]
@@ -1125,6 +1132,140 @@ class NoCompare(unittest.TestCase):
 
 
 class FreshImplementer(unittest.TestCase):
+    def lane_state(self, comments, status="In Progress", stype="started", prs=()):
+        e = Env(self)
+        e.linear.issues["Alpha"] = [issue("EX-4", status, stype, labels=("S", "lane:fast"), files=["a4.py"],
+                                          comments=comments)]
+        e.gh["repos"]["o/alpha"] = repo_data(prs=list(prs))
+        e.hc["terminals"] = [term("t2", "EX-4", seq=B + 1)]
+        os.makedirs(os.path.join(e.wt_root, "alpha", "ex-4"))
+        return e
+
+    def assert_fresh_opus(self, e, *words):
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(e.linear.labels_removed(), [("uuid-EX-4", "L-lane:fast")])
+        t = one(self, started(e), **{"studio.issue": "EX-4", "studio.role": "implementer"})
+        self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "opus")
+        self.assertNotIn("--effort", t["argv"])
+        self.assertEqual(t["cwd"], os.path.join(e.wt_root, "alpha", "ex-4"))
+        for w in words:
+            self.assertIn(w, t["argv"][-1])
+        self.assertFalse([c for c in e.calls("hc") if c[0] == "send"])
+        return t
+
+    def test_lane_blocked_drops_label_and_starts_fresh_opus_in_worktree(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "lane:fast", "meldete BLOCKED", "ex-4")
+
+    def test_lane_blocked_fallback_names_new_pr_comment(self):
+        # Pre-Push-Review: der frische Umsetzer bekommt den Link, sein seq ist der Lesezeitpunkt
+        e = self.lane_state([(marker("BLOCKED"), B + 2)], "In Review",
+                            prs=[pr(4, "ex-4", head="h4", comments=[gh_note("lokl97", B + 5)])])
+        e.config["pr_comment_authors"] = ["Lokl97"]
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "https://github.com/o/alpha/pull/5#issuecomment-1",
+                               "keine Aufträge")
+
+    def test_lane_critical_rework_drops_label_and_starts_fresh_opus_for_the_pr(self):
+        e = self.lane_state([(marker("DONE"), B + 2),
+                             (marker("DONE", "REWORK", text="- [Critical] wrong: prüft nichts"), B + 4)],
+                            "In Review", prs=[pr(4, "ex-4", head="h4")])
+        e.hc["terminals"].append(term("t3", "EX-4", "reviewer", seq=B + 3, labels={"slickfab.head": "h4"}))
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "Critical", "Pull Request #4")
+
+    def test_lane_fallback_without_worktree_keeps_label_and_starts_nobody(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        os.rmdir(os.path.join(e.wt_root, "alpha", "ex-4"))
+        e.run("tick")   # Exit 3: eine Aktion ist gescheitert, das Ticket bekommt needs-human
+        self.assertEqual(started(e), [])
+        self.assertEqual(e.linear.labels_removed(), [])
+        self.assertTrue(any("Worktree für den Rückfall fehlt" in c for c in e.linear.comments("EX-4")),
+                        e.linear.comments("EX-4"))
+
+    def test_lane_label_removal_fails_starts_nobody(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.mode = "fail_writes"
+        r = e.run("tick")
+        self.assertEqual(started(e), [])
+        self.assertIn("lane:fast", r.stderr + e.log())
+
+    def test_lane_label_in_a_label_group_is_found_for_removal(self):
+        # Zweitmeinung: lane:fast in einer Labelgruppe wird gelesen, beim Entfernen aber nicht gefunden
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.issues["Alpha"][0]["labels"]["nodes"] = [{"name": "S", "parent": None},
+                                                          {"name": "lane:fast", "parent": {"name": "Bahn"}}]
+        e.linear.label_nodes = [{"id": "L-grouped", "name": "lane:fast", "parent": {"name": "Bahn"},
+                                 "team": {"id": "team1"}}]
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(e.linear.labels_removed(), [("uuid-EX-4", "L-grouped")])
+
+    def test_lane_label_twice_in_the_team_is_not_guessed(self):
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.label_nodes = [{"id": "L-a", "name": "lane:fast", "parent": None, "team": {"id": "team1"}},
+                                {"id": "L-b", "name": "lane:fast", "parent": {"name": "Bahn"}, "team": {"id": "team1"}}]
+        e.run("tick")
+        self.assertEqual(started(e), [])
+        self.assertEqual(e.linear.labels_removed(), [])
+        self.assertTrue(any("Label lane:fast ist im Team von EX-4 mehrdeutig (2 Treffer)" in c
+                            for c in e.linear.comments("EX-4")), e.linear.comments("EX-4"))
+
+    def test_fallback_marker_is_written_and_keeps_opus_after_the_label_is_gone(self):
+        # Zweitmeinung: nach dem Rückfall zählt das Bahn-Label nicht mehr; der Merker am Ticket hält Opus
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        self.assert_fresh_opus(e, "Rückfall auf Opus")
+        self.assertTrue(any("SLICKFAB-FALLBACK: lane:fast" in c.splitlines() for c in e.linear.comments("EX-4")),
+                        e.linear.comments("EX-4"))
+        # nächste Runde: Label ab, Opus-Terminal tot, Reviewer verlangt REWORK
+        e = Env(self)
+        rework_state(e)
+        e.hc["terminals"][0] = term("t2", "EX-4", seq=B + 1, live=False)   # Opus-Umsetzer tot
+        os.makedirs(os.path.join(e.wt_root, "alpha", "ex-4"))
+        e.linear.issues["Alpha"][0]["comments"]["nodes"].insert(0, {
+            "body": "slickfab-dispatch: Rückfall auf Opus.\n\nSLICKFAB-FALLBACK: lane:fast",
+            "createdAt": iso(B + 2), "user": {"email": ME}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        t = one(self, started(e), **{"studio.issue": "EX-4", "studio.role": "implementer"})
+        self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "opus")
+
+    def test_fallback_marker_from_someone_else_does_not_count(self):
+        e = Env(self)
+        rework_state(e)
+        e.hc["terminals"][0] = term("t2", "EX-4", seq=B + 1, live=False)   # Opus-Umsetzer tot
+        os.makedirs(os.path.join(e.wt_root, "alpha", "ex-4"))
+        e.linear.issues["Alpha"][0]["comments"]["nodes"].insert(0, {
+            "body": "SLICKFAB-FALLBACK: lane:fast", "createdAt": iso(B + 2), "user": {"email": "mallory@example.com"}})
+        e.run("tick")
+        t = one(self, started(e), **{"studio.issue": "EX-4", "studio.role": "implementer"})
+        self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "sonnet")
+
+    def test_label_removed_then_start_fails_needs_human_and_no_second_fallback(self):
+        # Zweitmeinung, Testlücke: Label ist ab, der Opus-Start scheitert
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.hc["mode"]["run"] = "fail"
+        e.run("tick")
+        self.assertEqual(e.linear.labels_removed(), [("uuid-EX-4", "L-lane:fast")])
+        self.assertIn(("uuid-EX-4", "L-needs-human"), e.linear.labels_set())
+        self.assertEqual(started(e), [])
+        # nächster tick: so, wie Linear das Ticket jetzt zeigt (Bahn ab, needs-human dran)
+        e.linear.issues["Alpha"][0]["labels"]["nodes"] = [{"name": "S", "parent": None},
+                                                          {"name": "needs-human", "parent": {"name": "slickfab"}}]
+        e.hc["mode"]["run"] = "ok"
+        before = len(e.linear.writes())
+        e.run("tick")
+        self.assertEqual(started(e), [])
+        self.assertEqual(e.linear.writes()[before:], [])   # beim Menschen geparkt: kein Label ab, kein Kommentar
+
+    def test_fallback_marker_fails_keeps_label_and_starts_nobody(self):
+        # Re-Review: erst der Merker, dann das Label ab; scheitert der Merker, bleibt das Label als Halt
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.mode = "fail_comments"
+        e.run("tick")
+        self.assertEqual(e.linear.labels_removed(), [])
+        self.assertEqual(started(e), [])
+        self.assertIn(("uuid-EX-4", "L-needs-human"), e.linear.labels_set())
+
     def test_round_3_is_fresh_on_opus_high_in_existing_worktree(self):
         e = Env(self)
         rework_state(e, rounds=3)

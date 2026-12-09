@@ -201,7 +201,8 @@ def issue(ident, status="Todo", stype="unstarted", assignee=ME, labels=("S",), p
         "identifier": ident, "description": desc,
         "state": {"name": status, "type": stype},
         "assignee": {"email": assignee} if assignee else None,
-        "labels": {"nodes": [{"name": l.split(":", 1)[-1],
+        # Nur die Gruppe slickfab steht als Eltern-Label da; lane:fast oder door:one-way heißen so
+        "labels": {"nodes": [{"name": l.split(":", 1)[-1] if l.startswith("slickfab:") else l,
                               "parent": {"name": "slickfab"} if l.startswith("slickfab:") else None}
                              for l in labels]},
         "parent": {"identifier": parent, "state": {"type": parent_state}} if parent else None,
@@ -260,6 +261,7 @@ class Linear:
         self.page = 100           # Seitengröße für Issues und Kommentare
         self.mode = "ok"          # ok | 500 | garbage | errors | slow | echo_key(_200) | redirect | bad_comment_page | fail_writes
         self.requests = []
+        self.label_nodes = None   # eigene Bahn-Labels für die Label-Suche, sonst lane:fast/lane:mech ohne Gruppe
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -319,9 +321,11 @@ class Linear:
             name = next(n for n in ("commentCreate", "issueRemoveLabel", "issueAddLabel") if n in q)
             return 200, {"data": {name: {"success": True}}}
         if "issueLabels" in q:
+            lanes = self.label_nodes if self.label_nodes is not None else [
+                {"id": "L-" + n, "name": n, "parent": None, "team": {"id": "team1"}} for n in ("lane:fast", "lane:mech")]
             return 200, {"data": {"issueLabels": {"nodes": [
                 {"id": "L-" + n, "name": n, "parent": {"name": "slickfab"}, "team": {"id": "team1"}}
-                for n in ("rework", "ready", "needs-human", "replan")]}}}
+                for n in ("rework", "ready", "needs-human", "replan")] + lanes}}}
         if "issues(" in q:
             nodes, info = self.slice(self.issues.get(v.get("project"), []), v.get("after"))
             return 200, {"data": {"issues": {"pageInfo": info, "nodes": [self.first_comments(i) for i in nodes]}}}

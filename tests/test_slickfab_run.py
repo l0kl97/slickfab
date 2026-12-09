@@ -177,6 +177,33 @@ class SlickfabRun(unittest.TestCase):
         self.assertEqual(self.model_of(e, ["--lane", "fast", "--size", "M"])[0], "sonnet")
         self.assertEqual(self.model_of(e, ["--size", "S", "--lane", "fast"], "reviewer")[0], "opus")
 
+    def test_lane_without_size_starts_opus_and_says_so(self):
+        # Review: --lane fast ohne --size warnte „Opus“, startete aber Sonnet
+        e = Env(self)
+        got, err = self.model_of(e, ["--lane", "fast"])
+        self.assertEqual(got, "opus")
+        self.assertIn(NO_SIZE + "\n", err)
+        self.assertIn("starte implementer als n1 (Modell opus)", err)
+
+    def test_own_role_outside_the_table_starts_on_opus_with_note(self):
+        # Zweitmeinung: eine eigene Rolle über --agents brach mit Exit 2 ab; vorher startete sie
+        e = Env(self)
+        agents = os.path.join(e.tmp, "agents")
+        shutil.copytree(AGENTS, agents)
+        with open(os.path.join(agents, "scout.md"), "w", encoding="utf-8") as f:
+            f.write("---\nname: scout\ndescription: eigene Rolle\nmodel: haiku\nschritt: retro\n---\nText\n")
+        for args, model in ((["--agents", agents], "opus"), (["--agents", agents, "--model", "haiku"], "haiku")):
+            with self.subTest(args=args):
+                res = e.run(args + ["scout", "s-1", e.work, "-", "x"])
+                self.assertEqual(res.returncode, 0, res.stderr)
+                argv = e.call()
+                self.assertEqual(argv[argv.index("--model") + 1], model)
+                note = "slickfab-run: Rolle 'scout' steht nicht in der Modelltabelle, falle auf Opus zurück\n"
+                if model == "opus":
+                    self.assertIn(note, res.stderr)
+                else:
+                    self.assertNotIn("Modelltabelle", res.stderr)
+
     def test_mech_lane_is_off_and_says_so(self):
         e = Env(self)
         got, err = self.model_of(e, ["--size", "S", "--lane", "mech"])

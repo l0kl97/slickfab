@@ -10,7 +10,7 @@ nicht mehr. Herkunft: Spec „Fast Lane und Versionspflege“, Abschnitt „Drei
   ohne Bahn    S sonnet, M/L opus     opus
   Planer, Challenger, Verifier, Debugger, Retro: immer opus.
 
-Umsetzer ohne Größe: FALLBACK_MODEL (opus), die sichere Richtung. Nur Python-Standardbibliothek (3.9).
+Umsetzer ohne Größe: FALLBACK_MODEL (opus), die sichere Richtung, auch mit Bahn. Nur Python-Standardbibliothek (3.9).
 """
 
 SIZES = ("S", "M", "L")
@@ -51,6 +51,8 @@ def model_for(role, size=None, lane=None, switches=None):
     if role in ALWAYS_OPUS:
         return "opus"
     if role == "implementer":
+        if size is None:
+            return FALLBACK_MODEL   # ohne Größe immer Opus, auch mit Bahn (Entscheidung am Ticket)
         if lane:
             return IMPLEMENTER_BY_LANE[lane]
         return IMPLEMENTER_BY_SIZE.get(size, FALLBACK_MODEL)
@@ -61,6 +63,11 @@ def model_for(role, size=None, lane=None, switches=None):
             return REVIEWER_MECH
         return REVIEWER
     raise ValueError("Rolle %r steht nicht in der Modelltabelle" % (role,))
+
+
+def in_table(role):
+    """True, wenn die Tabelle die Rolle kennt; eigene Rollen (slickfab-run --agents) stehen nicht drin."""
+    return role in ALWAYS_OPUS or role in ("implementer", "reviewer")
 
 
 def lane_label(lane):

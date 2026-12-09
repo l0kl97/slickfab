@@ -445,17 +445,17 @@ def _in_flight(t, terms, proj):
     if err:
         return [_needs_human(t, err)]
     lane_impl = role == "implementer" and _lane(t["labels"]) is not None
+    if lane_impl and status in ("BLOCKED", "NEEDS_CONTEXT"):
+        # Rückfall vor der Kommentar-Runde (Review); neue PR-Kommentare gehen mit, sonst gälten sie
+        # als übergeben (Pre-Push-Review)
+        fresh = _fresh_comments(t, terms, proj)
+        return [_fallback(t, status, **({"comments": fresh} if fresh else {}))]
     if status == "BLOCKED":
-        if lane_impl:   # neue PR-Kommentare gehen mit, sonst gälten sie als übergeben (Pre-Push-Review)
-            fresh = _fresh_comments(t, terms, proj)
-            return [_fallback(t, "BLOCKED", **({"comments": fresh} if fresh else {}))]
         return [_needs_human(t, "%s meldet BLOCKED" % role)]
     known = role in ("implementer", "reviewer")
     fresh = _fresh_comments(t, terms, proj) if known else []
     if fresh and not (role == "reviewer" and verdict == "REPLAN"):
         actions = _on_comments(t, terms, role, verdict, fresh)
-    elif status == "NEEDS_CONTEXT" and lane_impl:
-        return [_fallback(t, "NEEDS_CONTEXT")]
     elif status == "NEEDS_CONTEXT":
         return [_restart_or_human(t, current, terms, "%s meldet NEEDS_CONTEXT" % role)]
     elif not known:
@@ -579,7 +579,8 @@ def _rework(t, terms, pr, n, cause=None, comments=None, critical=False):
         return [_needs_human(t, "Nachbessern erschöpft: Runde %d von höchstens %d" % (n, MAX_REWORK_ROUNDS))]
     labels = t.get("labels") or []
     lane = _lane(labels)
-    base = models.model_for("implementer", _size(labels), lane)
+    # Nach einem Rückfall bleibt es bei Opus, auch ohne Bahn-Label (Merker am Ticket, Zweitmeinung)
+    base = models.FALLBACK_MODEL if t.get("fallback") else models.model_for("implementer", _size(labels), lane)
     start = {"action": "start_implementer", "ticket": t["id"], "project": t["project"], "model": base,
              "effort": None, "worktree": t["id"].lower(), "fresh": True, "round": n, "pr": pr.get("number")}
     extra = {"cause": cause} if cause else {}

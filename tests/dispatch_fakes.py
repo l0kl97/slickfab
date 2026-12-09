@@ -261,6 +261,7 @@ class Linear:
         self.page = 100           # Seitengröße für Issues und Kommentare
         self.mode = "ok"          # ok | 500 | garbage | errors | slow | echo_key(_200) | redirect | bad_comment_page | fail_writes
         self.requests = []
+        self.label_nodes = None   # eigene Bahn-Labels für die Label-Suche, sonst lane:fast/lane:mech ohne Gruppe
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -320,11 +321,11 @@ class Linear:
             name = next(n for n in ("commentCreate", "issueRemoveLabel", "issueAddLabel") if n in q)
             return 200, {"data": {name: {"success": True}}}
         if "issueLabels" in q:
+            lanes = self.label_nodes if self.label_nodes is not None else [
+                {"id": "L-" + n, "name": n, "parent": None, "team": {"id": "team1"}} for n in ("lane:fast", "lane:mech")]
             return 200, {"data": {"issueLabels": {"nodes": [
                 {"id": "L-" + n, "name": n, "parent": {"name": "slickfab"}, "team": {"id": "team1"}}
-                for n in ("rework", "ready", "needs-human", "replan")] + [
-                {"id": "L-" + n, "name": n, "parent": None, "team": {"id": "team1"}}
-                for n in ("lane:fast", "lane:mech")]}}}
+                for n in ("rework", "ready", "needs-human", "replan")] + lanes}}}
         if "issues(" in q:
             nodes, info = self.slice(self.issues.get(v.get("project"), []), v.get("after"))
             return 200, {"data": {"issues": {"pageInfo": info, "nodes": [self.first_comments(i) for i in nodes]}}}

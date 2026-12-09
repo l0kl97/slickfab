@@ -349,11 +349,14 @@ class LaneRule(unittest.TestCase):
         self.assertEqual(self.finished_impl("Frage.\nSLICKFAB-STATUS: NEEDS_CONTEXT"), self.fallback("NEEDS_CONTEXT"))
 
     def test_fallback_hands_over_new_pr_comments(self):
-        # Pre-Push-Review: ohne die Links gingen neue Kommentare erlaubter Autoren beim Rückfall verloren
-        # (NEEDS_CONTEXT mit neuem Kommentar läuft wie bisher über die Kommentar-Runde, dort mit Links)
-        for report, why in (("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED"),):
-            with self.subTest(why=why):
-                t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=1,
+        # Pre-Push-Review: ohne die Links gingen neue Kommentare erlaubter Autoren beim Rückfall verloren.
+        # Review: NEEDS_CONTEXT mit neuem Kommentar ging in Runde 0 als send_rework an denselben Umsetzer.
+        for report, why, rounds in (("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED", 1),
+                                    ("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED", 0),
+                                    ("x\nSLICKFAB-STATUS: NEEDS_CONTEXT", "NEEDS_CONTEXT", 0),
+                                    ("x\nSLICKFAB-STATUS: NEEDS_CONTEXT", "NEEDS_CONTEXT", 1)):
+            with self.subTest(why=why, rounds=rounds):
+                t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=rounds,
                            pr=dict(pr(), comments=[{"author": "lokl97", "at": 5, "url": "u1", "body": "Bitte so."}]))
                 acts = decide(state([t], [terminal("t1", "EX-1", status="done", report=report, seq=1)],
                                     {"slickfab": project(comment_authors=["lokl97"])}))
@@ -392,6 +395,23 @@ class LaneRule(unittest.TestCase):
     def test_critical_and_second_rework_without_lane_stay_as_before(self):
         self.assertEqual(kinds(reviewed("REWORK", rounds=1, text=CRITICAL)), ["send_rework"])
         self.assertEqual(kinds(reviewed("REWORK", rounds=2, text=CRITICAL)), ["send_rework"])
+
+    def test_fallback_lasts_after_the_lane_label_is_gone(self):
+        # Zweitmeinung: S-Ticket nach Critical-Rückfall, Bahn-Label ab, Terminal tot: wieder Sonnet statt Opus
+        for rounds in (1, 2):
+            with self.subTest(rounds=rounds):
+                t = ticket("EX-1", status="In Review", labels=["S"], rework_rounds=rounds, pr=pr(), fallback=True)
+                terms = [terminal("t1", "EX-1", status="dead", report=DONE, seq=1),
+                         terminal("t2", "EX-1", role="reviewer", status="done",
+                                  report=review_verdict("REWORK", text=REQUIRED), seq=2)]
+                acts = decide(state([t], terms))
+                self.assertEqual([(a["action"], a["model"]) for a in acts], [("start_implementer", "opus")])
+        # Ohne Merker bleibt es beim Modell nach Größe
+        t = ticket("EX-1", status="In Review", labels=["S"], rework_rounds=1, pr=pr())
+        terms = [terminal("t1", "EX-1", status="dead", report=DONE, seq=1),
+                 terminal("t2", "EX-1", role="reviewer", status="done",
+                          report=review_verdict("REWORK", text=REQUIRED), seq=2)]
+        self.assertEqual([a["model"] for a in decide(state([t], terms))], ["sonnet"])
 
     def test_critical_rework_with_new_comment_falls_back_too(self):
         t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=1,

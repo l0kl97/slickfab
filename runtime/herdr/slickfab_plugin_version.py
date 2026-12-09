@@ -131,7 +131,7 @@ def update_hint(key):
     return "claude plugin marketplace update %s && claude plugin update %s" % (market, key)
 
 
-def judge(key, entry, repo, want):
+def judge(key, entry, repo_hash, want):
     """Ein Eintrag gegen das Repo: (stale, Meldung oder None)."""
     have = entry.get("version")
     commit = entry.get("gitCommitSha")
@@ -151,7 +151,7 @@ def judge(key, entry, repo, want):
     if cached is None:
         return False, ("Plugin-Stand nicht prüfbar: Cache-Ordner %r von %s nicht lesbar"
                        % (path, key))
-    if cached != content_hash(repo):
+    if cached != repo_hash:
         return True, ("WARNUNG: installiertes Plugin %s ist veraltet: gleiche Version %s "
                       "(Commit %s), aber der Inhalt von agents/, skills/ oder hooks/ weicht vom "
                       "Repo ab. Claude Code erneuert den Cache nur bei neuer Version. "
@@ -172,11 +172,12 @@ def check(folder, env=None):
         if not entries:
             return Result(False, ["Plugin-Stand nicht prüfbar: %s ist laut %s nicht installiert"
                                   % (NAME, index)])
-        if content_hash(repo) is None:
+        repo_hash = content_hash(repo)
+        if repo_hash is None:
             raise Unreadable("agents/, skills/ oder hooks/ in %s nicht lesbar" % repo)
         res = Result()
         for key, entry in entries:
-            stale, msg = judge(key, entry, repo, want)
+            stale, msg = judge(key, entry, repo_hash, want)
             res.stale = res.stale or stale
             if msg:
                 res.messages.append(msg)

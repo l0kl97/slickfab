@@ -5,12 +5,15 @@ Claude Code legt eine Kopie des Plugins im Cache ab und vermerkt sie in
 Test-HOME an (`Env` setzt HOME auf einen Wegwerf-Ordner), dazu eine Kopie von `agents/`,
 `skills/` und `hooks/` als installierten Stand. `hc` ist wie in test_slickfab_run ersetzt.
 """
+import importlib.util
+from importlib.machinery import SourceFileLoader
 import json
 import os
 import shutil
 import unittest
+from unittest import mock
 
-from test_slickfab_run import REPO, Env
+from test_slickfab_run import DISPATCH, REPO, Env
 
 UPDATE = "claude plugin marketplace update slickfab"
 UPDATE2 = "claude plugin update slickfab@slickfab"
@@ -38,7 +41,7 @@ def newer(version):
     return "%d.%d.0" % (major, minor + 1)
 
 
-class PluginVersion(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.e = Env(self)
         self.plugins = os.path.join(self.e.tmp, ".claude", "plugins")
@@ -85,6 +88,7 @@ class PluginVersion(unittest.TestCase):
         for w in words:
             self.assertIn(w, res.stderr)
 
+class PluginVersion(Base):
     # --- aktuell ------------------------------------------------------------------------
     def test_current_plugin_starts_without_warning(self):
         self.write_index(repo_version(), self.install_copy())
@@ -266,6 +270,37 @@ class PluginVersion(unittest.TestCase):
         argv = self.e.call()
         self.assertNotIn("--strict", argv)
         self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
+
+
+class DispatcherStart(Base):
+    """Der Dispatcher startet Rollen über slickfab-run; die Warnung muss in seinem Log landen."""
+
+    def start_via_dispatcher(self):
+        loader = SourceFileLoader("dispatch_plugin_version", DISPATCH)
+        cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cli)
+        ctx = mock.Mock(cfg={"timeout": 5})
+        with mock.patch.dict(os.environ, self.e.env()), mock.patch.object(cli, "call_ok"):
+            cli.start_role(ctx, {}, "implementer", "start", self.e.work, "Baue es.", "")
+        self.assertTrue(os.path.exists(self.e.log), "hc wurde nicht aufgerufen")
+        return "\n".join(str(c.args[0]) for c in ctx.log.call_args_list)
+
+    def test_stale_plugin_warning_reaches_dispatcher_log(self):
+        old = older(repo_version())
+        self.write_index(old, self.install_copy())
+        logged = self.start_via_dispatcher()
+        self.assertIn("WARNUNG", logged)
+        self.assertIn(old, logged)
+        self.assertIn(UPDATE2, logged)
+
+    def test_unreadable_index_hint_reaches_dispatcher_log(self):
+        logged = self.start_via_dispatcher()
+        self.assertIn("nicht prüfbar", logged)
+
+    def test_current_plugin_adds_nothing_to_dispatcher_log(self):
+        self.write_index(repo_version(), self.install_copy())
+        logged = self.start_via_dispatcher()
+        self.assertNotIn("Plugin", logged)
 
 
 class ReleaseChecklist(unittest.TestCase):

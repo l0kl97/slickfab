@@ -25,6 +25,7 @@ Gewünscht: `slickfab-run` vergleicht beim Start das installierte Plugin (`~/.cl
 
 - `runtime/herdr/slickfab_plugin_version.py`: Index lesen, Eintrag wählen, Version und Inhalt vergleichen. `check()` wirft nie.
 - `runtime/herdr/slickfab-run`: ruft `check()` vor `hc` auf, schreibt die Meldungen nach stderr, Option `--strict`.
+- `runtime/herdr/slickfab-dispatch`: startet Rollen über `slickfab-run` (ohne `--strict`) und übernimmt dessen Zeilen zum Plugin bei Erfolg in sein Log; sonst läse niemand diese stderr.
 - `tests/test_plugin_version.py`: synthetische `installed_plugins.json` unter dem Test-HOME, Cache als Kopie von `agents/`, `skills/`, `hooks/`.
 - `docs/releasing.md`: Schritt „lokales Plugin aktualisieren“ nach jedem Release.
 
@@ -39,10 +40,10 @@ Charakterisierung des bestehenden Verhaltens von `slickfab-run` (Optionen, Fehle
 
 ## Grenzen & offene Punkte
 
-- Der Dispatcher (`slickfab-dispatch`) startet Rollen selbst über `hc` und prüft das Plugin nicht. Gefragt war `slickfab-run`.
 - Studio-Panel und Versionsprüfung für andere Projekte gehören zu eigenen Arbeiten.
 - Versionen mit Suffix (`1.0.0-rc1`) gelten als nicht lesbar und führen nur zu einem Hinweis.
 
 ## Historie
 
 - 2026-12-09: angelegt.
+- 2026-12-09 (Pre-Push-Review): Symptom: Startet der Dispatcher eine Rolle, verschwand die Warnung, weil er stderr von `slickfab-run` nur bei einem Fehler liest; das Dossier behauptete zudem, der Dispatcher umgehe `slickfab-run`. Ursache: falsche Annahme über `start_role`. Fix: `start_role` übernimmt bei Erfolg jede Zeile mit „Plugin“ ins Log, Tests in `tests/test_plugin_version.py` (`DispatcherStart`) vorher rot. Außerdem wird der Repo-Hash je Start nur einmal gebildet.

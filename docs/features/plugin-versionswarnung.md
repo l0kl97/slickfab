@@ -1,0 +1,48 @@
+# Warnung bei veraltetem Plugin (slickfab-run)
+
+**Status:** aktiv · **Stand:** 2026-12-09 · **Gebaut von:** Claude Code
+
+## Auftrag (Alltagssprache)
+
+Rollen in Herdr starten mit `claude --agent slickfab:<rolle>` und laden das Plugin aus dem Cache von Claude Code, nicht aus dem Repo. Am 08.12.2026 fiel auf, dass dort noch 0.1.0 lag, obwohl das Repo längst weiter war: Härtungen der Prüfrollen, Release 0.3.0 und mehrere Fixes hatten in Herdr nie gewirkt, und die Tests im Repo merkten das nicht, weil sie das Repo prüfen und nicht die installierte Kopie.
+
+Gewünscht: `slickfab-run` vergleicht beim Start das installierte Plugin (`~/.claude/plugins/installed_plugins.json`) mit dem Repo und warnt deutlich, mit dem Befehl zum Aktualisieren, wenn es älter ist. Mit `--strict` bricht der Start ab. Weil Claude Code den Cache nur bei neuer Version erneuert, zählt nicht nur die Version, sondern auch ein Inhalts-Hash von `agents/`, `skills/` und `hooks/`. `docs/releasing.md` nennt das Aktualisieren des lokalen Plugins als Schritt nach jedem Release.
+
+## Entscheidungen
+
+- **Altstand heißt:** installierte Version kleiner als `version` in `.claude-plugin/plugin.json`, oder gleiche Version, aber anderer Inhalt in `agents/`, `skills/` oder `hooks/`. Versionen werden als Zahlen verglichen (`0.10.0` ist neuer als `0.9.0`).
+- **Inhalts-Hash statt gespeichertem Hash:** Der Hash wird für Cache-Ordner (`installPath`) und Repo jeweils frisch gebildet (sha256 über Pfad, Länge und Inhalt jeder Datei, sortiert). So braucht es keine zweite Quelle, die veralten könnte. `__pycache__` und `.DS_Store` zählen nicht mit, weil sie beim Testen und im Finder von selbst entstehen. Dateirechte zählen nicht mit.
+- **Commit nur als Angabe:** Der `gitCommitSha` des Eintrags steht in der Warnung, entscheidet aber nicht. Jeder neue Commit auf main änderte ihn, auch ohne Änderung an Rollen oder Schritten; der Inhalts-Hash fängt genau die Änderungen, die in Herdr wirken.
+- **Lesefehler brechen nie ab.** Fehlt `installed_plugins.json`, ist sie kaputt, fehlt der Eintrag, der Cache-Ordner oder eine lesbare Version, gibt es einen Hinweis „Plugin-Stand nicht prüfbar: …“, auch mit `--strict`. Abbrechen darf der Start nur mit `--strict` und nur bei echtem Altstand. Eine ältere Version ist auch ohne lesbaren Cache-Ordner ein echter Altstand.
+- **Installiertes Plugin neuer als das Repo** (z. B. ein alter Branch): nur ein Hinweis, kein Abbruch.
+- **Welcher Eintrag zählt:** jeder Schlüssel `slickfab@<marktplatz>`. Einträge mit `scope` `project` oder `local` zählen nur, wenn der Startordner in ihrem `projectPath` liegt; `user` und `managed` gelten überall. Der Befehl zum Aktualisieren nennt den gefundenen Marktplatz: `claude plugin marketplace update <marktplatz> && claude plugin update slickfab@<marktplatz>`.
+- **Ort der Datei:** `$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json`, ohne die Variable `~/.claude/plugins/installed_plugins.json`.
+- **Welches Repo:** das, aus dem `slickfab-run` stammt (Symlinks aufgelöst). `SLICKFAB_PLUGIN_REPO` setzt ein anderes, für Tests.
+- **Exit 3** für den Abbruch mit `--strict`; `hc` läuft dann nicht. 1 und 2 behalten ihre Bedeutung.
+- **Bei gleicher Version** hilft `claude plugin update` womöglich nicht, weil Claude Code nur bei neuer Version neu kopiert. Die Warnung sagt das und nennt als Ausweg: Version anheben (Release) oder neu installieren.
+
+## Wo es lebt
+
+- `runtime/herdr/slickfab_plugin_version.py`: Index lesen, Eintrag wählen, Version und Inhalt vergleichen. `check()` wirft nie.
+- `runtime/herdr/slickfab-run`: ruft `check()` vor `hc` auf, schreibt die Meldungen nach stderr, Option `--strict`.
+- `tests/test_plugin_version.py`: synthetische `installed_plugins.json` unter dem Test-HOME, Cache als Kopie von `agents/`, `skills/`, `hooks/`.
+- `docs/releasing.md`: Schritt „lokales Plugin aktualisieren“ nach jedem Release.
+
+## So testet man es
+
+1. `sh tests/run.sh` → `slickfab tests: ok`; einzeln: `cd tests && python3 -m unittest test_plugin_version`.
+2. Von Hand: In einer Kopie von `installed_plugins.json` die Version von `slickfab@slickfab` auf `0.1.0` setzen, `CLAUDE_CONFIG_DIR` auf den Ordner der Kopie zeigen lassen und `runtime/herdr/slickfab-run --strict implementer x . - "x"` starten. Erwartet: WARNUNG mit Update-Befehl, Exit 3, kein Terminal.
+
+## Nachweise
+
+Charakterisierung des bestehenden Verhaltens von `slickfab-run` (Optionen, Fehlercodes, Aufruf an `hc`): siehe `slickfab-run.md`, Abschnitt „Charakterisierung vor der Plugin-Prüfung“. Rot- und Grünläufe je Kriterium stehen im Pull Request.
+
+## Grenzen & offene Punkte
+
+- Der Dispatcher (`slickfab-dispatch`) startet Rollen selbst über `hc` und prüft das Plugin nicht. Gefragt war `slickfab-run`.
+- Studio-Panel und Versionsprüfung für andere Projekte gehören zu eigenen Arbeiten.
+- Versionen mit Suffix (`1.0.0-rc1`) gelten als nicht lesbar und führen nur zu einem Hinweis.
+
+## Historie
+
+- 2026-12-09: angelegt.

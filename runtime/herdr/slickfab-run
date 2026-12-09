@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """slickfab-run: startet eine Rolle als Claude-Session in einem Herdr-Terminal.
 
-  slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
+  slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
 
 Nachfolger von dem früheren privaten Startskript studio-run. Die Rolle startet als Plugin-Agent
 (`claude --agent slickfab:<rolle>`), die Hülle agents/<rolle>.md liefert Modell und Werkzeuggrenze;
@@ -10,7 +10,11 @@ die erste Nachricht ist `## Auftrag` und der Auftrag. Sie geht als Argument an c
 
 Labels: studio.role, studio.issue (falls Issue), herdr.space (falls nicht "-"),
 slickfab.dispatch=1. Ohne --model gilt das Modell der Hülle, ohne --effort der Standard von claude.
-Exit 0 = gestartet (stdout: Ausgabe von hc), 2 = falscher Aufruf, 1 = hc fehlt/scheitert/hängt.
+Vor dem Start vergleicht es das installierte Plugin mit diesem Repo (slickfab_plugin_version) und
+warnt, wenn es veraltet ist. Mit --strict startet eine veraltete Rolle nicht (Exit 3); ein
+Lesefehler bei der Prüfung ist immer nur ein Hinweis.
+Exit 0 = gestartet (stdout: Ausgabe von hc), 2 = falscher Aufruf, 1 = hc fehlt/scheitert/hängt,
+3 = Plugin veraltet (nur mit --strict).
 Zeitgrenze für hc: SLICKFAB_HC_TIMEOUT Sekunden (Standard 30).
 Nur Python-Standardbibliothek (läuft mit 3.9).
 """
@@ -23,8 +27,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slickfab_templates as st  # noqa: E402
+import slickfab_plugin_version as pv  # noqa: E402
 
-USAGE = 'usage: slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]'
+USAGE = 'usage: slickfab-run [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]'
 HC_TIMEOUT = 30
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # Regel von `hc run --name`
@@ -47,8 +52,11 @@ def log(msg):
 def parse(argv):
     """Optionen nur vor den Positionsargumenten, je höchstens einmal; danach zählt jedes Wort als Argument."""
     opts = {}
-    while argv[:1] in (["--model"], ["--effort"], ["--agents"]) and argv[0] not in opts:
+    while argv[:1] in (["--model"], ["--effort"], ["--agents"], ["--strict"]) and argv[0] not in opts:
         key = argv[0]
+        if key == "--strict":
+            opts[key], argv = True, argv[1:]
+            continue
         if len(argv) < 2:
             raise Usage("%s ohne Wert" % key)
         opts[key], argv = argv[1], argv[2:]
@@ -76,7 +84,8 @@ def parse(argv):
         raise Usage("ungültige Space-ID %r" % space)
     if issue and not ID_RE.match(issue):
         raise Usage("ungültige Issue-ID %r" % issue)
-    return model, effort, agents, role, name, os.path.abspath(folder), space, task, issue
+    return (model, effort, agents, role, name, os.path.abspath(folder), space, task, issue,
+            opts.get("--strict", False))
 
 
 def hc_timeout():
@@ -123,7 +132,7 @@ def run_hc(cmd, timeout):
 
 def main(argv):
     try:
-        model, effort, agents, role, name, folder, space, task, issue = parse(argv)
+        model, effort, agents, role, name, folder, space, task, issue, strict = parse(argv)
         timeout = hc_timeout()
         fields, _ = st.load(role, agents)
     except Usage as e:
@@ -133,6 +142,12 @@ def main(argv):
     except (st.Fail, OSError) as e:
         log("Hülle nicht lesbar: %s" % e)
         return 1
+    plugin = pv.check(folder)
+    for msg in plugin.messages:
+        log(msg)
+    if plugin.stale and strict:
+        log("--strict: Start abgebrochen, erst das Plugin aktualisieren")
+        return 3
     prompt = "## Auftrag\n" + task   # die Hülle kommt über --agent aus der Agent-Definition
     cmd = ["hc", "run", "--bg", "--name", name, "--cwd", folder, "--label", "studio.role=" + role]
     # Die Labels liest das Studio-Board (Herdr-Mod), um Agent und Linear-Issue zusammenzuführen;

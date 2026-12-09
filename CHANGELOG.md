@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `runtime/herdr/slickfab-run` warns at start when the installed plugin is older than the repository it comes from, by version or, at the same version, by the content of `agents/`, `skills/` and `hooks/`. The warning names the update commands; `--strict` refuses to start the role. A missing or unreadable plugin index is only a hint. The release checklist now ends with updating the local plugin.
+
 ### Fixed
 
 - fab explains the next step in plain words and reports `DONE` when the only gaps are missing setup (no config, no GitHub remote, no logged-in `gh`).

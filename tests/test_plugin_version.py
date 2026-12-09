@@ -280,7 +280,8 @@ class DispatcherStart(Base):
         cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
         loader.exec_module(cli)
         ctx = mock.Mock(cfg={"timeout": 5})
-        with mock.patch.dict(os.environ, self.e.env()), mock.patch.object(cli, "call_ok"):
+        # clear=True: CLAUDE_CONFIG_DIR oder SLICKFAB_PLUGIN_REPO der Umgebung dürfen den Test nicht lenken.
+        with mock.patch.dict(os.environ, self.e.env(), clear=True), mock.patch.object(cli, "call_ok"):
             cli.start_role(ctx, {}, "implementer", "start", self.e.work, "Baue es.", "")
         self.assertTrue(os.path.exists(self.e.log), "hc wurde nicht aufgerufen")
         return "\n".join(str(c.args[0]) for c in ctx.log.call_args_list)

@@ -354,7 +354,9 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
         if files & busy_files or running >= limit:
             continue
         actions.append({"action": "start_implementer", "ticket": t["id"], "project": name,
-                        "model": models.model_for("implementer", _size(t["labels"]), _lane(t["labels"])),
+                        # nach einem Rückfall (Merker am Ticket) bleibt es bei Opus, wie bei Nachbesserungen
+                        "model": models.FALLBACK_MODEL if t.get("fallback") else models.model_for(
+                            "implementer", _size(t["labels"]), _lane(t["labels"])),
                         "effort": None,
                         "worktree": t["id"].lower(), "fresh": False})
         busy_files |= files

@@ -308,6 +308,12 @@ class LaneRule(unittest.TestCase):
         with mock.patch.dict(slickfab_models.SWITCHES, lane_mech=True):
             self.assertEqual(self.start_models(["S", "lane:mech"], ["L", "lane:mech"]), ["haiku", "haiku"])
 
+    def test_todo_start_after_fallback_stays_on_opus(self):
+        # Re-Review-Beobachtung: ein Ticket, das nach dem Rückfall wieder auf Todo steht, startet mit Opus
+        acts = decide(state([ticket("EX-1", labels=["S"], fallback=True), ticket("EX-2", labels=["S"])]))
+        self.assertEqual([(a["ticket"], a["model"]) for a in acts if a["action"] == "start_implementer"],
+                         [("EX-1", "opus"), ("EX-2", "sonnet")])
+
     def test_two_lane_labels_need_human(self):
         acts = decide(state([ticket("EX-1", labels=["S", "lane:fast", "lane:mech"])]))
         self.assertEqual(acts, [{"action": "needs_human", "ticket": "EX-1", "project": "slickfab",

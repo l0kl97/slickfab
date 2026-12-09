@@ -138,6 +138,17 @@ class SlickfabRun(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(sorted(labels(e.call())), ["slickfab.dispatch=1", "studio.role=reviewer"])
 
+    def test_each_role_without_model_option_starts_on_opus(self):
+        # Charakterisierung vor der Modelltabelle: ohne --model kommt jede startbare Rolle mit Opus.
+        e = Env(self)
+        for role in ("implementer", "reviewer", "planner", "challenger", "verifier", "debugger", "retro"):
+            with self.subTest(role=role):
+                res = e.run([role, "n1", e.work, "-", "Auftrag."])
+                self.assertEqual(res.returncode, 0, res.stderr)
+                argv = e.call()
+                self.assertEqual(argv[argv.index("--model") + 1], "opus")
+                self.assertEqual(argv.count("--model"), 1)
+
     def test_model_option_overrides_role_model(self):
         e = Env(self)
         res = e.run(["--model", "sonnet", "implementer", "impl-1", e.work, "-", "Klein.", "EX-9"])

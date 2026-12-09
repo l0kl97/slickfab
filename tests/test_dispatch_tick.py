@@ -132,6 +132,13 @@ class ExecuteEveryKind(unittest.TestCase):
         self.assertIn("SLICKFAB-VERDICT", t["argv"][-1])
         self.assertIn("VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT", t["argv"][-1])
 
+    def test_review_and_project_roles_start_on_opus(self):
+        # Charakterisierung vor der Modelltabelle: Reviewer, Debug, Retro und Verify laufen mit Opus.
+        for issue_id, role in (("EX-3", "reviewer"), ("alpha", "debug"), ("alpha", "retro"), ("EX-200", "verify")):
+            with self.subTest(role=role):
+                t = one(self, self.new, **{"studio.issue": issue_id, "studio.role": role})
+                self.assertEqual(t["argv"][t["argv"].index("--model") + 1], "opus")
+
     def test_send_rework_types_into_same_implementer_without_if_or_force(self):
         sends = [c for c in self.e.calls("hc") if c[0] == "send"]
         self.assertEqual([c[1] for c in sends], ["t2"])

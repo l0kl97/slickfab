@@ -188,6 +188,7 @@ class PluginVersion(Base):
         res = self.start("--strict")
         self.assert_started(res)
         self.assertIn("nicht prüfbar", res.stderr)
+        self.assertIn("Cache-Ordner", res.stderr)
 
     # --- fehlende oder kaputte Datei ---------------------------------------------------
     def test_missing_index_is_a_clear_hint_and_never_aborts(self):
@@ -197,8 +198,8 @@ class PluginVersion(Base):
                     os.remove(self.e.log)
                 res = self.start(*opts)
                 self.assert_started(res)
-                self.assertIn("installed_plugins.json", res.stderr)
                 self.assertIn("nicht prüfbar", res.stderr)
+                self.assertIn("installed_plugins.json fehlt", res.stderr)
 
     def test_broken_index_is_a_hint_and_never_aborts(self):
         # Je Eingabe der Grund, den die Meldung nennen muss; sonst fällt eine vertauschte oder
@@ -223,6 +224,35 @@ class PluginVersion(Base):
                 res = self.start("--strict")
                 self.assert_started(res)
                 self.assertIn("nicht prüfbar", res.stderr)
+                self.assertIn(reason, res.stderr)
+
+    def test_index_that_crashes_the_reader_is_a_hint_with_the_error_name(self):
+        # Ein unerwarteter Fehler (hier: zu tief verschachteltes JSON) landet im Sammelfall und
+        # nennt den Fehlertyp, statt den Start zu stoppen.
+        self.write_raw("[" * 100000)
+        res = self.start("--strict")
+        self.assert_started(res)
+        self.assertIn("Plugin-Stand nicht prüfbar: RecursionError", res.stderr)
+
+    # --- Repo nicht lesbar ---------------------------------------------------------------
+    def test_unreadable_repo_is_a_hint_with_its_reason(self):
+        # Je kaputtem Repo (SLICKFAB_PLUGIN_REPO) der Grund, den die Meldung nennen muss.
+        cases = (
+            ("plugin.json fehlt", None, False, "plugin.json nicht lesbar ("),
+            ("plugin.json kaputt", "{kaputt", False, "plugin.json nicht lesbar ("),
+            ("Version unlesbar", '{"version": "vier"}', False, "plugin.json nicht lesbar: 'vier'"),
+            ("kein Objekt", "[]", False, "plugin.json nicht lesbar: None"),
+            ("Inhalt unlesbar", None, True, "agents/, skills/ oder hooks/ in "),
+        )
+        self.write_index(repo_version(), self.install_copy())
+        for name, plugin_json, dangling, reason in cases:
+            with self.subTest(name):
+                if os.path.exists(self.e.log):
+                    os.remove(self.e.log)
+                extra = fake_repo(self, name, plugin_json, dangling)
+                res = self.start("--strict", extra=extra)
+                self.assert_started(res)
+                self.assertIn("Plugin-Stand nicht prüfbar: ", res.stderr)
                 self.assertIn(reason, res.stderr)
 
     def test_unreadable_version_string_is_a_hint(self):
@@ -367,6 +397,23 @@ class ReleaseChecklist(unittest.TestCase):
         self.assertIn("gh release create", checklist[:checklist.index(steps[-1])])
         self.assertIn("`%s`" % UPDATE, last)
         self.assertIn("`%s`" % UPDATE2, last)
+
+
+def fake_repo(test, name, plugin_json, dangling):
+    """Schein-Repo für die Lesefehler: `plugin_json` None lässt die Datei weg, sonst ist es ihr
+    Text; `dangling` mit gültiger Version legt in agents/ einen Link ins Leere an."""
+    root = os.path.join(test.e.tmp, "repo-" + name.replace(" ", "-"))
+    os.makedirs(os.path.join(root, ".claude-plugin"))
+    for d in ("agents", "skills", "hooks"):
+        shutil.copytree(os.path.join(REPO, d), os.path.join(root, d),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    if dangling:
+        plugin_json = json.dumps({"name": "slickfab", "version": repo_version()})
+        os.symlink(os.path.join(root, "gibt-es-nicht"), os.path.join(root, "agents", "weg.md"))
+    if plugin_json is not None:
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as f:
+            f.write(plugin_json)
+    return {"SLICKFAB_PLUGIN_REPO": root}
 
 
 class mock_repo_version:

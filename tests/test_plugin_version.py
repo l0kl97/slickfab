@@ -67,8 +67,9 @@ class Base(unittest.TestCase):
         with open(self.index, "w", encoding="utf-8") as f:
             f.write(text)
 
-    def start(self, *opts, extra=None):
-        args = list(opts) + [a if a is not None else self.e.work for a in START]
+    def start(self, *opts, extra=None, folder=None):
+        folder = folder or self.e.work
+        args = list(opts) + [a if a is not None else folder for a in START]
         return self.e.run(args, extra=extra)
 
     def assert_started(self, res):
@@ -200,9 +201,20 @@ class PluginVersion(Base):
                 self.assertIn("nicht prüfbar", res.stderr)
 
     def test_broken_index_is_a_hint_and_never_aborts(self):
-        for text in ("{kaputt", "", "[]", '{"plugins": []}', '{"plugins": {"slickfab@slickfab": {}}}',
-                     '{"plugins": {"slickfab@slickfab": [{"version": 3, "installPath": null}]}}',
-                     '{"plugins": {"slickfab@slickfab": ["x"]}}', "\udcff"):
+        # Je Eingabe der Grund, den die Meldung nennen muss; sonst fällt eine vertauschte oder
+        # verschluckte Meldung nicht auf.
+        cases = (
+            ("{kaputt", "installed_plugins.json nicht lesbar"),
+            ("", "installed_plugins.json nicht lesbar"),
+            ("\udcff", "installed_plugins.json nicht lesbar"),
+            ("[]", "hat kein Feld plugins"),
+            ('{"plugins": []}', "hat kein Feld plugins"),
+            ('{"plugins": {"slickfab@slickfab": {}}}', "Eintrag slickfab@slickfab ist keine Liste"),
+            ('{"plugins": {"slickfab@slickfab": ["x"]}}', "Eintrag slickfab@slickfab ist kein Objekt"),
+            ('{"plugins": {"slickfab@slickfab": [{"version": 3, "installPath": null}]}}',
+             "Version 3 von slickfab@slickfab nicht lesbar"),
+        )
+        for text, reason in cases:
             with self.subTest(text=text):
                 with open(self.index, "w", encoding="utf-8", errors="surrogateescape") as f:
                     f.write(text)
@@ -211,6 +223,7 @@ class PluginVersion(Base):
                 res = self.start("--strict")
                 self.assert_started(res)
                 self.assertIn("nicht prüfbar", res.stderr)
+                self.assertIn(reason, res.stderr)
 
     def test_unreadable_version_string_is_a_hint(self):
         self.write_index("vier", self.install_copy())
@@ -246,6 +259,45 @@ class PluginVersion(Base):
                          extra={"projectPath": self.e.work})
         res = self.start("--strict")
         self.assertEqual(res.returncode, 3, res.stderr)
+
+    def test_local_entry_of_other_folder_is_ignored(self):
+        other = os.path.join(self.e.tmp, "anderes-projekt")
+        os.makedirs(other)
+        self.write_index(older(repo_version()), self.install_copy(), scope="local",
+                         extra={"projectPath": other})
+        res = self.start("--strict")
+        self.assert_started(res)
+        self.assert_no_warning(res)
+
+    def test_local_entry_of_start_folder_counts(self):
+        self.write_index(older(repo_version()), self.install_copy(), scope="local",
+                         extra={"projectPath": self.e.work})
+        res = self.start("--strict")
+        self.assertEqual(res.returncode, 3, res.stderr)
+
+    def test_project_entry_counts_in_subfolder_of_project_path(self):
+        sub = os.path.join(self.e.work, "unter", "ordner")
+        os.makedirs(sub)
+        self.write_index(older(repo_version()), self.install_copy(), scope="project",
+                         extra={"projectPath": self.e.work})
+        res = self.start("--strict", folder=sub)
+        self.assertEqual(res.returncode, 3, res.stderr)
+        self.assertFalse(os.path.exists(self.e.log), "hc trotz --strict aufgerufen")
+
+    def test_project_entry_ignores_sibling_folder_with_same_prefix(self):
+        # projectPath ".../work" darf ".../work-alt" nicht einschließen: Die Grenze ist der
+        # Pfadtrenner, nicht der Textanfang.
+        sibling = self.e.work + "-alt"
+        os.makedirs(sibling)
+        for scope in ("project", "local"):
+            with self.subTest(scope=scope):
+                if os.path.exists(self.e.log):
+                    os.remove(self.e.log)
+                self.write_index(older(repo_version()), self.install_copy(scope), scope=scope,
+                                 extra={"projectPath": self.e.work})
+                res = self.start("--strict", folder=sibling)
+                self.assert_started(res)
+                self.assert_no_warning(res)
 
     def test_claude_config_dir_is_honoured(self):
         conf = os.path.join(self.e.tmp, "eigene-config")

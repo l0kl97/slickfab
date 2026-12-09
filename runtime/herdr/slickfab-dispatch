@@ -706,6 +706,12 @@ def rework_text(a, ticket):
         text = "Der Reviewer verlangt REWORK; lies seinen letzten Kommentar an Linear %s." % ticket
     else:
         text = " ".join(CAUSE_TEXT[c] for c in cause if c in CAUSE_TEXT)
+    return text + links_text(a)
+
+
+def links_text(a):
+    """Links der neuen PR-Kommentare erlaubter Autoren, mit Hinweis; leer ohne Kommentare."""
+    text = ""
     links = [str(u) for u in a.get("comments") or []]
     if links:
         # Nur diese Kommentare stammen von erlaubten Autoren; alles andere am PR ist kein Auftrag.
@@ -755,9 +761,10 @@ def do_start_implementer(ctx, a):
             task = ("%sÜbernimm Linear %s (Repo %s) frisch: Lies das Ticket mit allen Kommentaren, besonders den "
                     "letzten Bericht. Arbeite im Worktree %s auf dem vorhandenen Branch weiter, push den Branch, "
                     "öffne einen Pull Request gegen den Hauptzweig mit der Ticket-ID, falls noch keiner offen ist, "
-                    "und setze das Ticket auf In Review. %s"
-                    % (fallback_line(a), ticket, p["github"], folder, report_hint(ticket)))
-            start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"))
+                    "und setze das Ticket auf In Review.%s %s"
+                    % (fallback_line(a), ticket, p["github"], folder, links_text(a), report_hint(ticket)))
+            start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
+                       {"slickfab.seq": handed_seq(ctx)})
             return
     if a.get("fresh") and a.get("round"):
         folder = wt_path(ctx, p, a["worktree"])

@@ -348,6 +348,17 @@ class LaneRule(unittest.TestCase):
     def test_needs_context_implementer_falls_back_to_fresh_opus(self):
         self.assertEqual(self.finished_impl("Frage.\nSLICKFAB-STATUS: NEEDS_CONTEXT"), self.fallback("NEEDS_CONTEXT"))
 
+    def test_fallback_hands_over_new_pr_comments(self):
+        # Pre-Push-Review: ohne die Links gingen neue Kommentare erlaubter Autoren beim Rückfall verloren
+        # (NEEDS_CONTEXT mit neuem Kommentar läuft wie bisher über die Kommentar-Runde, dort mit Links)
+        for report, why in (("x\nSLICKFAB-STATUS: BLOCKED", "BLOCKED"),):
+            with self.subTest(why=why):
+                t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], rework_rounds=1,
+                           pr=dict(pr(), comments=[{"author": "lokl97", "at": 5, "url": "u1", "body": "Bitte so."}]))
+                acts = decide(state([t], [terminal("t1", "EX-1", status="done", report=report, seq=1)],
+                                    {"slickfab": project(comment_authors=["lokl97"])}))
+                self.assertEqual(acts, self.fallback(why, comments=["u1"]))
+
     def test_without_active_lane_blocked_and_needs_context_stay_as_before(self):
         for labels in (("S",), ("S", "lane:mech")):
             with self.subTest(labels=labels):

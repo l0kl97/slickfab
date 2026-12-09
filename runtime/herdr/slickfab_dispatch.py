@@ -446,8 +446,9 @@ def _in_flight(t, terms, proj):
         return [_needs_human(t, err)]
     lane_impl = role == "implementer" and _lane(t["labels"]) is not None
     if status == "BLOCKED":
-        if lane_impl:
-            return [_fallback(t, "BLOCKED")]
+        if lane_impl:   # neue PR-Kommentare gehen mit, sonst gälten sie als übergeben (Pre-Push-Review)
+            fresh = _fresh_comments(t, terms, proj)
+            return [_fallback(t, "BLOCKED", **({"comments": fresh} if fresh else {}))]
         return [_needs_human(t, "%s meldet BLOCKED" % role)]
     known = role in ("implementer", "reviewer")
     fresh = _fresh_comments(t, terms, proj) if known else []

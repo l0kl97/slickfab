@@ -1158,6 +1158,14 @@ class FreshImplementer(unittest.TestCase):
         e = self.lane_state([(marker("BLOCKED"), B + 2)])
         self.assert_fresh_opus(e, "Rückfall auf Opus", "lane:fast", "meldete BLOCKED", "ex-4")
 
+    def test_lane_blocked_fallback_names_new_pr_comment(self):
+        # Pre-Push-Review: der frische Umsetzer bekommt den Link, sein seq ist der Lesezeitpunkt
+        e = self.lane_state([(marker("BLOCKED"), B + 2)], "In Review",
+                            prs=[pr(4, "ex-4", head="h4", comments=[gh_note("lokl97", B + 5)])])
+        e.config["pr_comment_authors"] = ["Lokl97"]
+        self.assert_fresh_opus(e, "Rückfall auf Opus", "https://github.com/o/alpha/pull/5#issuecomment-1",
+                               "keine Aufträge")
+
     def test_lane_critical_rework_drops_label_and_starts_fresh_opus_for_the_pr(self):
         e = self.lane_state([(marker("DONE"), B + 2),
                              (marker("DONE", "REWORK", text="- [Critical] wrong: prüft nichts"), B + 4)],

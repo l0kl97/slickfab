@@ -68,6 +68,10 @@ gen-templates --out <ordner> | --check <ordner> [--agents <ordner>]
 - Der Text der Hülle sagt „Du läufst als frischer Subagent“. In Herdr ist es eine eigene Session, die ebenfalls niemanden fragen kann. Inhaltlich passt das, der Wortlaut gehört den Hüllen.
 - `hc run` setzt ohne `--outlive-parent` den startenden Terminal als Eltern, wie bei `studio-run`. Ob der Dispatcher das braucht, entscheidet der Dispatcher.
 
+## Charakterisierung vor der Plugin-Prüfung (2026-12-09)
+
+Bevor `slickfab-run` eine Option `--strict` und eine Prüfung vor `hc` bekommt: Die betroffenen Stellen (Optionen vor den Positionsargumenten, je höchstens einmal; Fehlercodes; Aufruf an `hc`) decken die vorhandenen Tests in `tests/test_slickfab_run.py` ab, unter anderem `test_option_twice_is_refused`, `test_other_agents_folder`, `test_effort_option_reaches_claude`, `test_starts_role_with_task_and_labels`, `test_wrong_number_of_arguments`. Lauf gegen den unveränderten Stand f6dd4a8: `cd tests && python3 -m unittest test_slickfab_run` → `Ran 25 tests … OK`. Ein neuer Test war dafür nicht nötig.
+
 ## Historie
 
 - 2026-11-24: angelegt.

@@ -59,3 +59,4 @@ Bestehende Tests, die das neue Verhalten auf Entscheidung am Ticket umstellt: `t
 ## Historie
 
 - 2026-12-09: angelegt.
+- 2026-12-09 (Pre-Push-Review): Nach BLOCKED in einer Bahn startete der frische Opus-Umsetzer ohne die neuen PR-Kommentare erlaubter Autoren, und sein `slickfab.seq` hätte sie als übergeben markiert. Vorher sah sie der Mensch. Fix: Der Rückfall nimmt die Kommentare mit (`comments`), der Auftrag nennt ihre Links, `slickfab.seq` ist der Lesezeitpunkt wie beim Nachbessern. Tests `LaneRule.test_fallback_hands_over_new_pr_comments`, `FreshImplementer.test_lane_blocked_fallback_names_new_pr_comment`, vorher rot. Mutationsprobe vor dem Fix: 47 Mutationen, 45 rot; M28 (doppelte Option im Tupel) ist gleichwertig, für M47 (fehlender Worktree beim Rückfall) kam `test_lane_fallback_without_worktree_keeps_label_and_starts_nobody` dazu.

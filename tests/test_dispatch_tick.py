@@ -1257,6 +1257,15 @@ class FreshImplementer(unittest.TestCase):
         self.assertEqual(started(e), [])
         self.assertEqual(e.linear.writes()[before:], [])   # beim Menschen geparkt: kein Label ab, kein Kommentar
 
+    def test_fallback_marker_fails_keeps_label_and_starts_nobody(self):
+        # Re-Review: erst der Merker, dann das Label ab; scheitert der Merker, bleibt das Label als Halt
+        e = self.lane_state([(marker("BLOCKED"), B + 2)])
+        e.linear.mode = "fail_comments"
+        e.run("tick")
+        self.assertEqual(e.linear.labels_removed(), [])
+        self.assertEqual(started(e), [])
+        self.assertIn(("uuid-EX-4", "L-needs-human"), e.linear.labels_set())
+
     def test_round_3_is_fresh_on_opus_high_in_existing_worktree(self):
         e = Env(self)
         rework_state(e, rounds=3)

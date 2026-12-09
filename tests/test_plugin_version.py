@@ -227,12 +227,14 @@ class PluginVersion(Base):
                 self.assertIn(reason, res.stderr)
 
     def test_index_that_crashes_the_reader_is_a_hint_with_the_error_name(self):
-        # Ein unerwarteter Fehler (hier: zu tief verschachteltes JSON) landet im Sammelfall und
-        # nennt den Fehlertyp, statt den Start zu stoppen.
-        self.write_raw("[" * 100000)
+        # Ein unerwarteter Fehler landet im Sammelfall und nennt den Fehlertyp, statt den Start zu
+        # stoppen. Auslöser: "²" besteht isdigit(), aber int() wirft ValueError. Das ist in jeder
+        # Python-Version gleich; tief verschachteltes JSON war es nicht (neuere Parser werfen dort
+        # keinen RecursionError mehr, sondern einen gewöhnlichen Lesefehler).
+        self.write_index("0.\u00b2.0", self.install_copy())
         res = self.start("--strict")
         self.assert_started(res)
-        self.assertIn("Plugin-Stand nicht prüfbar: RecursionError", res.stderr)
+        self.assertIn("Plugin-Stand nicht prüfbar: ValueError: invalid literal for int()", res.stderr)
 
     # --- Repo nicht lesbar ---------------------------------------------------------------
     def test_unreadable_repo_is_a_hint_with_its_reason(self):

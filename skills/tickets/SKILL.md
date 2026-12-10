@@ -77,6 +77,14 @@ Every ticket in this form:
 On the text: `Was gebaut wird` and the criteria in the language of the spec, without paths; paths go only in the Agent notes. Every criterion would be false in the current state; if it is already true, it is not a criterion. The spec's Global Constraints apply to every ticket, because it is a sub-issue of the spec.
 
 Labels per ticket: exactly one size `S`, `M` or `L`, and `door:one-way` if the ticket is hard to reverse (migration, auth, payment, deletion of data, deploy, public interface).
+
+Propose a lane label (`lane:fast` or `lane:mech`) only if every one of these holds; otherwise none. It decides which model builds and reviews.
+
+- `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
+- `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
+- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (`SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`: auth, migrations, CI, hooks, guard and review configuration).
+
+If `lane:fast` or `lane:mech` is missing in the team, you create it when you set it; this is the one exception to “a step does not create new ones”.
 <!-- /regel:schneiden -->
 
 <!-- regel:abhaengigkeiten-setzen -->
@@ -109,7 +117,7 @@ Read every title, every description and every criterion for phrases that defer w
 ```
 1. <title> — <size>, <door:one-way if applicable> — blocked by: — (tracer)
    delivers: <one sentence> · files: <short>
-2. <title> — <size> — blocked by: 1
+2. <title> — <size>, <lane if proposed> — blocked by: 1
    delivers: … · files: …
 …
 Split check: passed in round <n> | open: <findings>

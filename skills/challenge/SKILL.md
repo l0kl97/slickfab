@@ -75,6 +75,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Cut:** Every ticket is a continuous slice, demonstrable on its own and buildable in a fresh session; an “and” in the title usually means two tickets.
 - **Criteria:** Every criterion names what refutes it and would be false in the current state.
 - **Silent shortening:** Nothing from the spec is reduced or deferred without it being stated; no phrases like “v1”, “simplified”, “placeholder”, “will be wired later”.
+- **Lane:** Every `lane:fast` or `lane:mech` meets the lane rules of `/slickfab:tickets` (step 3); name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
 
 Every finding names the **property that must hold** (binding), the **evidence** of where it is violated, and **one possible way** there (example only, not binding). Count the findings.
 

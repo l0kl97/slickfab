@@ -1,0 +1,52 @@
+# Bahn: vorschlagen, prüfen, messen
+
+**Status:** aktiv · **Stand:** 2026-12-10 · **Gebaut von:** Claude Code
+
+## Auftrag (Alltagssprache)
+
+Die Bahn (`lane:fast`, `lane:mech`) entscheidet, welches Modell ein Ticket baut und prüft (siehe [Modelltabelle](modelltabelle.md)). Gewünscht war, sie an drei Stellen zu verankern. Der Planer schlägt sie beim Zerlegen vor, die Zerlegungsprüfung kontrolliert sie, und am echten PR wird gemessen, ob er noch in seine Bahn passt. Die Messung soll ein deterministisches Skript neben der Modelltabelle sein, das deren Grenzen und die sensiblen Pfade des Dispatchers nutzt, statt Regeln in Prosa. Die Skills sollen nur wenige Zeilen länger werden (zusammen höchstens rund 40). Die Messregeln stehen nur im Skript.
+
+## Entscheidungen
+
+- **Ein Skript, `runtime/herdr/slickfab-lane`:** Es misst mit `gh pr view <pr> --json additions,deletions,files` und gibt eine Zeile aus. Die Grenzen (`LANE_MAX_FILES` 3, `LANE_MAX_LINES` 150 als Zugänge plus Abgänge, `LANE_SIZE` S für fast) stehen in `slickfab_models.py`. Die sensiblen Pfade importiert das Skript als `SENSITIVE_PATHS` aus `slickfab_dispatch.py`. Kein Muster ist kopiert.
+- **Aufruf und Ausgabe:**
+  ```
+  runtime/herdr/slickfab-lane 123 --labels "S,lane:fast"
+  passt (lane:fast): 2 Dateien, 17 Zeilen, keine sensiblen Pfade                        # Exit 0
+  passt nicht (lane:fast): 4 Dateien (höchstens 3); sensible Pfade: src/auth/login.ts   # Exit 1
+  ```
+  `--labels` sind die Labels des Tickets. `--timeout <sek>` begrenzt `gh` (Standard 30). Ein falscher Aufruf endet mit Exit 2 und der Zeile `Aufruf: …` auf stderr.
+- **Im Zweifel „passt nicht“:** Auch ein fehlendes oder doppeltes Bahn-Label, `lane:mech` bei ausgeschaltetem Schalter und jeder Fehler von `gh` (nicht gefunden, Exit-Code, Zeitgrenze, unlesbare Antwort) ergeben „passt nicht“. Der Rückfall geht nur Richtung Opus, wie in der Spec.
+- **Alle Gründe auf einmal:** Größe, `door:one-way`, Dateien, Zeilen und sensible Pfade werden zusammen genannt. Die Nachbesserung soll nicht erst den nächsten Grund finden.
+- **Grenzen gelten für beide Bahnen** (Ruling): Die Spec nennt Grenzen nur für `lane:fast`. Für `lane:mech` gelten dieselben, die sichere Richtung. Die Größe S wird nur bei fast verlangt.
+- **Der Aufrufer misst, nicht der Reviewer** (Entscheidung des Masters): Der Bash-Wächter der prüfenden Rollen lässt nur Skripte im Worktree zu, und das Skript liegt im Plugin. Eine Ausnahme im Wächter wäre eine Lockerung. Deshalb ruft der Aufrufer (Lead, später der Dispatcher) das Skript vor dem Review und gibt die Zeile im Auftrag mit. Fehlt sie bei einem Bahn-Ticket oder sagt sie „passt nicht“, nimmt der Reviewer das Label ab und schreibt `Opus-Review verlangt: <Grund>` unter „Risiko“. Den Aufruf im Dispatcher baut eine Folgearbeit.
+- **Skills:** `tickets` schlägt die Bahn nach den Kriterien der Spec vor, nie für Tracer, `door:one-way` oder sensible Pfade, und legt fehlende `lane:`-Labels an. Das ist die eine Ausnahme vom Label-Vertrag, wie im Ticket verlangt. `challenge` prüft jedes Bahn-Label in der Zerlegungsprüfung. `review` übernimmt das Messergebnis. Ein Sonnet-Reviewer verlangt bei `braucht Engineer` ein Opus-Review, und bei `lane:mech` mit „passt“ entfällt die Mutationsprobe. Zusammen sind das 17 Zeilen mehr.
+- **Pressure-Szenarien** je Rolle kommen in einem eigenen PR direkt danach (Entscheidung des Leads). Jedes Szenario verlangt zwei echte Läufe mit Transkript, zusammen weit über der PR-Grenze.
+
+## Wo es lebt
+
+- `runtime/herdr/slickfab-lane`: Messung und Ausgabe.
+- `runtime/herdr/slickfab_models.py`: `LANE_MAX_FILES`, `LANE_MAX_LINES`, `LANE_SIZE`.
+- `runtime/herdr/slickfab_dispatch.py`: `SENSITIVE_PATHS`, `ONE_WAY` (nur gelesen).
+- `skills/tickets/SKILL.md` (Schritt 3), `skills/challenge/SKILL.md` (Schritt 4), `skills/review/SKILL.md` (Schritte 1, 7, 9 und Vorlage „Risiko“).
+- Tests: `tests/test_lane_check.py` (jede Grenze von beiden Seiten, jede Meldung im Wortlaut, `gh` als Ersatz im PATH), `tests/golden/rules.md` (Wortlaut der Skill-Zeilen).
+
+## So testet man es
+
+1. `cd tests && python3 -m unittest test_lane_check test_rule_golden`.
+2. Ganze Suite: `sh tests/run.sh`.
+3. Von Hand in einem Repo mit offenem PR: `runtime/herdr/slickfab-lane <nr> --labels "S,lane:fast"`.
+
+## Charakterisierung
+
+Nicht nötig. `slickfab_models.py` bekommt nur neue Konstanten, und kein bestehendes Verhalten ändert sich. Das Skript ist neu, die Skill-Zeilen sind Text, ihren Wortlaut hält die Golden-Referenz fest.
+
+## Grenzen & offene Punkte
+
+- Der Dispatcher ruft das Skript noch nicht auf (Folgearbeit). Bis dahin gibt der Lead die Zeile im Review-Auftrag mit.
+- Nicht messbar und deshalb nur im Planer und in der Zerlegungsprüfung: neue Abhängigkeit, öffentliche Schnittstelle, Prüfbarkeit der Kriterien, Vorbild im Repo.
+- `gh pr view` liefert höchstens 100 Dateien. Für die Grenze von 3 Dateien reicht das.
+
+## Historie
+
+- 2026-12-10: angelegt.

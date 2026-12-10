@@ -55,7 +55,7 @@ Bestehende Tests, die das neue Verhalten auf Entscheidung am Ticket umstellt: `t
 ## Grenzen & offene Punkte
 
 - Die übrigen Rückfälle der Spec (Diff größer als erlaubt, sensibler Pfad, Sonnet-Reviewer stuft „braucht Engineer“ ein) gehören nicht zu diesem Schritt.
-- Ob ein Ticket in eine Bahn darf, prüft hier niemand: `lane:fast` mit Größe M bekommt trotzdem Sonnet. Vorschlagen und Prüfen der Bahn kommt mit den Skills.
+- Ob ein Ticket in eine Bahn darf, prüft die Tabelle nicht: `lane:fast` mit Größe M bekommt trotzdem Sonnet. Vorschlagen, Prüfen und Messen der Bahn: [Bahn-Messung](bahn-messung.md); ihre Grenzen (`LANE_MAX_FILES`, `LANE_MAX_LINES`, `LANE_SIZE`) stehen in diesem Modul.
 - `restart_agent` übernimmt das Modell weiter aus dem Startbefehl des Vorgängers; der kam schon aus der Tabelle.
 - Die Labels `lane:fast` und `lane:mech` müssen im Team existieren, sonst scheitert das Abnehmen mit `needs_human`.
 
@@ -73,3 +73,4 @@ Bestehende Tests, die das neue Verhalten auf Entscheidung am Ticket umstellt: `t
 - 2026-12-10 (Re-Review, zweite Nachbesserung):
   - Die Reihenfolge „erst der Merker, dann das Label ab“ prüfte kein Test; getauscht blieb alles grün. Scheitert dann das Schreiben des Merkers, hat das Ticket weder Bahn-Label noch Merker, und eine spätere Nachbesserung eines S-Tickets bekäme wieder Sonnet. Test `FreshImplementer.test_fallback_marker_fails_keeps_label_and_starts_nobody`: Kommentar scheitert → kein `issueRemoveLabel`, kein Start, needs-human. Mit getauschter Reihenfolge rot (`[('uuid-EX-4', 'L-lane:fast')] != []`), ohne grün. Kein Produktionscode geändert, die Reihenfolge stimmte schon.
   - Ein Ticket, das nach einem Rückfall wieder auf Todo steht, startete mit dem Modell nach Größe (S → Sonnet), weil der Todo-Start den Merker nicht las. Fix: Todo-Start mit Merker → Opus, wie bei Nachbesserungen. Test `LaneRule.test_todo_start_after_fallback_stays_on_opus`, vorher rot (`('EX-1', 'sonnet')` statt `('EX-1', 'opus')`).
+- 2026-12-10: Grenzen der Bahn (`LANE_MAX_FILES` 3, `LANE_MAX_LINES` 150, `LANE_SIZE`) ins Modul aufgenommen; sie misst `runtime/herdr/slickfab-lane` (Dossier [Bahn-Messung](bahn-messung.md)). Kein bestehendes Verhalten geändert.

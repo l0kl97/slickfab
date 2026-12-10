@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 
 - Module boundaries after the spec: `tickets` cuts one module per ticket (only the tracer cuts across), names the module in each ticket and in the list, shows file overlaps between parallel tickets and tries a different cut before blocking; the split check of `challenge` checks module and overlap. `review` has a finding category `Architektur` (boundary violation, new coupling without a reason in spec or ADR, a shallow module that fails the deletion test, a test on the inside): `Required` when the repository has switched on a boundary check (`CHECK_ARCH` in `.slickrails/config.sh`) or the finding clearly breaks `ARCHITECTURE.md`, otherwise `Optional`. `implement` writes the interface first and tests through it. Without a module map, nothing of this is binding. A new reviewer pressure scenario checks a pull request that reaches into the inside of a neighbouring module.
@@ -93,6 +95,7 @@ First public release. It sums up everything built so far. The version stays belo
 - The autopilot ignores pull requests from forks and pull requests against a branch other than the default one; a branch name alone no longer ties a pull request to a ticket.
 - `SECURITY.md` says that the guards limit the agent, not the code under review, and names a known macOS limit with branch names that differ only in case.
 
-[Unreleased]: https://github.com/l0kl97/slickfab/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/l0kl97/slickfab/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/l0kl97/slickfab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/l0kl97/slickfab/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/l0kl97/slickfab/releases/tag/v0.2.0

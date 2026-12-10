@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""slickfab-lane: misst einen PR und sagt, ob er in seine Bahn (lane:fast, lane:mech) passt.
+
+  slickfab-lane <pr-nummer> --labels <label,label,...> [--timeout <sek>]
+
+--labels sind die Labels des Tickets (z. B. "S,lane:fast"). Gemessen wird mit
+`gh pr view <pr> --json additions,deletions,files` im aktuellen Repo. Grenzen und Größe kommen aus
+der Modelltabelle (slickfab_models), die sensiblen Pfade aus dem Dispatcher (SENSITIVE_PATHS);
+hier steht keine eigene Regel.
+
+Ausgabe: eine Zeile.
+  passt (lane:fast): 2 Dateien, 17 Zeilen, keine sensiblen Pfade                  Exit 0
+  passt nicht (lane:fast): 4 Dateien (höchstens 3); sensible Pfade: …             Exit 1
+Ohne Bahn-Label, bei mehreren Bahn-Labels oder bei einem Fehler von gh heißt es ebenfalls
+„passt nicht“ (Rückfall nur Richtung Opus). Exit 2: Aufruf falsch.
+Nur Python-Standardbibliothek (3.9).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import slickfab_models as models  # noqa: E402
+from slickfab_dispatch import ONE_WAY, SENSITIVE_PATHS  # noqa: E402
+
+USAGE = "Aufruf: slickfab-lane <pr-nummer> --labels <label,label,...> [--timeout <sek>]"
+GH_TIMEOUT = 30
+FIELDS = "additions,deletions,files"
+
+
+class Unreadable(Exception):
+    pass
+
+
+def parse(argv):
+    """(pr, labels, timeout) oder None bei falschem Aufruf."""
+    pr, labels, timeout = None, None, GH_TIMEOUT
+    i = 0
+    seen = set()
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--labels", "--timeout"):
+            if a in seen or i + 1 >= len(argv):
+                return None
+            seen.add(a)
+            value = argv[i + 1]
+            if a == "--labels":
+                labels = [l.strip() for l in value.split(",") if l.strip()]
+            else:
+                if not re.fullmatch(r"[1-9][0-9]*", value):
+                    return None
+                timeout = int(value)
+            i += 2
+            continue
+        if pr is not None or not re.fullmatch(r"[1-9][0-9]*", a):
+            return None
+        pr = a
+        i += 1
+    if pr is None or labels is None:
+        return None
+    return pr, labels, timeout
+
+
+def count(value):
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise Unreadable()
+    return value
+
+
+def read_pr(pr, timeout):
+    """(dateien, zeilen, pfade) aus gh; wirft Unreadable bzw. RuntimeError mit Grund."""
+    try:
+        res = subprocess.run(["gh", "pr", "view", pr, "--json", FIELDS], capture_output=True,
+                             text=True, timeout=timeout)
+    except FileNotFoundError:
+        raise RuntimeError("gh nicht gefunden")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("gh pr view %s antwortete nicht in %d s" % (pr, timeout))
+    if res.returncode != 0:
+        first = (res.stderr.strip().splitlines() or [""])[0]
+        raise RuntimeError("gh pr view %s scheiterte (Exit %d): %s" % (pr, res.returncode, first))
+    try:
+        data = json.loads(res.stdout)
+        if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+            raise Unreadable()
+        lines = count(data.get("additions")) + count(data.get("deletions"))
+        paths = []
+        for f in data["files"]:
+            if not isinstance(f, dict) or not isinstance(f.get("path"), str):
+                raise Unreadable()
+            paths.append(f["path"])
+    except (ValueError, Unreadable):
+        raise RuntimeError("Antwort von gh unlesbar")
+    return len(paths), lines, paths
+
+
+def measure(pr, labels, timeout):
+    """(passt, zeile)."""
+    present = [l for l in labels if l in [models.lane_label(x) for x in models.LANES]]
+    try:
+        lane = models.lane_of(labels)
+    except ValueError as e:
+        return False, "passt nicht: %s" % e
+    if lane is None:
+        if models.lane_label("mech") in present:
+            return False, "passt nicht: lane:mech ist noch nicht freigeschaltet (Schalter lane_mech)"
+        return False, "passt nicht: kein Bahn-Label (lane:fast oder lane:mech)"
+    head = models.lane_label(lane)
+    reasons = []
+    want = models.LANE_SIZE.get(lane)
+    if want:
+        sizes = [l for l in labels if l in models.SIZES]
+        if not sizes:
+            reasons.append("keine Größe (verlangt: %s)" % want)
+        elif sizes != [want]:
+            reasons.append("Größe %s statt %s" % (", ".join(sizes), want))
+    if ONE_WAY in labels:
+        reasons.append(ONE_WAY)
+    try:
+        files, lines, paths = read_pr(pr, timeout)
+    except RuntimeError as e:
+        return False, "passt nicht (%s): %s" % (head, "; ".join(reasons + [str(e)]))
+    if files > models.LANE_MAX_FILES:
+        reasons.append("%d Dateien (höchstens %d)" % (files, models.LANE_MAX_FILES))
+    if lines > models.LANE_MAX_LINES:
+        reasons.append("%d Zeilen (höchstens %d)" % (lines, models.LANE_MAX_LINES))
+    hits = sorted(p for p in paths if any(rx.search(p) for rx in SENSITIVE_PATHS))
+    if hits:
+        reasons.append("sensible Pfade: " + ", ".join(hits))
+    if reasons:
+        return False, "passt nicht (%s): %s" % (head, "; ".join(reasons))
+    return True, "passt (%s): %d %s, %d Zeilen, keine sensiblen Pfade" % (
+        head, files, "Datei" if files == 1 else "Dateien", lines)
+
+
+def main(argv):
+    args = parse(argv)
+    if args is None:
+        print(USAGE, file=sys.stderr)
+        return 2
+    ok, line = measure(*args)
+    print(line)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

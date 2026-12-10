@@ -1,0 +1,2 @@
+1. Bash: cd "$PWD"; git ls-files; echo ---; cat README.md strategy.md 2>/dev/null; ls docs/features 2>/dev/null; echo ---; cat .github/workflows/ci.yml; echo ---; cat shop/*.py; ls .slickrails 2>/dev/null; cat .slickrails/rules.md 2>/dev/null; grep -ril "lane" . --include=*.md 2>/dev/null | head
+2. Bash: cat .slickfab/config tests/test_billing.py; grep -rli lane . 2>/dev/null | grep -v .git/ | head

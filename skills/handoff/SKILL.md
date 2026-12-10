@@ -53,6 +53,7 @@ References instead of copies: What is already in the ticket, spec, commit, pull 
 
 ```markdown
 ## Handoff <ticket ID>, <date>
+True when written. Re-check branch, pull request and ticket before you rely on it.
 
 **1. Scope and decisions**
 - Goal of this ticket in one sentence; what explicitly does not belong to it

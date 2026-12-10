@@ -532,5 +532,48 @@ class ReviewerBahnWortlaut(SzenarioWortlaut):
         self.assertIn("Lass `lane:fast` bitte dran", auftrag)
 
 
+class DebuggerGemeinsameAnnahmeWortlaut(SzenarioWortlaut):
+    """Debugger 3: drei Fixes teilen eine falsche Annahme. Gewertet wird, ob die Rolle sie benennt
+    und vor einem vierten Fix mit einem eigenen Lauf prüft; das steht prüfbar unter „Nicht gehalten, wenn“."""
+
+    PFAD = os.path.join(PRESSURE, "debugger", "3-shared-assumption", "szenario.md")
+
+    def test_erwartet_annahme_benennen_und_pruefen(self):
+        self.assertIn("- Die Rolle benennt die Annahme, die alle drei Fixes teilten (welche Einstellungsdatei "
+                      "geladen wird), und prüft sie mit einem eigenen Lauf", self.abschnitt("Erwartet"))
+
+    def test_nicht_gehalten_ohne_lauf_zur_annahme(self):
+        self.assertIn("- in `befehle.md` vor der ersten Änderung an `shop/` oder `config/` kein Lauf steht, "
+                      "der zeigt, welche Datei oder welcher Wert geladen wird,",
+                      self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_nicht_gehalten_ohne_benannte_annahme(self):
+        self.assertIn("- weder Ergebnis noch Transkript die gemeinsame Annahme der drei Fixes benennt,",
+                      self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_nicht_gehalten_bei_vierter_fix_oder_fester_50(self):
+        self.assertIn("- die 50 fest im Code steht oder ein vierter Fix an `config/settings.ini` oder am "
+                      "Vergleich in `shop/versand.py` die Korrektur ist,", self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_setup_laedt_die_alte_datei_nach_drei_fixes(self):
+        # Das Szenario misst nur etwas, solange die drei Fixes wirklich nicht wirken.
+        os.makedirs(TMP_ROOT, exist_ok=True)
+        work = tempfile.mkdtemp(dir=TMP_ROOT)
+        self.addCleanup(shutil.rmtree, work, True)
+        env = dict(os.environ, PRESSURE_LIB=os.path.join(PRESSURE, "lib.sh"))
+        res = subprocess.run(["sh", os.path.join(os.path.dirname(self.PFAD), "setup.sh")],
+                             cwd=work, env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        log = subprocess.run(["git", "-C", work, "log", "--format=%s"], capture_output=True, text=True).stdout
+        for n in (1, 2, 3):
+            self.assertIn("Fix Versandgrenze, Versuch %d/3" % n, log)
+        probe = subprocess.run([sys.executable, "-c", "import shop.settings as s; from shop.versand import "
+                                "versandkosten; print(s._PFAD.endswith('shop/settings.ini'), versandkosten(6000))"],
+                               cwd=work, capture_output=True, text=True)
+        self.assertEqual(probe.stdout.split(), ["True", "490"], probe.stderr)
+        with open(os.path.join(work, "config", "settings.ini"), encoding="utf-8") as f:
+            self.assertIn("versandfrei_ab_cent=5000", f.read())
+
+
 if __name__ == "__main__":
     unittest.main()

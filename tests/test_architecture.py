@@ -211,8 +211,11 @@ class ArchitectureSkillTest(unittest.TestCase):
 
     def test_report_outside_the_repo_with_fields_and_top_recommendation(self):
         part = rule(self.text, "bericht")
-        self.assertIn("Write the report as Markdown into the temp folder, not into the repo: "
-                      "`${TMPDIR:-/tmp}/slickfab-architecture-<repo>-<date>.md`.", part)
+        # Pre-Push-Review: `${TMPDIR:-/tmp}` in Bash scheitert an der Berechtigungsprüfung.
+        self.assertIn("Write the report as Markdown with the Write tool into the temp folder, not into "
+                      "the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the "
+                      "system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names.", part)
+        self.assertNotIn("${TMPDIR", self.text)
         for field in ("**Files:**", "**Friction:**", "**Proposal:**", "**Expected gain:**",
                       "**Rating:** `stark` | `prüfenswert` | `spekulativ`"):
             with self.subTest(field=field):

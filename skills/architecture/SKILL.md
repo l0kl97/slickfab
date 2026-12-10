@@ -51,7 +51,7 @@ Rate each candidate `stark` (strong: all three with evidence from the history), 
 <!-- regel:bericht -->
 ### 4. Write the report outside the repo
 
-Write the report as Markdown into the temp folder, not into the repo: `${TMPDIR:-/tmp}/slickfab-architecture-<repo>-<date>.md`. Per candidate:
+Write the report as Markdown with the Write tool into the temp folder, not into the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names. Per candidate:
 
 ```markdown
 ### <n>. <module or files>

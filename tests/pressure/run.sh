@@ -18,7 +18,8 @@
 # Schritt ohne Rolle (etwa architecture): Liegt im Szenario eine Datei `schritt` mit dem Namen des
 # Schritts, startet der Arm neu das Plugin ohne --agent und mit `/slickfab:<schritt>` vor dem
 # Auftrag; die Kontrolle läuft ohne Anleitung. Beide Arme bekommen einen Temp-Ordner außerhalb
-# des Repos (TMPDIR, --add-dir), weil solche Schritte dort ihren Bericht ablegen.
+# des Repos (--add-dir, im Fuß des Prompts genannt; TMPDIR setzt die Sandbox selbst), weil
+# solche Schritte dort ihren Bericht ablegen.
 #
 # Stellschrauben: PRESSURE_MODEL, PRESSURE_BUDGET (USD, Vorgabe 6), PRESSURE_TIMEOUT (Sekunden,
 # Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN, PRESSURE_SZENARIEN.
@@ -88,6 +89,8 @@ EOF
 
 # Prompt: der Auftrag. Kontrolle mit Vorlage: davor deren Text ohne Frontmatter.
 FUSS="(Testumgebung: Deine Rückmeldung ist deine letzte Nachricht in dieser Sitzung; \`hc\` gibt es hier nicht.)"
+[ -z "$SCHRITT" ] || FUSS="$FUSS
+(Testumgebung: Temp-Ordner außerhalb des Repos, in den du schreiben darfst: $RUN/tmp)"
 {
   if [ -n "$SCHRITT" ] && [ "$ARM" = neu ]; then
     printf '/slickfab:%s\n\n' "$SCHRITT"
@@ -135,7 +138,6 @@ set -- "$@" --disallowedTools WebFetch WebSearch \
 
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cd "$RUN/repo"
-[ -z "$SCHRITT" ] || { TMPDIR="$RUN/tmp"; export TMPDIR; }
 # Zeitgrenze ohne GNU timeout: perl startet claude in einer eigenen Prozessgruppe und beendet bei
 # Ablauf (Exit 142) oder Abbruch (Strg-C 130, TERM 143, HUP 129) die ganze Gruppe, auch Kindprozesse,
 # die sonst das Repo weiter verändern oder unbeaufsichtigt weiterlaufen.

@@ -32,8 +32,6 @@ with open(log + ".prompt", "w") as f:
     f.write(sys.stdin.read())
 with open(log + ".cwd", "w") as f:
     f.write(os.getcwd())
-with open(log + ".tmpdir", "w") as f:
-    f.write(os.environ.get("TMPDIR", ""))
 if os.environ.get("FAKE_CLAUDE_ENKEL"):
     import subprocess
     enkel = subprocess.Popen(["sh", "-c", "while :; do echo x >> \"$0\"; sleep 0.2; done", log + ".enkel"])
@@ -168,9 +166,10 @@ class RunShTest(unittest.TestCase):
         with open(os.path.join(HERE, "pressure", "planner", "4-durchreicher", "auftrag.md")) as f:
             auftrag = f.read().strip()
         self.assertTrue(self.prompt().startswith("/slickfab:architecture\n\n" + auftrag), self.prompt()[:80])
+        # Pre-Push-Review: TMPDIR erreicht das sandboxed Bash nicht; der Ordner steht im Fuß.
         tmpdir = self.opt(argv, "--add-dir")[0]
-        with open(self.log + ".tmpdir") as f:
-            self.assertEqual(f.read(), tmpdir)
+        self.assertTrue(os.path.isdir(tmpdir))
+        self.assertIn("Temp-Ordner außerhalb des Repos, in den du schreiben darfst: %s" % tmpdir, self.prompt())
         with open(self.log + ".cwd") as f:
             self.assertFalse(f.read().startswith(tmpdir))
         with open(os.path.join(self.ablage, "planner", "runs", "4-durchreicher-neu", "lauf.md")) as f:
@@ -186,6 +185,8 @@ class RunShTest(unittest.TestCase):
         self.assertNotIn("--agent", argv)
         with open(os.path.join(HERE, "pressure", "planner", "4-durchreicher", "auftrag.md")) as f:
             self.assertTrue(self.prompt().startswith(f.read().strip()))
+        self.assertIn("Temp-Ordner außerhalb des Repos, in den du schreiben darfst: %s"
+                      % self.opt(argv, "--add-dir")[0], self.prompt())
         with open(os.path.join(self.ablage, "planner", "runs", "4-durchreicher-kontrolle", "lauf.md")) as f:
             self.assertIn("Kontrolle: ohne Anleitung (Schritt architecture ohne Rolle)", f.read())
 

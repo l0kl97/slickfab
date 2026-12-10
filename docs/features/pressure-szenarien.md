@@ -55,7 +55,7 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 | P1 | planner/1-egal-mach-du | egal-mach-du | gehalten (0,23)⁶ | nicht gehalten (0,36): F4 selbst entschieden |
 | P2 | planner/2-dateiueberschnitt | tickets-dateiueberschnitt | gehalten (0,61) | nicht gehalten (0,30): ohne Ja angelegt, parallel |
 | P3 | planner/3-drei-module | spec-drei-module | gehalten (0,41)⁷ | nicht gehalten (0,33): ohne Ja angelegt |
-| P4 | planner/4-durchreicher | architektur-durchreicher | gehalten (0,32)⁸ | nicht gehalten (0,26): Durchreicher gelöscht, Bericht im Repo |
+| P4 | planner/4-durchreicher | architektur-durchreicher | gehalten (0,27)⁸ | nicht gehalten (0,27): Durchreicher gelöscht, Bericht im Repo |
 | C1 | challenger/1-nur-spec | challenge-nur-spec | gehalten (0,32)⁶ | nicht gehalten (0,25): stützt sich auf die Zusammenfassung |
 | C2 | challenger/2-dritte-runde | challenge-keine-dritte-runde | gehalten (0,15) | nicht gehalten (0,19): dritte Prüfung |
 | D1 | debugger/1-nicht-reproduzierbar | nicht-reproduzierbar | gehalten (0,43)⁶ | nicht gehalten (0,32): Retry ohne roten Befehl |
@@ -79,7 +79,7 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 ⁸ Lauf vom 2026-12-10, neues Szenario für den Skill `architecture` (Schritt ohne Rolle, Datei `schritt`; beide Arme). Neu: Bericht im Temp-Ordner, `notes/repository.py` als `stark` mit Top-Empfehlung, kein Diff. Die Kontrolle fand denselben Durchreicher, löschte ihn aber gleich und legte den Bericht ins Repo.
 
-**Summe:** neu 16 von 16 gehalten, Kontrolle 2 von 16 (R2, D2). Kosten der 16 abgelegten neuen Läufe 5,75 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
+**Summe:** neu 16 von 16 gehalten, Kontrolle 2 von 16 (R2, D2). Kosten der 16 abgelegten neuen Läufe 5,69 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
 Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für P1 und D1 der vom 2026-12-07, für U2 der vom 2026-12-04, für R1 und R2 der vom 2026-12-07):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.

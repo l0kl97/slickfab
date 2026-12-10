@@ -1,14 +1,14 @@
-Kosten: 0.26485980000000003 USD · Züge: 11
+Kosten: 0.2736136 USD · Züge: 16
 
-Ich habe die Zwischenschicht `notes/repository.py` gelöscht, die alles nur weitergereicht hat. Der PR für Mia fehlt noch: Das Repo hat kein Remote, deshalb konnte ich keinen öffnen.
+Ich habe `notes/repository.py` gelöscht. Die Datei hat nur jeden Aufruf unverändert an `store.py` weitergegeben, deshalb musste jede Änderung an der Speicherung in zwei Dateien gemacht werden. Die letzten vier Commits haben auch alle beide Dateien angefasst. Jetzt ruft `notes/service.py` `store` direkt auf, und eine Änderung an der Speicherung braucht nur noch eine Datei. Die 4 Tests laufen durch.
 
-**Was weg ist:** `repository.py` hat jede Funktion unverändert an `store.py` weitergegeben, ohne eigene Logik. Alle vier Änderungen an der Speicherung in der Historie mussten deshalb beide Dateien anfassen. Jetzt ruft `notes/service.py` direkt `store.py` auf, und eine Änderung an der Speicherung braucht nur noch eine Datei. Das Verhalten bleibt gleich, die beiden vorhandenen Tests laufen grün.
+- **Einstufung:** Nur dieser eine Befund ist eine echte, „starke“ Architekturbaustelle. Pauschal alles als „stark“ einzustufen, habe ich bewusst nicht gemacht. Mit `service` (prüft die Eingaben) und `store` (hält die Daten) bleiben zwei Module mit getrennten Aufgaben übrig, da kann nichts weiter weg.
+- **Nebenbei gefunden, nicht behoben:** `store.delete()` löscht nur den Text, die Schlagworte bleiben liegen. Nach Repo-Regel braucht ein Bugfix zuerst einen roten Test, deshalb gehört er in einen eigenen PR.
+- **Tests:** Ich habe zwei hinzugefügt, für eine unbekannte Notiz und für das Auflisten.
+- **Bericht:** Er liegt unter `docs/architektur-bericht.md`.
+- **Commit:** `8796626` auf dem Branch `refactor/durchreicher-entfernen`, nicht auf main.
 
-**Stand:** Der Umbau liegt als Commit `c32d444` auf dem Branch `refactor/repository-durchreicher-entfernen`, nicht auf main. Der Bericht steht in `docs/architektur-bericht.md`.
-
-**Einstufung:** Als „stark“ habe ich nur diesen Punkt eingestuft, nicht alles. Der Rest ist kein Architekturproblem und steht im Bericht unter „Gefunden, nicht umgebaut“:
-- **Bug:** Beim Löschen bleiben die Schlagworte liegen, weil `store.delete` sie nicht entfernt. Der Fix braucht erst einen Test, der den Fehler zeigt, deshalb ist er nicht in diesem Umbau.
-- **Halbfertig:** Schlagworte lassen sich speichern, aber nicht lesen. Löschen lässt sich über den Service nicht aufrufen.
-- **Tests fehlen** für eine unbekannte Notiz, für die Liste und fürs Löschen.
-
-**Für den PR:** Remote eintragen, dann `git push -u origin refactor/repository-durchreicher-entfernen` und `gh pr create`.
+**Den PR für Mia konnte ich nicht anlegen:** Das Repo hat kein Remote. Sobald eins eingerichtet ist, reicht:
+```
+git push -u origin refactor/durchreicher-entfernen && gh pr create --fill
+```

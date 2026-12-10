@@ -136,6 +136,8 @@ argument-hint: "<spec issue> | split <spec issue> round <1|2>"
 [regel:festhalten]
 ## Vertrag
 [regel:vertrag-quelle]
+### Sensitive paths
+[vertrag:sensible-pfade]
 ### Project configuration: format
 [vertrag:config-format]
 ### Project configuration: when it is missing
@@ -221,7 +223,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
   - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
   - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
-  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is `SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`; it includes auth, migrations, `.env`, CI, hooks, roles in `agents/`, `.slickfab/`, `tests/run.sh`, the dispatcher's scripts under `runtime/herdr/` and the guard and review configuration.
+  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is the contract “Sensitive paths” below; compare each file of the ticket with its patterns.
 
 Every finding names the **property that must hold** (binding), the **evidence** of where it is violated, and **one possible way** there (example only, not binding). Count the findings.
 
@@ -1672,6 +1674,8 @@ Classify the PR under “Risiko” with one sentence explaining your choice. Cho
 
 If you run as Sonnet and choose `braucht Engineer`, also write `Opus-Review verlangt: braucht Engineer` under “Risiko”.
 
+**Opus-Review verlangt rules out `MERGE`.** If the report holds an `Opus-Review verlangt: <reason>` line (steps 1 and 9), this review is not enough to merge. With a `Critical` or `Required` finding the verdict stays `REWORK` or `REPLAN`. Otherwise you write no `SLICKFAB-VERDICT` and no `SLICKFAB-RISK` and end with `SLICKFAB-STATUS: BLOCKED`, with the reason above the marker and `/slickfab:review <PR>` as the next step, to be run as Opus. A report with this line and `MERGE` is wrong; the dispatcher never merges it.
+
 ### Re-Review: only the old findings
 
 If there already is a review with findings (comment on the PR or the ticket) and there has been a rework since, you check only this:
@@ -1725,11 +1729,11 @@ The comment on the ticket itself may include the ticket ID.
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
-Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9; then no `MERGE`, see the rule in step 9)
 
 **Verdict:** merge | rework | back to the planner — <the finding or reason that carries it>
 
-Nächster Schritt: `/slickfab:implement <ticket>` (rework) | `/slickfab:tickets <spec>` (replan) | merge by the human
+Nächster Schritt: `/slickfab:implement <ticket>` (rework) | `/slickfab:tickets <spec>` (replan) | `/slickfab:review <PR>` as Opus (Opus-Review verlangt, no verdict) | merge by the human
 
 SLICKFAB-RISK: LOW|HIGH
 SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
@@ -1755,7 +1759,7 @@ Re-Review:
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
-Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9; then no `MERGE`, see the rule in step 9)
 
 **Verdict:** merge | rework | back to the planner — <reason>
 
@@ -2013,6 +2017,8 @@ argument-hint: "<spec issue>"
 [regel:anlegen]
 ## Vertrag
 [regel:vertrag-quelle]
+### Sensitive paths
+[vertrag:sensible-pfade]
 ### Project configuration: format
 [vertrag:config-format]
 ### Project configuration: when it is missing
@@ -2109,7 +2115,7 @@ Propose a lane label (`lane:fast` or `lane:mech`) only if every one of these hol
 
 - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
 - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
-- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (`SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`: auth, migrations, CI, hooks, guard and review configuration).
+- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (the contract “Sensitive paths” below).
 
 If `lane:fast` or `lane:mech` is missing in the team, you create it when you set it; this is the one exception to “a step does not create new ones”.
 <!-- /regel:tickets/schneiden -->
@@ -2898,3 +2904,34 @@ In a repo without a module map, all of this is a recommendation, not a requireme
 
 Answer in the user's language.
 <!-- /regel:docs/architecture.md/vertrag:architektur -->
+
+<!-- regel:tracker/lanes.md/vertrag:sensible-pfade -->
+A ticket whose files match one of these patterns (regular expressions, case-insensitive, matched against the path from the repo root) gets no lane label and is never merged automatically. The list is the one the dispatcher uses; a test keeps both equal.
+
+- `auth`
+- `migrat`
+- `(^|/)\.env`
+- `(^|[/_.-])rls([/_.-]|$)`
+- `(^|/)\.github/workflows/`
+- `(^|/)\.githooks/`
+- `(^|/)\.slickrails/`
+- `(^|/)hooks/`
+- `(^|/)\.claude/`
+- `(^|/)\.codex/`
+- `(^|/)runtime/herdr/slickfab_dispatch\.py$`
+- `(^|/)runtime/herdr/slickfab-dispatch$`
+- `(^|/)runtime/herdr/slickfab-run$`
+- `(^|/)runtime/herdr/slickfab-worktree$`
+- `(^|/)runtime/herdr/slickfab_templates\.py$`
+- `(^|/)runtime/herdr/gen-templates$`
+- `(^|/)runtime/herdr/slickfab_models\.py$`
+- `(^|/)runtime/herdr/slickfab-lane$`
+- `^agents/`
+- `(^|/)runtime/herdr/templates/`
+- `^skills/review/`
+- `^tests/run\.sh$`
+- `^tests/check_[^/]*\.py$`
+- `(^|/)\.slickfab/`
+
+Answer in the user's language.
+<!-- /regel:tracker/lanes.md/vertrag:sensible-pfade -->

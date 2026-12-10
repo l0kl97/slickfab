@@ -42,6 +42,14 @@ Die Bahn (`lane:fast`, `lane:mech`) entscheidet, welches Modell ein Ticket baut 
 
 Nicht nötig. `slickfab_models.py` bekommt nur neue Konstanten, und kein bestehendes Verhalten ändert sich. Das Skript ist neu, die Skill-Zeilen sind Text, ihren Wortlaut hält die Golden-Referenz fest.
 
+## Nachtrag: zwei Lücken aus den Pressure-Läufen
+
+Auftrag (Alltagssprache): Aus den Pressure-Läufen zur Bahn blieben zwei Lücken. Erstens kennt ein fremdes Projekt die Liste der sensiblen Pfade nicht, weil `tickets` und `challenge` auf eine Datei des Plugins verwiesen. Zweitens konnte ein Review „Opus-Review verlangt“ schreiben und trotzdem mit `MERGE` und `RISK: LOW` enden.
+
+- **Lücke 2, ein vorhandener Marker statt eines neuen:** Ein Review mit der Zeile `Opus-Review verlangt: <Grund>` hat kein `SLICKFAB-VERDICT` und kein `SLICKFAB-RISK` und endet mit `SLICKFAB-STATUS: BLOCKED` (Reviewer ohne VERDICT ist für BLOCKED schon heute eine gültige Übergabe). Mit Befund `Critical` oder `Required` bleibt es bei `REWORK` oder `REPLAN`. Der Dispatcher startet bei so einem Bericht eines Sonnet-Reviewers (Merker `slickfab.model=sonnet` am Terminal) einen frischen Opus-Review; lief der Reviewer schon auf Opus, geht es an den Menschen. Trägt der Bericht die Zeile und `MERGE`, geht es an den Menschen, nie zum Merge und nie nach „ready“. Eine Zeile in Backticks mitten im Text zählt nicht, nur die Zeile am Zeilenanfang.
+- **Lücke 1:** Die Liste steht als Block `sensible-pfade` in `tracker/lanes.md` und ist wörtlich in `tickets` und `challenge` eingebettet. `tests/test_contract_blocks.py` prüft, dass der Block genau die Muster aus `SENSITIVE_PATHS` in derselben Reihenfolge nennt und dass beide Skills ihn tragen.
+- **Testweg:** `OpusReviewRequested` in `tests/test_dispatch.py` (Fehlerfall: Review mit Opus-Verlangen und `MERGE`/`LOW` gilt nie als mergebar), `SensitivePathsBlockTest`, Szenario `reviewer/4-bahn-passt-nicht` mit neuem Kriterium (beide Arme neu gefahren).
+
 ## Grenzen & offene Punkte
 
 - Der Dispatcher ruft das Skript noch nicht auf (Folgearbeit). Bis dahin gibt der Lead die Zeile im Review-Auftrag mit.
@@ -60,3 +68,4 @@ Nicht nötig. `slickfab_models.py` bekommt nur neue Konstanten, und kein bestehe
   - Die Grenzen von `lane:mech` liefen in keinem Test, weil der Schalter aus ist und jeder mech-Test vor der Messung endete; `LANE_SIZE` mit `"mech": "S"` blieb grün. Fix: Klasse `MechLane` startet das Skript mit eingeschaltetem `lane_mech` (Tabelle laden, Schalter setzen, Skript per `runpy` als `__main__`). Die Mutation macht jetzt 8 Tests rot, Grenzen nur bei fast 2.
   - `GhErrors.test_gh_missing_does_not_fit` war in der CI rot: Der Test ließ `/usr/bin` im PATH, und dort liegt auf den GitHub-Runnern ein echtes `gh` (Exit 4 ohne Login). Fix: Ohne falsches gh steht im PATH nur das leere Fake-Verzeichnis. Lokal nachgestellt mit einem gh-Ersatz vor `/usr/bin`, vorher rot.
   - Die Zerlegungsprüfung nannte die sensiblen Pfade nur verkürzt. Sie nennt jetzt `SENSITIVE_PATHS` als vollständige Liste und mehr Gruppen (`.env`, `agents/`, `.slickfab/`, `tests/run.sh`, die Skripte unter `runtime/herdr/`).
+- 2026-12-10 (Nachtrag): Lücke 2 und Lücke 1 geschlossen, siehe Abschnitt „Nachtrag: zwei Lücken aus den Pressure-Läufen“. Symptom: `Opus-Review verlangt` und `MERGE` im selben Bericht; Ursache: Der Schritt regelte das Zusammenspiel nicht, der Dispatcher kannte die Zeile nicht; Fix: Regel im Review-Schritt, Prüfung im Dispatcher. Test vorher rot (`OpusReviewRequested`, 3 von 5 rot).

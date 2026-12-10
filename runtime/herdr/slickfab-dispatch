@@ -840,7 +840,7 @@ def do_start_reviewer(ctx, a):
             "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
     # Modell aus decide() (Modelltabelle, je Bahn); ohne Feld wählt slickfab-run den Standard der Rolle
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels={"slickfab.head": head})
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels=dict({"slickfab.head": head}, **({"slickfab.model": a["model"]} if a.get("model") else {})))
 
 
 def do_send_rework(ctx, a):

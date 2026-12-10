@@ -137,6 +137,25 @@ def parse_marker(report, role):
     return status, None, None, None
 
 
+OPUS_ASK_RE = re.compile(r"^Opus-Review verlangt: \S", re.M)
+
+
+def _opus_review(t, terms, pr, reviewer, status, verdict):
+    """Review, das selbst ein Opus-Review verlangt (Zeile `Opus-Review verlangt: <Grund>`): nie mergebar.
+
+    Ohne VERDICT (STATUS BLOCKED) folgt ein frischer Opus-Review, wenn der Reviewer nicht schon auf Opus
+    lief; ein Review ohne Modell-Merker gilt als Opus (Tabellenstandard). Mit VERDICT MERGE ist es ein
+    Widerspruch und geht an den Menschen. REWORK und REPLAN bleiben, sie bringen Befunde mit."""
+    if verdict == "MERGE":
+        return [_needs_human(t, "widersprüchlicher Bericht: Opus-Review verlangt, aber VERDICT MERGE")]
+    if verdict is None and status == "BLOCKED":
+        if reviewer["labels"].get("slickfab.model") != "sonnet" or not pr.get("number") or pr.get("merged"):
+            return [_needs_human(t, "Opus-Review verlangt, Reviewer lief schon auf Opus oder kein offener PR")]
+        return [{"action": "start_reviewer", "ticket": t["id"], "project": t["project"], "pr": pr["number"],
+                 "head": pr.get("head"), "worktree": "pr-%s" % pr["number"], "model": models.REVIEWER}]
+    return None
+
+
 def _youngest(terms):
     """Jüngstes Terminal (größtes seq); ältere sind überholt und werden nie neu gestartet."""
     return max(terms, key=lambda x: (x["seq"], x["id"]))
@@ -454,6 +473,10 @@ def _in_flight(t, terms, proj):
         # als übergeben (Pre-Push-Review)
         fresh = _fresh_comments(t, terms, proj)
         return [_fallback(t, status, **({"comments": fresh} if fresh else {}))]
+    if role == "reviewer" and OPUS_ASK_RE.search(current.get("report") or ""):
+        acts = _opus_review(t, terms, t.get("pr") or {}, current, status, verdict)
+        if acts:
+            return acts
     if status == "BLOCKED":
         return [_needs_human(t, "%s meldet BLOCKED" % role)]
     known = role in ("implementer", "reviewer")

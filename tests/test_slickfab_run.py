@@ -512,7 +512,11 @@ class DispatcherStartTest(unittest.TestCase):
                 self.assertEqual(start.call_args[0][:2], (ctx, ctx.project.return_value))
                 self.assertEqual(start.call_args[0][2], "reviewer")
                 self.assertEqual(start.call_args[0][7], model)
-                self.assertEqual(start.call_args[1], {"labels": {"slickfab.head": "h7"}})
+                # Das Modell steht als Merker am Terminal: Der Dispatcher erkennt daran ein Sonnet-Review
+                want = {"slickfab.head": "h7"}
+                if model:
+                    want["slickfab.model"] = model
+                self.assertEqual(start.call_args[1], {"labels": want})
 
 if __name__ == "__main__":
     unittest.main()

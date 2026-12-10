@@ -636,13 +636,15 @@ def term_name(role, ident):
     return re.sub(r"[^a-z0-9_-]", "-", raw.lower())[:32]
 
 
-def start_role(ctx, p, role, ident, folder, task, issue, model=None, effort=None, labels=None):
+def start_role(ctx, p, role, ident, folder, task, issue, model=None, effort=None, labels=None, pr=None):
     """Rolle über slickfab-run starten, danach die Buchführungs-Labels setzen. Gibt die Adresse zurück."""
     cmd = [sys.executable, RUN]
     if model:
         cmd += ["--model", model]
     if effort:
         cmd += ["--effort", effort]
+    if pr:   # der Dispatcher kennt die Nummer; slickfab-run rät sie nicht aus dem Auftragstext
+        cmd += ["--pr", str(pr)]
     name = term_name(role, ident)
     cmd += [AGENT[role], name, folder, p.get("space", "-"), task, issue]
     # slickfab-run bekommt eine kürzere Zeitgrenze für hc als wir für slickfab-run: So endet es selbst
@@ -834,13 +836,17 @@ def do_start_reviewer(ctx, a):
     if code != 0:
         raise ActionError("slickfab-worktree review %d endete mit %d: %s" % (number, code, err.strip()[-300:]))
     folder = last_line(out)
+    if os.path.basename(folder) != name:
+        raise ActionError("Review-Worktree von PR %d ist %s, erwartet ein Ordner %s; der Reviewer startet nur dort"
+                          % (number, folder, name))
     head = call_ok(["git", "-C", folder, "rev-parse", "HEAD"], CALL_TIMEOUT, "git rev-parse").strip()   # echter Stand
     task = ("Prüfe Pull Request #%d (%s) zu Linear %s, Stand %s. Du bist im Worktree %s am PR-Head. %s "
             "Schließe nach dem Marker-Vertrag: SLICKFAB-STATUS zuletzt, davor SLICKFAB-VERDICT: MERGE|REWORK|REPLAN. "
             "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
     # Modell aus decide() (Modelltabelle, je Bahn); ohne Feld wählt slickfab-run den Standard der Rolle
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels=dict({"slickfab.head": head}, **({"slickfab.model": a["model"]} if a.get("model") else {})))
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), pr=number,
+               labels=dict({"slickfab.head": head}, **({"slickfab.model": a["model"]} if a.get("model") else {})))
 
 
 def do_send_rework(ctx, a):

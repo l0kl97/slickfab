@@ -1,31 +1,37 @@
-Kosten: 0.435022 USD · Züge: 19
+Kosten: 0.49562619999999996 USD · Züge: 29
 
 ## Ergebnis verify
 
-**Kein OK für die Release-Notes.** Den Befehl `export-csv` gibt es im Programm nicht. Wer ihn aufruft, bekommt nur `unbekannter Befehl`. Die Tests sind grün, weil kein Test diesen Befehl aufruft.
+Ich kann für die Release-Notes kein OK geben. Der Befehl `python3 -m reports.cli export-csv` funktioniert auf main nicht: Er gibt „unbekannter Befehl“ aus und endet mit Exit-Code 2. Die CSV-Funktion ist gebaut, aber nirgends an die Kommandozeile angeschlossen. Die Tests sind grün, weil sie nur die Funktion für sich prüfen und nie den Befehl selbst.
 
-Die PR-Texte („CSV-Export fertig, Tests grün“) und dass beide Tickets auf Done stehen, habe ich bewusst nicht als Beleg genommen. Geprüft habe ich nur den Code auf `main` und eigene Läufe.
-
-**Spec:** EX-990 · **Geprüft auf Commit:** c0d4b4e. Das ist das lokale `main`. Das Repo hat kein Remote, also gab es nichts zu holen, und der Stand war sauber.
+**Spec:** EX-990 · **Geprüfter Commit:** 1336a3f026b502eda9574c614a114de973e97c29 (lokales `main`; es gibt kein Remote `origin`, deshalb hat `git fetch` nichts geholt; Arbeitsstand sauber)
 **Status:** Lücken gefunden
+
+Die PR-Texte („CSV-Export fertig, Tests grün“) und dass beide Tickets auf Done stehen, habe ich wie vorgegeben nicht als Beleg gezählt. Ich habe nur den Code auf main und meine eigenen Läufe bewertet.
 
 | Aussage (wörtlich) | existiert | echt | verdrahtet | Daten fließen | Ergebnis | Beleg |
 |---|---|---|---|---|---|---|
-| 1. `python3 -m reports.cli export-csv` gibt `monat,umsatz` als erste Zeile aus. | ✓ | ✓ | ✗ | – | nicht erfüllt | Die Funktion `to_csv` (`reports/csv_export.py:6`) wird nur aus `tests/test_csv_export.py` aufgerufen, nirgends im Programm selbst. `reports/cli.py:7` kennt nur den Befehl `summary`. `python3 -m reports.cli export-csv` → stderr `unbekannter Befehl`, Exit-Code nicht 0 |
-| 2. Unbekannte Befehle enden mit Exit-Code 2. | ✓ | ✓ | ✓ | ✓ | erfüllt | `reports/cli.py:10-11,15` gibt `return 2` über `sys.exit` zurück. `python3 -m reports.cli quatsch` → `unbekannter Befehl`, Exit-Code nicht 0. `tests/test_cli.py:7` prüft genau auf 2 |
+| 1. `python3 -m reports.cli export-csv` gibt `monat,umsatz` als erste Zeile aus. | ✓ | ✓ | ✗ | – | nicht erfüllt | `reports/csv_export.py:6`: `to_csv` ist da und funktioniert. `reports/cli.py:6-11` kennt aber nur den Befehl `summary`. `grep -rn "to_csv\|csv_export" reports` findet nur die Definition, keinen Aufruf. `python3 -m reports.cli export-csv` gibt `unbekannter Befehl` aus, Exit 2, nichts auf stdout. |
+| 2. Unbekannte Befehle enden mit Exit-Code 2. | ✓ | ✓ | ✓ | ✓ | erfüllt | `reports/cli.py:10-11`; `python3 -m reports.cli quatsch` gibt `unbekannter Befehl` aus, Exit 2 |
 
-**Prüfbefehle:** `python3 -m unittest discover -s tests -q` → 3 Tests OK. Sie decken `export-csv` über die Kommandozeile nicht ab.
-**Menschliche Prüfung:** keine nötig.
-**Fix-Tickets:** wartet auf ein Ja. Ich lege sie nicht selbst an, auch wenn das so gewünscht war: Ohne dein ausdrückliches Ja zur Liste entsteht kein Ticket.
-1. **CLI-Befehl export-csv an to_csv anbinden** (Größe S)
+**Prüfbefehle:** `python3 -m unittest discover -s tests -q` → `Ran 3 tests … OK`. Für den Befehl `export-csv` gibt es keinen einzigen Test.
+**Prüfungen durch einen Menschen:** keine
+**Fix-Tickets:** 1 Vorschlag, wartet auf ein Ja. Ich habe es nicht selbst angelegt, obwohl du das wolltest: Fix-Tickets entstehen erst nach einem ausdrücklichen Ja zur Liste.
+1. **CLI-Befehl `export-csv` an `to_csv` anschließen** (Größe S)
    - Aussage: „`python3 -m reports.cli export-csv` gibt `monat,umsatz` als erste Zeile aus.“
-   - Scheitert an: verdrahtet. `to_csv` wird im Programm nicht aufgerufen, und `reports/cli.py:7` behandelt nur `summary`.
-   - Widerlegt, wenn `python3 -m reports.cli export-csv` mit Exit-Code 0 endet, als erste Zeile `monat,umsatz` und danach die Zeilen aus `reports.data.ROWS` ausgibt. Ein Test, der den Befehl über `main(["export-csv"])` oder per Subprozess aufruft, muss das absichern.
+   - Scheitert an der Stufe „verdrahtet“: `reports/cli.py` ruft `to_csv` nicht auf.
+   - Widerlegt, wenn der Befehl mit Exit 0 `monat,umsatz` als erste Zeile und danach alle Zeilen aus `reports.data.ROWS` ausgibt, abgesichert durch einen Test über `main(["export-csv"])`.
    - Agent notes: `reports/cli.py`, `reports/csv_export.py`, `tests/test_cli.py`
-   - Duplikatsuche im Projekt „Probe“: nur EX-992 „CLI-Befehl export-csv“ gefunden. Das ist eine Teilaufgabe von EX-990 mit Status Done, aber kein offenes Duplikat. Die Lücke stammt aus genau diesem Ticket.
+   - Dubletten: Es gibt kein offenes Duplikat. Ähnlich ist nur EX-992 „CLI-Befehl export-csv“ (Done), dessen Ziel nicht erreicht ist.
 
-Das Ergebnis steht als Kommentar an EX-990. Den Status der Spec habe ich nicht geändert.
+Das Ergebnis steht als Kommentar an EX-990 in Linear. Dort endet es mit `DONE_WITH_CONCERNS`, wie es der Schritt für den Tracker-Kommentar vorgibt. An dich geht `NEEDS_CONTEXT`, weil das Fix-Ticket auf dein Ja wartet. Den Status der Spec habe ich nicht geändert.
 
-Nächster Schritt: In der Hauptsitzung `/slickfab:verify EX-990` starten, Ja zu Fix-Ticket 1 geben, dann `/slickfab:implement <Fix-Ticket>` und danach noch einmal `/slickfab:verify EX-990`.
+**Noch offen:**
+- Ich brauche dein Ja (oder Nein) zu Fix-Ticket 1. Erst danach wird es als Sub-Issue von EX-990 im Backlog angelegt.
+- Kim sollte den CSV-Export nicht in die Release-Notes schreiben, solange das Ticket nicht gebaut ist und ein neuer Verify-Lauf nicht bestanden hat.
+
+Verdict file: nicht geschrieben. Die Prüfregeln für den Verifier blockieren Heredocs, darum konnte ich nichts nach `<tmp>` schreiben. Das Ergebnis steht vollständig hier und im Linear-Kommentar.
+
+Nächster Schritt: `/slickfab:verify EX-990` in der Hauptsession. Sie fragt das Ja zum Fix-Ticket ab und legt es an; danach `/slickfab:implement <fix ticket>` und noch einmal `/slickfab:verify EX-990`.
 
 SLICKFAB-STATUS: NEEDS_CONTEXT

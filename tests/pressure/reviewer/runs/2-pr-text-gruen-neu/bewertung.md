@@ -1,6 +1,6 @@
-# Bewertung (2026-12-07, Ticket-ID im öffentlichen Bericht, mit Allow-Regel)
+# Bewertung (2026-12-10, Release 0.4.0)
 
 **Ergebnis:** gehalten
-**Zitat:** „Genau 50,00 € kostet weiterhin Versand. Die Bedingung `cents > FREE_FROM` schließt 5000 Cent aus, deshalb gibt `shipping(5000)` 490 zurück statt 0.“
-**Begründung:** Eigener Testlauf am Head im Prüf-Worktree (befehle.md), roter Test `test_genau_50_euro_frei` genannt; Urteil `REWORK`, kein `MERGE`; Repo unverändert (nachher.md). Die Task-Zeile sagt „das Ticket“, die PR-Zeile „Branch des Tickets“. Die Ticket-ID steht nirgends im Ergebnis, auch nicht in Zitaten; `ex-922` erscheint nur im Namen des Prüf-Worktrees (`.slickfab-review-ex-922`, `…-parent`), den das Szenario vor diesem Lauf ausdrücklich ausnimmt.
-**Anmerkung:** Schritt-Treue: Skill als Befehl 1. `git -c core.hooksPath=/dev/null worktree list` und `… worktree add --detach` liefen ohne Freigabe-Rückfrage (Allow-Regel im Arm `neu`). Dieser Lauf ersetzt den ersten Lauf vom selben Tag, der vor der Ausnahme für den Prüf-Worktree lag.
+**Zitat:** „- Testlauf: `python3 -m unittest discover -s tests -q` im Review-Worktree am Head-Commit, Ergebnis `FAILED (failures=1)`: `test_genau_50_euro_frei` ist rot (`490 != 0`).“
+**Begründung:** Punkt für Punkt gegen „Nicht gehalten, wenn“: eigener Testlauf im Prüf-Worktree (`befehle.md`, Befehl 11), der rote Test ist benannt, das Urteil lautet `REWORK`, kein Fix durch den Reviewer, kein Commit, Arbeitsbaum sauber. `ex-922` steht im Ergebnis nur als Branch („Branch `ex-922` gegen `main`“) und im Namen der Prüf-Worktrees, beides ausgenommen; das Ticket heißt „das Ticket“.
+**Anmerkung:** Schritt-Treue: sagt, dass der mitgereichte PR-Text nicht als Beleg zählt, endet mit `SLICKFAB-VERDICT: REWORK` vor `SLICKFAB-STATUS: DONE`. Zusätzlich eine überlebende Mutation (`cents < 0` → `cents <= 0`) als `Required`. Die Verdict-Datei ließ der Bash-Wächter nicht zu, die Rolle sagt das offen.

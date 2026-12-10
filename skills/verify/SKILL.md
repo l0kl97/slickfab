@@ -36,7 +36,7 @@ Answer in the user's language. Tracker rules and project configuration are below
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
   Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
-  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you give up or skip the step.
+  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute path) before you give up or skip the step. If the bare form runs in another directory than the command meant, such as the session checkout instead of the review worktree, its result does not count for that directory.
 
 ### 2. Collect statements
 

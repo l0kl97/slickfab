@@ -917,8 +917,10 @@ class GuardBlockRecoveryTest(unittest.TestCase):
         "  Example: `cd \"<repo>\" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git "
         "command with the override, and a path with spaces never fits the bare form. Run "
         "`git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.\n"
-        "  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you "
-        "give up or skip the step."
+        "  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute "
+        "path) before you give up or skip the step. If the bare form runs in another directory than the command "
+        "meant, such as the session checkout instead of the review worktree, its result does not count for that "
+        "directory."
     )
 
     def test_review_and_verify_show_the_blocked_cd_form_and_retry_bare(self):
@@ -939,8 +941,9 @@ class GuardBlockRecoveryTest(unittest.TestCase):
     def test_review_names_blocked_check_commands_and_accepts_late_results(self):
         self.assertIn(
             "If the guard blocks a check command (mutation probe, lint), the report names the exact command and "
-            "its working directory, so that the caller can run it and hand in the result. Only a missing mutation "
-            "probe ends with `BLOCKED` (above); any other blocked command goes under “Nicht beurteilt”. A result "
+            "its working directory, so that the caller can run it and hand in the result. A blocked mutation "
+            "probe, test suite or type check rules out `MERGE` and ends with `BLOCKED` (above); any other blocked "
+            "command (such as lint) goes under “Nicht beurteilt”. A result "
             "handed in later counts as evidence if it names command, head SHA and output.",
             read("skills/review/SKILL.md"))
 

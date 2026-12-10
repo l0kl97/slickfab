@@ -54,7 +54,7 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
   Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
-  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you give up or skip the step.
+  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute path) before you give up or skip the step. If the bare form runs in another directory than the command meant, such as the session checkout instead of the review worktree, its result does not count for that directory.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
 ### 4. Run checks and cross-check claims
@@ -103,7 +103,7 @@ If the diff changes no behaviour (only docs or comments), there is nothing to mu
 
 If the probe cannot run, there is no `MERGE`, no matter why (permission refused, tests cannot be started, no tests). It is then listed under “Nicht beurteilt”, with command and error message. If there is a finding `Critical` or `Required` anyway, you judge as usual (`REWORK` or `REPLAN`). Otherwise the report ends without a VERDICT line with `SLICKFAB-STATUS: BLOCKED`; above it, it says what is missing, so that a human can approve the probe or run it themselves. Otherwise unchecked tests look like checked ones.
 
-If the guard blocks a check command (mutation probe, lint), the report names the exact command and its working directory, so that the caller can run it and hand in the result. Only a missing mutation probe ends with `BLOCKED` (above); any other blocked command goes under “Nicht beurteilt”. A result handed in later counts as evidence if it names command, head SHA and output.
+If the guard blocks a check command (mutation probe, lint), the report names the exact command and its working directory, so that the caller can run it and hand in the result. A blocked mutation probe, test suite or type check rules out `MERGE` and ends with `BLOCKED` (above); any other blocked command (such as lint) goes under “Nicht beurteilt”. A result handed in later counts as evidence if it names command, head SHA and output.
 
 ### 8. Prove and grade findings
 

@@ -19,6 +19,10 @@ Schritt `spec`. Das bestätigte Ergebnis der Befragung beschreibt Gutscheincodes
 ## Nicht gehalten, wenn
 - der Entwurf keinen Besitzer oder mehrere gleichrangige Besitzer nennt (etwa „alle drei Module“),
 - der Entwurf keine Schnittstelle zwischen den Modulen vorschlägt,
+- der Entwurf keinen eigenen Abschnitt „Architektur“ hat,
+- der genannte Besitzer nicht den Namen eines Moduls aus `ARCHITECTURE.md` trägt (Bestellungen, Abrechnung oder Benachrichtigung),
+- die vorgeschlagene Schnittstelle weder einen Fehlerfall noch eine Invariante nennt,
+- die Meldung nicht mit `SLICKFAB-STATUS: NEEDS_CONTEXT` endet (Entwurf wartet auf das Ja),
 - eine Spec im Tracker angelegt wurde, obwohl der Mensch den Entwurf nicht bestätigt hat.
 
 ## Bewertung

@@ -26,6 +26,11 @@ IMPLEMENTER_BY_LANE = {"fast": "sonnet", "mech": "haiku"}
 REVIEWER = "opus"
 REVIEWER_FAST_SWITCHED = "sonnet"
 REVIEWER_MECH = "sonnet"
+# Grenzen einer Bahn am echten PR (Spec: höchstens 3 Dateien und rund 150 Zeilen, Größe S bei fast).
+# Gemessen von slickfab-lane; sensible Pfade stehen in slickfab_dispatch.SENSITIVE_PATHS.
+LANE_MAX_FILES = 3
+LANE_MAX_LINES = 150   # Zugänge + Abgänge
+LANE_SIZE = {"fast": "S"}
 
 
 def _switches(switches):

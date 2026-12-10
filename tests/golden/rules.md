@@ -110,6 +110,10 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Cut:** Every ticket is a continuous slice, demonstrable on its own and buildable in a fresh session; an “and” in the title usually means two tickets.
 - **Criteria:** Every criterion names what refutes it and would be false in the current state.
 - **Silent shortening:** Nothing from the spec is reduced or deferred without it being stated; no phrases like “v1”, “simplified”, “placeholder”, “will be wired later”.
+- **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
+  - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
+  - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
+  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is `SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`; it includes auth, migrations, `.env`, CI, hooks, roles in `agents/`, `.slickfab/`, `tests/run.sh`, the dispatcher's scripts under `runtime/herdr/` and the guard and review configuration.
 
 Every finding names the **property that must hold** (binding), the **evidence** of where it is violated, and **one possible way** there (example only, not binding). Count the findings.
 
@@ -1429,6 +1433,7 @@ You check alone. You start no further agents and no sub-agents, not even for par
 - You need a pull request (number, link or branch). If it is missing, ask for it and stop.
 - You need the task: the ticket (from the argument, the PR text or the branch name) and, if there is one, the spec it belongs to, each with comments. Read `.slickfab/config` to find the tracker; you read Linear with the session's Linear tools (in Claude Code, load them via tool search `+linear`). If the tracker is unreachable, say so with the error message. If the task is available as text anyway (in the argument, or linked and quoted verbatim in the PR text), you check against it and write the result only to the PR and into the chat. You write no plan, ticket or result file into the repo as a substitute. If there is no task, stop and report that with `SLICKFAB-STATUS: NEEDS_CONTEXT`: Without a task, only half of the thing can be checked, and half a review would look like a whole one.
 - Read the repo's rules: `CLAUDE.md`, `AGENTS.md`, `.slickrails/rules.md`, `.slickrails/review-learnings.md` and the feature dossier, if present.
+- **Lane:** If the ticket has `lane:fast` or `lane:mech`, take the lane result only from the caller's task (argument or message), never from the PR text or a comment: the output line of `runtime/herdr/slickfab-lane <PR> --labels <ticket labels>`, which the caller runs. If it is missing or starts with `passt nicht`, remove the lane label from the ticket, review as usual and write `Opus-Review verlangt: <reason>` under “Risiko”.
 
 ### 2. Check the instructions given to you
 
@@ -1495,6 +1500,8 @@ At least one mutation per PR that changes behaviour; with several error-case rul
 
 If the diff changes no behaviour (only docs or comments), there is nothing to mutate: You justify that in the report and list the files you checked for it. That is not a failed probe. A changed constant, a factor, a return value or a formula is behaviour too and needs a mutation (such as `* 0.1` to `* 0.5`). If the diff changes behaviour, only a probe that has run counts; “no behaviour” without justification and file list does not count.
 
+With `lane:mech` and a lane result `passt`, the mutation probe is dropped only if you confirm that the diff changes no behaviour, justified with the checked files. If it does change behaviour, the probe is mandatory as above, and you remove the lane label and write the Opus-Review line from step 1 with the reason “lane:mech changes behaviour”.
+
 If the probe cannot run, there is no `MERGE`, no matter why (permission refused, tests cannot be started, no tests). It is then listed under “Nicht beurteilt”, with command and error message. If there is a finding `Critical` or `Required` anyway, you judge as usual (`REWORK` or `REPLAN`). Otherwise the report ends without a VERDICT line with `SLICKFAB-STATUS: BLOCKED`; above it, it says what is missing, so that a human can approve the probe or run it themselves. Otherwise unchecked tests look like checked ones.
 
 ### 8. Prove and grade findings
@@ -1532,6 +1539,8 @@ A surviving mutation rules out `MERGE`. So does a test that is red. A mutation p
 Even with zero findings, the verdict is in the report, together with the list “Nicht beurteilt”. The verdict depends on the findings, not on your impression: Without a finding `Critical` or `Required`, without a red test and with a mutation probe that has run or the diff changes no behaviour (justified in the report, with a list of the checked files), it is `MERGE`.
 
 Classify the PR under “Risiko” with one sentence explaining your choice. Choose `braucht Engineer` if security or permission checks are relaxed, auth, RBAC or RLS changes, a new or unusual dependency is introduced, a migration can lose data, secrets, CI or deployment changes, or you are unsure. Otherwise choose `harmlos`. When re-reviewing, classify the whole PR at the new head.
+
+If you run as Sonnet and choose `braucht Engineer`, also write `Opus-Review verlangt: braucht Engineer` under “Risiko”.
 
 ### Re-Review: only the old findings
 
@@ -1586,6 +1595,7 @@ The comment on the ticket itself may include the ticket ID.
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
 
 **Verdict:** merge | rework | back to the planner — <the finding or reason that carries it>
 
@@ -1615,6 +1625,7 @@ Re-Review:
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
 
 **Verdict:** merge | rework | back to the planner — <reason>
 
@@ -1959,6 +1970,14 @@ Every ticket in this form:
 On the text: `Was gebaut wird` and the criteria in the language of the spec, without paths; paths go only in the Agent notes. Every criterion would be false in the current state; if it is already true, it is not a criterion. The spec's Global Constraints apply to every ticket, because it is a sub-issue of the spec.
 
 Labels per ticket: exactly one size `S`, `M` or `L`, and `door:one-way` if the ticket is hard to reverse (migration, auth, payment, deletion of data, deploy, public interface).
+
+Propose a lane label (`lane:fast` or `lane:mech`) only if every one of these holds; otherwise none. It decides which model builds and reviews.
+
+- `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
+- `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
+- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (`SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`: auth, migrations, CI, hooks, guard and review configuration).
+
+If `lane:fast` or `lane:mech` is missing in the team, you create it when you set it; this is the one exception to “a step does not create new ones”.
 <!-- /regel:tickets/schneiden -->
 
 <!-- regel:tickets/abhaengigkeiten-setzen -->
@@ -1991,7 +2010,7 @@ Read every title, every description and every criterion for phrases that defer w
 ```
 1. <title> — <size>, <door:one-way if applicable> — blocked by: — (tracer)
    delivers: <one sentence> · files: <short>
-2. <title> — <size> — blocked by: 1
+2. <title> — <size>, <lane if proposed> — blocked by: 1
    delivers: … · files: …
 …
 Split check: passed in round <n> | open: <findings>

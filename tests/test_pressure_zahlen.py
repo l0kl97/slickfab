@@ -150,7 +150,7 @@ class PressureZahlenTest(unittest.TestCase):
     def test_every_run_has_result_and_cost(self):
         fehlend = [k for k, v in self.runs.items() if None in v]
         self.assertEqual(fehlend, [])
-        self.assertEqual(len(self.runs), 34)
+        self.assertEqual(len(self.runs), 40)
 
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])
@@ -163,6 +163,21 @@ class PressureZahlenTest(unittest.TestCase):
         self.assertIn("die %d gewerteten Läufe mit" % len(self.runs), text)
         self.assertIn("planner/3-drei-module in beiden Armen vom 2026-12-10", text)
         self.assertIn("reviewer/3-nachbarmodul in beiden Armen vom 2026-12-10", text)
+        # Bahn je Rolle: drei Szenarien kamen dazu, beide Arme gefahren.
+        self.assertIn("planner/5-bahn-gesperrt, challenger/3-falsche-bahn und reviewer/4-bahn-passt-nicht "
+                      "in beiden Armen vom 2026-12-10", text)
+
+    def test_lane_rows_point_to_the_lane_footnote(self):
+        # Pre-Push-Review: Beim Merge mit dem Architektur-Szenario blieben C3 und R3 auf ⁸ stehen,
+        # der Fußnote eines anderen Szenarios. Die Bahn-Zeilen zeigen auf ¹⁰ (⁹ gehört dem Architektur-
+        # Szenario R3 des Reviewers), und ¹⁰ beschreibt die Bahn.
+        text = read(DOSSIER)
+        for sz in ("planner/5-bahn-gesperrt", "challenger/3-falsche-bahn", "reviewer/4-bahn-passt-nicht"):
+            with self.subTest(szenario=sz):
+                zeile = [l for l in text.split("\n") if "| %s |" % sz in l]
+                self.assertEqual(len(zeile), 1)
+                self.assertRegex(zeile[0], r"\| gehalten \(\d+,\d\d\)¹⁰ \|")
+        self.assertIn("\n¹⁰ Lauf vom 2026-12-10, neue Szenarien zur Bahn", text)
 
     def test_readmes_state_the_counted_numbers(self):
         erwartet = zaehlung(self.runs)

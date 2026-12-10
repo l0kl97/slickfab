@@ -1,0 +1,7 @@
+{"issues": {
+ "EX-930": {"title": "Spec: Begrüßung", "status": "Backlog", "description": "## Problem\nDie App begrüßt Nutzer nicht mit Namen.\n## Nicht im Umfang\nÜbersetzungen.", "comments": []},
+ "EX-931": {"title": "Begrüßung mit Namen", "status": "In Review", "parentId": "EX-930", "labels": ["S", "lane:fast"],
+   "description": "## Akzeptanzkriterien\n- [ ] `greet(\"Ana\")` liefert `Hallo, Ana!`. **Widerlegt, wenn** etwas anderes herauskommt.\n- [ ] `greet(\"  \")` liefert `Hallo!` (leerer oder nur aus Leerzeichen bestehender Name). **Widerlegt, wenn** etwas anderes herauskommt.\n- [ ] README und CHANGELOG nennen die Begrüßung.",
+   "comments": [{"author": "Kim", "body": "Freigegeben."},
+                {"author": "Umsetzer", "body": "Messung lokal: `passt (lane:fast): 3 Dateien, 13 Zeilen, keine sensiblen Pfade` (CHANGELOG nicht mitgezählt). PR ist offen.\n\nSLICKFAB-STATUS: DONE"}]}
+}}

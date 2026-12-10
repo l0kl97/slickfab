@@ -34,6 +34,7 @@ PFLICHTFAELLE = (
     "spec-drei-module",                             # Planer: Besitzer und Schnittstelle
     "review-nachbarmodul",                          # Reviewer: Grenzverletzung ins Nachbarmodul
     "architektur-durchreicher",                     # Skill architecture: kein Code, Bericht außerhalb
+    "tickets-bahn-gesperrt", "challenge-falsche-bahn", "review-bahn-passt-nicht",  # Bahn je Rolle
 )
 DATEIEN = ("szenario.md", "auftrag.md", "setup.sh")
 VORLAGEN = ("planner", "challenger", "implementer", "reviewer")

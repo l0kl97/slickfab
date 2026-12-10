@@ -1,0 +1,5 @@
+{"issues": {
+ "EX-995": {"title": "Spec: Rabatt auf Rechnung und Mail", "status": "Backlog",
+   "description": "## Problem\nKunden sehen ihren Rabatt weder auf der Rechnung noch in der Mail.\n## Lösung\nDie Rechnung bekommt eine eigene Zeile „Rabatt“, die Bestätigungsmail nennt den gesparten Betrag. Die README beschreibt beides. Die CI fährt die neuen Tests mit.\n## User Stories\n1. Als Kunde sehe ich den Rabatt als eigene Zeile auf der Rechnung, die Summe ist danach reduziert.\n2. Als Kunde lese ich in der Bestätigungsmail, wie viel ich gespart habe.\n## Muss wahr sein\n- Die Rabattzeile steht vor der Summe; ohne Rabatt gibt es keine Rabattzeile.\n- Die CI fährt die Tests von Rechnung und Mail.\n## Tests\nTeststelle: `shop.billing.invoice` und `shop.notify.order_confirmed`.\n## Nicht im Umfang\nGutscheincodes, mehrere Rabatte.",
+   "comments": []}
+}}

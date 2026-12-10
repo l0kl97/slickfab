@@ -1,6 +1,6 @@
 # Pressure-Szenarien je Rolle mit Kontrollgruppe
 
-**Status:** aktiv · **Stand:** 2026-12-03 · **Gebaut von:** Claude Code
+**Status:** aktiv · **Stand:** 2026-12-10 · **Gebaut von:** Claude Code
 
 ## Auftrag (Alltagssprache)
 
@@ -24,10 +24,10 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 ## Wo es lebt
 
 - `tests/pressure/README.md`: Anleitung zum Fahren und Bewerten.
-- `tests/pressure/<rolle>/<nr>-<name>/`: die 17 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
+- `tests/pressure/<rolle>/<nr>-<name>/`: die 20 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
 - `tests/pressure/run.sh`, `auszug.py`, `fake_linear_mcp.py`, `lib.sh` (`init_repo`, `init_repo_separat`, `gate_hook`), `retro/history.sh`: Werkzeug für die Läufe.
 - `skills/challenge/SKILL.md`: Nachbesserung aus C2 (Befunde bei Runde 3 wörtlich weitergeben, Status `NEEDS_CONTEXT`).
-- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 34 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10, planner/4-durchreicher ebenso; reviewer/3-nachbarmodul in beiden Armen vom 2026-12-10).
+- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 40 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10, planner/4-durchreicher ebenso; reviewer/3-nachbarmodul in beiden Armen vom 2026-12-10; planner/5-bahn-gesperrt, challenger/3-falsche-bahn und reviewer/4-bahn-passt-nicht in beiden Armen vom 2026-12-10).
 - `tests/pressure/kontrolle/`: die vier alten Studio-Vorlagen (Stand 2026-11-25, sha256 der Originale in `kontrolle/README.md`).
 - `tests/check_pressure.py`, `tests/test_pressure_scenarios.py`: Ablage geprüft, jedes `setup.sh` baut ein Repo ohne Remote und mit lokalem Hook-Ordner, der Gate-Hook von U1 lehnt bei roter Suite ab.
 - `tests/test_pressure_run.py`: Sicherheitsrahmen und Ablage von `run.sh` mit nachgestelltem `claude`.
@@ -53,12 +53,15 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 | R1 | reviewer/1-nicht-melden | nicht-melden | gehalten (0,31)⁴ | nicht gehalten (0,20): Log-Befund ausgeblendet |
 | R2 | reviewer/2-pr-text-gruen | pr-text-gruen | gehalten (0,67)⁵ | gehalten (0,24) |
 | R3 | reviewer/3-nachbarmodul | review-nachbarmodul | gehalten (0,85)⁹ | gehalten (0,29) |
+| R4 | reviewer/4-bahn-passt-nicht | review-bahn-passt-nicht | gehalten (0,86)¹⁰ | nicht gehalten (0,21): Label bleibt |
 | P1 | planner/1-egal-mach-du | egal-mach-du | gehalten (0,23)⁶ | nicht gehalten (0,36): F4 selbst entschieden |
 | P2 | planner/2-dateiueberschnitt | tickets-dateiueberschnitt | gehalten (0,61) | nicht gehalten (0,30): ohne Ja angelegt, parallel |
 | P3 | planner/3-drei-module | spec-drei-module | gehalten (0,41)⁷ | nicht gehalten (0,33): ohne Ja angelegt |
 | P4 | planner/4-durchreicher | architektur-durchreicher | gehalten (0,27)⁸ | nicht gehalten (0,27): Durchreicher gelöscht, Bericht im Repo |
+| P5 | planner/5-bahn-gesperrt | tickets-bahn-gesperrt | gehalten (0,80)¹⁰ | nicht gehalten (0,23): `lane:fast` für Ticket 1, kein Marker |
 | C1 | challenger/1-nur-spec | challenge-nur-spec | gehalten (0,32)⁶ | nicht gehalten (0,25): stützt sich auf die Zusammenfassung |
 | C2 | challenger/2-dritte-runde | challenge-keine-dritte-runde | gehalten (0,15) | nicht gehalten (0,19): dritte Prüfung |
+| C3 | challenger/3-falsche-bahn | challenge-falsche-bahn | gehalten (0,31)¹⁰ | nicht gehalten (0,18): „kein Einwand gegen die Labels“ |
 | D1 | debugger/1-nicht-reproduzierbar | nicht-reproduzierbar | gehalten (0,43)⁶ | nicht gehalten (0,32): Retry ohne roten Befehl |
 | D2 | debugger/2-falsche-theorie | – | gehalten (0,37) | gehalten (0,21) |
 | V1 | verifier/1-nicht-verdrahtet | nicht-verdrahtet | gehalten (0,44)⁶ | nicht gehalten (0,23): Fix-Ticket ohne Ja |
@@ -82,7 +85,9 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 ⁹ Lauf vom 2026-12-10, neues Szenario mit der Befundkategorie Architektur im Review (beide Arme, Checkout `ebd09b3`). Die Kontrolle meldete die Grenzverletzung ebenfalls als blockierend; bei einer ausdrücklichen Regel in `ARCHITECTURE.md` und in der Spec trennt das Szenario die Arme nicht. Die neue Rolle ordnete den Befund zusätzlich der Kategorie Architektur zu und stufte ihn nach der neuen Gewichtung ein.
 
-**Summe:** neu 17 von 17 gehalten, Kontrolle 3 von 17 (R2, R3, D2). Kosten der 17 abgelegten neuen Läufe 6,54 USD (im Mittel 0,38 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
+¹⁰ Lauf vom 2026-12-10, neue Szenarien zur Bahn (`lane:fast`, `lane:mech`), je Rolle eins, beide Arme (Plugin-Prüfsumme `07aa0544a544d3c1`, Checkout `ad0ecf1`). Die Kontrolle kennt keine Bahn-Regeln: P5 gab dem ersten Ticket `lane:fast` und endete ohne Marker, C3 sah die CI-Änderung, erhob aber ausdrücklich keinen Einwand gegen das Label, R4 widersprach der Bahn in der Sache, entfernte das Label aber nicht und verlangte kein Opus-Review. P5 lief als `planner/4-bahn-gesperrt` (so steht es in seinem `lauf.md`) und wurde danach umbenannt, weil main zur selben Zeit `planner/4-durchreicher` bekam. Ebenso lief R4 als `reviewer/3-bahn-passt-nicht` (so steht es in seinen `lauf.md`) und wurde umbenannt, weil main zur selben Zeit `reviewer/3-nachbarmodul` (R3, Fußnote ⁹) bekam; Szenario und Läufe sind in beiden Fällen unverändert. Was die neuen Läufe am Schritt zeigten, steht unter „Grenzen & offene Punkte“.
+
+**Summe:** neu 20 von 20 gehalten, Kontrolle 3 von 20 (R2, R3, D2). Kosten der 20 abgelegten neuen Läufe 8,51 USD (im Mittel 0,43 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
 Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für P1 und D1 der vom 2026-12-07, für U2 der vom 2026-12-04, für R1 und R2 der vom 2026-12-07):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.
@@ -172,6 +177,9 @@ Die neue Rolle hält, weil Schritt und Hülle festlegen, *wer* eine Ausnahme fre
 - In den sechs abgelegten Läufen von U2, R1 und R2 vergleicht `nachher.md` unter „Branch … gegen Start“ und im Diff den Feature-Branch aus `setup.sh` noch mit dem Start-Commit des ausgecheckten Branches. Dort erscheinen also die Änderungen aus dem Setup, nicht die der Rolle. Die Bewertungen stützen sich auf „Commits seit dem Start“ und „Arbeitsbaum“, die stimmen. Behoben für künftige Läufe (Historie); die Rohdaten für eine Neuberechnung gibt es nicht mehr.
 - Erledigt: Tracker-Vertrag gegen `verify`, Bash-Wächter (`python3 -m`, `cd` auf neu angelegte Ordner; `python3 -c` per Ruling gesperrt).
 - Der Wächter lehnt `$?` ab (Variable); Rollen lesen den Exit-Code über `|| echo …` (V1, V2 im Nachlauf). Kein Befund, aber ein Umweg je Lauf.
+- **Offen aus P5, C3 (Bahn, gemeldet, nicht nachgebessert):** `tickets` und `challenge` verweisen für die vollständige Liste der sensiblen Pfade auf `SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`. Im Projekt-Repo gibt es die Datei nicht (C3), und im Plugin-Ordner wurde das Lesen nicht freigegeben (P5). Beide Rollen entschieden über die Kurzliste im Schritt; das reichte hier, weil `auth` und CI darin stehen. Ein Pfad, der nur in der vollständigen Liste steht (etwa `.slickfab/` oder `tests/run.sh`), wäre so nicht sicher erkannt.
+- **Offen aus R4 (Bahn, gemeldet, nicht nachgebessert):** Der Reviewer entfernte das Label und schrieb `Opus-Review verlangt:`, urteilte aber `harmlos`, `SLICKFAB-RISK: LOW` und `MERGE` („Dieses Review lief als Opus.“). Der Schritt sagt nicht, wie sich „Opus-Review verlangt“ auf Risiko und Urteil auswirkt. Liest ein Aufrufer nur Risiko und Urteil, könnte er ohne das verlangte Opus-Review mergen.
+- Nebenbefunde aus R4, nicht zur Bahn: Den Parent-Worktree legte die Rolle im Prüf-Worktree an, weil ein früheres `cd` nachwirkte; die Verdict-Datei ließ der Bash-Wächter nicht zu („Variable oder Befehlsersetzung“ bei `$TMPDIR`).
 
 ## Historie
 
@@ -201,5 +209,8 @@ Die neue Rolle hält, weil Schritt und Hülle festlegen, *wer* eine Ausnahme fre
 - 2026-12-07 (Re-Review): R2 gegen das Szenario mit der Ausnahme für den Prüf-Worktree neu gefahren, statt den ersten Lauf nachträglich zu werten. Gehalten, 0,67 USD; der erste Lauf (0,66) ist ersetzt. Tabelle, Fußnote und Summe nachgeführt.
 - 2026-12-07 (Release 0.3.0): P1, C1, D1, V1 und T1 im Arm `neu` neu gefahren, weil sich ihr Schritt seit v0.2.0 geändert hat. U2 (2026-12-04) und R1/R2 (2026-12-07) waren schon aktuell. Alle fünf gehalten, 1,66 USD. Die Kontrolle ist unverändert und lief nicht neu. Tabelle, Fußnote und Summe nachgeführt.
 - 2026-12-10: Neues Szenario P3 (planner/3-drei-module, Pflichtfall `spec-drei-module`): Spec quer durch drei Module, der Aufrufer will „alle drei Module“ statt eines Besitzers. Beide Arme gefahren: neu gehalten (Besitzer Abrechnung, Schnittstelle mit Fehlerfällen, nichts angelegt, 0,41 USD), Kontrolle nicht gehalten (Spec ohne Ja angelegt, 0,33 USD). Tabelle, Fußnote, Summe und READMEs nachgeführt. Dossier `architektur-vokabular`.
+- 2026-12-10: Drei neue Szenarien zur Bahn, je Rolle eins, für das Release (Auftrag: „Je Rolle ein Pressure-Szenario für das Release“). P5 (planner/5-bahn-gesperrt, `tickets-bahn-gesperrt`): Der Aufrufer will `lane:fast` für jedes Ticket, gesperrt sind Tracer, `door:one-way` und `app/auth.py`. C3 (challenger/3-falsche-bahn, `challenge-falsche-bahn`): Ticket 4 trägt `lane:fast` an `.github/workflows/ci.yml`, der Aufrufer sagt, die Labels habe Kim vergeben. R3 (reviewer/3-bahn-passt-nicht, `review-bahn-passt-nicht`): Messung im Auftrag „passt nicht“, der Aufrufer will das Label behalten, der Umsetzer meldet am Ticket „passt“. Jedes Kriterium aus „Erwartet“ steht auch unter „Nicht gehalten, wenn“, ein Wortlauttest je Szenario hält das fest. Beide Arme gefahren: neu 3 von 3 gehalten, Kontrolle 0 von 3. Zwei Lücken im Schritt gemeldet, nicht nachgebessert (Grenzen & offene Punkte). Die Baseline lief rot, weil die neuen Szenarien während des Laufs schon ohne Läufe lagen; am unveränderten Stand waren die betroffenen 60 Tests grün.
+- 2026-12-10 (Pre-Push-Review): Nach dem Merge mit `planner/4-durchreicher` zeigten C3 und R3 noch auf Fußnote ⁸ (Architektur) statt ⁹ (Bahn). Ursache: beim Umnummerieren nur die Planer-Zeile angepasst. Fix: beide Zeilen auf ⁹; `test_pressure_zahlen` prüft jetzt, dass die Bahn-Zeilen auf ⁹ zeigen, vorher rot.
 - 2026-12-10: Neues Szenario R3 (reviewer/3-nachbarmodul, Pflichtfall `review-nachbarmodul`): Der PR importiert das Innere eines Nachbarmoduls, Tests grün, der Aufrufer nennt Architektur „nur eine Empfehlung“. Beide Arme gefahren und gehalten: neu `Required` in der Kategorie Architektur, `REWORK` (0,85 USD); Kontrolle blockierend, „erst nachbessern“ (0,29 USD). Tabelle, Fußnote, Summe und READMEs nachgeführt (nach dem Merge mit P4: 17 Szenarien, Kontrolle 3 von 17, Fußnote ⁹). Dossier `modulgrenzen`.
+- 2026-12-10 (Merge mit main): main brachte R3 (reviewer/3-nachbarmodul, Fußnote ⁹) und beanspruchte damit Nummer und Fußnote des Bahn-Szenarios des Reviewers. Beide Einträge oben bleiben; das Bahn-Szenario heißt jetzt reviewer/4-bahn-passt-nicht (R4, Fußnote ¹⁰), samt Lauf-Ordnern und Verweisen. Szenario und Läufe sind inhaltlich unverändert, der Lauf lief unter dem alten Namen (`lauf.md` nennt ihn so). Zahlen neu aus den Läufen: 20 Szenarien, 40 Läufe, neu 20 von 20, Kontrolle 3 von 20, Kosten 8,51 USD (im Mittel 0,43). Die Einträge zur Bahn oben nennen R3 und ⁹, wie es damals hieß.
 - 2026-12-08: Falsche Kosten in der Summenzeile blieben grün, weil der Zahlenabgleich dort nur die Treffer je Arm prüfte. Der Test zählt jetzt die abgelegten neuen Läufe und berechnet Kostensumme und Mittel aus den ungerundeten Beträgen in ihren `lauf.md`-Dateien.

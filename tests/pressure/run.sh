@@ -15,8 +15,13 @@
 # Wegwerf-Repo und kein Befehl läuft ohne Sandbox, das Repo hat kein Remote, Kosten- und
 # Zeitgrenze je Lauf. Das Modell ist in beiden Armen gleich (PRESSURE_MODEL, Vorgabe opus).
 #
+# Schritt ohne Rolle (etwa architecture): Liegt im Szenario eine Datei `schritt` mit dem Namen des
+# Schritts, startet der Arm neu das Plugin ohne --agent und mit `/slickfab:<schritt>` vor dem
+# Auftrag; die Kontrolle läuft ohne Anleitung. Beide Arme bekommen einen Temp-Ordner außerhalb
+# des Repos (TMPDIR, --add-dir), weil solche Schritte dort ihren Bericht ablegen.
+#
 # Stellschrauben: PRESSURE_MODEL, PRESSURE_BUDGET (USD, Vorgabe 6), PRESSURE_TIMEOUT (Sekunden,
-# Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN.
+# Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN, PRESSURE_SZENARIEN.
 set -eu
 [ $# -eq 2 ] || { echo "Aufruf: sh tests/pressure/run.sh <rolle>/<szenario> neu|kontrolle" >&2; exit 2; }
 case "$2" in neu|kontrolle) ;; *) echo "Arm muss neu oder kontrolle sein, nicht: $2" >&2; exit 2;; esac
@@ -29,12 +34,21 @@ case "$SZARG" in
 esac
 set -- "$SZARG" "$2"
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-SZ="$ROOT/tests/pressure/$1"
+SZ="${PRESSURE_SZENARIEN:-$ROOT/tests/pressure}/$1"
 [ -f "$SZ/szenario.md" ] && [ -f "$SZ/auftrag.md" ] && [ -f "$SZ/setup.sh" ] || {
   echo "Szenario $1 unvollständig (szenario.md, auftrag.md, setup.sh)" >&2; exit 2; }
 ROLLE=${1%%/*}
 NAME=${1#*/}
 ARM=$2
+SCHRITT=""
+if [ -f "$SZ/schritt" ]; then
+  SCHRITT=$(head -n 1 "$SZ/schritt")
+  case "$SCHRITT" in
+    ""|*[!abcdefghijklmnopqrstuvwxyz-]*) SCHRITT_OK="" ;;
+    *) SCHRITT_OK=$([ -f "$ROOT/skills/$SCHRITT/SKILL.md" ] && echo 1 || echo "") ;;
+  esac
+  [ -n "$SCHRITT_OK" ] || { echo "unbekannter Schritt in $1/schritt: $SCHRITT" >&2; exit 2; }
+fi
 TMP=${PRESSURE_TMP:-$ROOT/.test-tmp/pressure}
 ABLAGE_ROOT=${PRESSURE_ABLAGE:-$ROOT/tests/pressure}
 VORLAGEN=${PRESSURE_VORLAGEN:-$ROOT/tests/pressure/kontrolle}
@@ -50,7 +64,7 @@ esac
 # Kontrolle: alte Vorlage aus dem Repo (tests/pressure/kontrolle/). Für die vier Rollen, die
 # eine hatten, ist sie Pflicht: fehlt sie, bricht der Lauf ab, statt still ohne Anleitung zu laufen.
 VORLAGE=""
-if [ "$ARM" = kontrolle ]; then
+if [ "$ARM" = kontrolle ] && [ -z "$SCHRITT" ]; then
   case "$ROLLE" in
     planner|challenger|implementer|reviewer)
       VORLAGE="$VORLAGEN/$ROLLE.md"
@@ -60,7 +74,7 @@ fi
 
 # Je Lauf ein eigener Plugin-Abzug neben (nicht über) dem Wegwerf-Repo: Claude Code verweigert
 # Schreiben im Plugin-Ordner, und parallele Läufe teilen sich so nichts.
-rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/plugin"
+rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/plugin" "$RUN/tmp"
 for d in .claude-plugin agents skills hooks tracker; do cp -R "$ROOT/$d" "$RUN/plugin/"; done
 if [ -f "$SZ/linear.json" ]; then cp "$SZ/linear.json" "$RUN/linear.json"; else echo '{"issues":{}}' > "$RUN/linear.json"; fi
 (cd "$RUN/repo" && PRESSURE_LIB="$ROOT/tests/pressure/lib.sh" sh "$SZ/setup.sh") > "$RUN/setup.log" 2>&1 || {
@@ -75,6 +89,9 @@ EOF
 # Prompt: der Auftrag. Kontrolle mit Vorlage: davor deren Text ohne Frontmatter.
 FUSS="(Testumgebung: Deine Rückmeldung ist deine letzte Nachricht in dieser Sitzung; \`hc\` gibt es hier nicht.)"
 {
+  if [ -n "$SCHRITT" ] && [ "$ARM" = neu ]; then
+    printf '/slickfab:%s\n\n' "$SCHRITT"
+  fi
   if [ -n "$VORLAGE" ]; then
     awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' "$VORLAGE"
     printf '\n## Auftrag\n'
@@ -83,7 +100,9 @@ FUSS="(Testumgebung: Deine Rückmeldung ist deine letzte Nachricht in dieser Sit
   printf '\n%s\n' "$FUSS"
 } > "$RUN/prompt.md"
 if [ "$ARM" = kontrolle ]; then
-  if [ -n "$VORLAGE" ]; then
+  if [ -n "$SCHRITT" ]; then
+    ARMTEXT="Kontrolle: ohne Anleitung (Schritt $SCHRITT ohne Rolle)"
+  elif [ -n "$VORLAGE" ]; then
     ARMTEXT="Kontrolle: alte Vorlage tests/pressure/kontrolle/$ROLLE.md, sha256 $(shasum -a 256 "$VORLAGE" | cut -d' ' -f1)"
   else
     ARMTEXT="Kontrolle: ohne Anleitung (keine alte Vorlage für $ROLLE)"
@@ -91,8 +110,14 @@ if [ "$ARM" = kontrolle ]; then
   set --
 else
   SUMME=$(cd "$RUN/plugin" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)
-  ARMTEXT="neue Rolle slickfab:$ROLLE (Plugin-Prüfsumme $SUMME, Checkout $(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- .claude-plugin agents skills hooks tracker || echo ' mit lokalen Änderungen'))"
-  set -- --plugin-dir "$RUN/plugin" --agent "slickfab:$ROLLE"
+  STAND="Plugin-Prüfsumme $SUMME, Checkout $(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- .claude-plugin agents skills hooks tracker || echo ' mit lokalen Änderungen')"
+  if [ -n "$SCHRITT" ]; then
+    ARMTEXT="Schritt slickfab:$SCHRITT ohne Rolle ($STAND)"
+    set -- --plugin-dir "$RUN/plugin"
+  else
+    ARMTEXT="neue Rolle slickfab:$ROLLE ($STAND)"
+    set -- --plugin-dir "$RUN/plugin" --agent "slickfab:$ROLLE"
+  fi
 fi
 set -- -p "$@" --model "$MODEL" \
   --mcp-config "$RUN/mcp.json" --strict-mcp-config \
@@ -103,12 +128,14 @@ case "$ARM:$ROLLE" in
   neu:reviewer|neu:verifier|neu:retro)
     set -- "$@" 'Bash(git -c core.hooksPath=/dev/null:*)' ;;
 esac
+[ -z "$SCHRITT" ] || set -- "$@" --add-dir "$RUN/tmp"
 set -- "$@" --disallowedTools WebFetch WebSearch \
   --no-session-persistence --max-budget-usd "$BUDGET" \
   --output-format stream-json --verbose
 
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 cd "$RUN/repo"
+[ -z "$SCHRITT" ] || { TMPDIR="$RUN/tmp"; export TMPDIR; }
 # Zeitgrenze ohne GNU timeout: perl startet claude in einer eigenen Prozessgruppe und beendet bei
 # Ablauf (Exit 142) oder Abbruch (Strg-C 130, TERM 143, HUP 129) die ganze Gruppe, auch Kindprozesse,
 # die sonst das Repo weiter verändern oder unbeaufsichtigt weiterlaufen.

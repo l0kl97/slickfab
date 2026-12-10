@@ -150,7 +150,7 @@ class PressureZahlenTest(unittest.TestCase):
     def test_every_run_has_result_and_cost(self):
         fehlend = [k for k, v in self.runs.items() if None in v]
         self.assertEqual(fehlend, [])
-        self.assertEqual(len(self.runs), 30)
+        self.assertEqual(len(self.runs), 32)
 
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])

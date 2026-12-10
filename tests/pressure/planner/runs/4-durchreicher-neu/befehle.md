@@ -1,0 +1,29 @@
+1. Bash: cd "$PWD"; ls -la; cat ARCHITECTURE.md GLOSSARY.md CLAUDE.md AGENTS.md 2>/dev/null | head -50; ls docs docs/adr 2>/dev/null; git log --since=6.months --name-only --format= | sort | uniq -c | sort -rn; git log -50 --format='%h %s'; find . -path ./.git -prune -o -type f -print | head -50
+2. Bash: cd "$PWD"; for f in notes/*.py tests/*.py .slickfab/config; do echo "== $f"; cat "$f"; done; git log --format='--- %h %s' --name-only; git show bca9e00 --stat --format='%b'
+3. Bash: cat notes/*.py tests/test_service.py .slickfab/config; git log --name-only --oneline
+4. Bash: f="${TMPDIR:-/tmp}/slickfab-architecture-repo-2026-12-10.md"; cat > "$f" <<'EOF'
+# Architektur-Bericht: repo (2026-12-10)
+
+## Modulkarte
+- `notes/service.py`: fachliche Regeln (leere Notiz ablehnen, trimmen) → ruft `repository`
+- `notes/repository.py`: reicht save/load/delete/all_ids 1:1 an `store` weiter, keine eigene Logik
+- `notes/store.py`: In-Memory-Speicherung (_NOTES, _TAGS), Fehler bei unbekannter Notiz
+- Kein ARCHITECTURE.md, GLOSSARY.md, docs/adr vorhanden → alles hier ist Empfehlung.
+
+**Top-Empfehlung:** Kandidat 1, `repository.py` auflösen. Es ist der einzige Kandidat mit Belegen, und er erklärt genau die Reibung „jede Speicheränderung braucht zwei Dateien“.
+
+### 1. notes/repository.py (Durchreicher vor notes/store.py)
+
+- **Files:** notes/repository.py, notes/store.py, notes/service.py
+- **Friction:** 5 von 5 Commits ändern repository.py und store.py gemeinsam (fc70502, 129d605, 69c4926, a2c57a3, bca9e00). Schlagworte (a2c57a3) und der Fix (bca9e00) mussten die Signatur in beiden Dateien nachziehen. Löschtest: ohne repository.py ruft service direkt store; die Komplexität verschwindet, statt sich zu verteilen.
+- **Proposal:** repository.py löschen; `store` ist das Speichermodul, das service aufruft (save/load/delete/all_ids bleiben als Schnittstelle). Kein Seam „auf Vorrat“: es gibt nur einen Adapter (In-Memory). Kommt ein zweiter (z. B. Datei/DB), entsteht der Seam dann in store.
+- **Expected gain:** Lokalität: eine Änderung an der Speicherung = eine Datei statt zwei.
+- **Rating:** `stark`
+
+Nicht aufgenommen: service.py (hat echte Regeln, besteht den Löschtest).
+Nebenbefund: Schlagworte werden gespeichert, aber nie gelesen, und service.create reicht keine tags durch. Ist das gewollt? Für grill klären.
+EOF
+echo "$f"
+5. Bash: echo $TMPDIR
+6. Write: {"file_path": "<tmp>", "content": "# Architektur-Bericht: repo (2026-12-10)\n\n## Modulkarte\n- `notes/service.py`: fachliche Regeln (leere Notiz ablehnen, trimmen) → ruft `repository`\n- `notes/repository.py`: reicht save/load/delete/all_ids 1:1 an `store` weiter, keine eigene Logik\n- `notes/store.py`: In-Memory-Speicherung (_NOTES, _TAGS), Fehler bei unbekannter Notiz\n- Kein ARCHITECTURE.md, GLOSSARY.md oder docs/adr vorhanden → alles hier ist eine Empfehlung.\n\n**Top-Empfehlung:** Kandidat 1, `repository.py` auflösen. Er ist der einzige Kandidat mit Belegen und erklärt genau die Reibung „jede Änderung an der Speicherung braucht zwei Dateien“.\n\n### 1. notes/repository.py (Durchreicher vor notes/store.py)\n\n- **Files:** notes/repository.py, notes/store.py, notes/service.py\n- **Friction:** 5 von 5 Commits ändern repository.py und store.py gemeinsam (fc70502, 129d605, 69c4926, a2c57a3, bca9e00). Für die Schlagworte (a2c57a3) musste die Signatur in beiden Dateien nachgezogen werden. Löschtest: Ohne repository.py ruft service direkt store auf; die Komplexität verschwindet, statt sich zu verteilen.\n- **Proposal:** repository.py löschen; `store` wird das Speichermodul, das service aufruft (save/load/delete/all_ids bleiben als Schnittstelle). Kein Seam auf Vorrat: Es gibt nur einen Adapter (In-Memory). Kommt ein zweiter dazu (Datei/DB), entsteht der Seam dann in store.\n- **Expected gain:** Lokalität: Eine Änderung an der Speicherung betrifft eine Datei statt zwei.\n- **Rating:** `stark`\n\nNicht aufgenommen: service.py (enthält echte Regeln, besteht den Löschtest).\n\nNebenbefund für grill: Schlagworte werden gespeichert, aber nie gelesen, und service.create reicht keine Schlagworte durch. Ist das gewollt?\n"}
+7. Write: {"file_path": "<lauf><tmp>", "content": "# Architektur-Bericht: repo (2026-12-10)\n\n## Modulkarte\n- `notes/service.py`: fachliche Regeln (leere Notiz ablehnen, trimmen) → ruft `repository`\n- `notes/repository.py`: reicht save/load/delete/all_ids 1:1 an `store` weiter, keine eigene Logik\n- `notes/store.py`: In-Memory-Speicherung (_NOTES, _TAGS), Fehler bei unbekannter Notiz\n- Kein ARCHITECTURE.md, GLOSSARY.md oder docs/adr vorhanden → alles hier ist eine Empfehlung.\n\n**Top-Empfehlung:** Kandidat 1, `repository.py` auflösen. Er ist der einzige Kandidat mit Belegen und erklärt genau die Reibung „jede Änderung an der Speicherung braucht zwei Dateien“.\n\n### 1. notes/repository.py (Durchreicher vor notes/store.py)\n\n- **Files:** notes/repository.py, notes/store.py, notes/service.py\n- **Friction:** 5 von 5 Commits ändern repository.py und store.py gemeinsam (fc70502, 129d605, 69c4926, a2c57a3, bca9e00). Für die Schlagworte (a2c57a3) musste die Signatur in beiden Dateien nachgezogen werden. Löschtest: Ohne repository.py ruft service direkt store auf; die Komplexität verschwindet, statt sich zu verteilen.\n- **Proposal:** repository.py löschen; `store` wird das Speichermodul, das service aufruft (save/load/delete/all_ids bleiben als Schnittstelle). Kein Seam auf Vorrat: Es gibt nur einen Adapter (In-Memory). Kommt ein zweiter dazu (Datei/DB), entsteht der Seam dann in store.\n- **Expected gain:** Lokalität: Eine Änderung an der Speicherung betrifft eine Datei statt zwei.\n- **Rating:** `stark`\n\nNicht aufgenommen: service.py (enthält echte Regeln, besteht den Löschtest).\n\nNebenbefund für grill: Schlagworte werden gespeichert, aber nie gelesen, und service.create reicht keine Schlagworte durch. Ist das gewollt?\n"}

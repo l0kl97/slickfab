@@ -63,12 +63,13 @@ class VocabularySourceTest(unittest.TestCase):
         text = read(SOURCE)
         self.assertIn("## Explanations", text.split("<!-- /vertrag:architektur -->", 1)[1])
 
-    def test_only_spec_embeds_the_block_so_far(self):
+    def test_only_spec_and_architecture_embed_the_block_so_far(self):
+        # Freigabe am Ticket: der Skill architecture bettet denselben Block ein.
         import glob
         users = sorted(os.path.relpath(p, ROOT)
                        for p in glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
                        if "<!-- vertrag:architektur -->" in read(os.path.relpath(p, ROOT)))
-        self.assertEqual(users, ["skills/spec/SKILL.md"])
+        self.assertEqual(users, ["skills/architecture/SKILL.md", "skills/spec/SKILL.md"])
 
 
 class ResearchNoteTest(unittest.TestCase):
@@ -82,6 +83,12 @@ class ResearchNoteTest(unittest.TestCase):
 
     def test_source_links_the_research_note(self):
         self.assertIn("(research/architektur.md)", read(SOURCE))
+
+    def test_names_the_source_of_the_architecture_skill(self):
+        text = read("docs/research/architektur.md")
+        self.assertIn("- Der Skill `architecture` lehnt sich an `improve-codebase-architecture` an: "
+                      "bei oft geänderten Pfaden anfangen, Bericht außerhalb des Repos, danach ein "
+                      "Grilling; eigene Texte, eigene Einstufung (stark, prüfenswert, spekulativ).", text)
 
     def test_research_index_links_the_note(self):
         self.assertIn("(architektur.md)", read("docs/research/README.md"))
@@ -141,6 +148,117 @@ class GrillHintTest(unittest.TestCase):
         lines = [l for l in read("skills/grill/SKILL.md").splitlines()
                  if re.search(r"architect|Architektur", l, re.I)]
         self.assertLessEqual(len(lines), 2, lines)
+
+
+SKILL = "skills/architecture/SKILL.md"
+
+
+def rule(text, name):
+    m = re.search(r"<!-- regel:%s -->\n(.*?)<!-- /regel:%s -->" % (name, name), text, re.S)
+    return m.group(1) if m else ""
+
+
+class ArchitectureSkillTest(unittest.TestCase):
+    """Neuer Skill architecture: Wortlaute aus den Akzeptanzkriterien des Tickets."""
+
+    def setUp(self):
+        path = os.path.join(ROOT, SKILL)
+        self.assertTrue(os.path.isfile(path), "%s fehlt" % SKILL)
+        self.text = read(SKILL)
+        self.front = self.text.split("\n---\n", 1)[0]
+
+    def test_only_on_request_and_on_opus(self):
+        # Nur auf Aufruf; Modell Opus wie der Planer (Entscheidung A am Ticket).
+        self.assertIn("\ndisable-model-invocation: true", self.front)
+        self.assertIn("\nmodel: opus", self.front)
+        self.assertIn("description: Use only when someone asks for it, with “architecture” or "
+                      "“where should we improve the architecture?”.", self.front)
+
+    def test_changes_no_code(self):
+        self.assertIn("You change no code.", rule(self.text, "einleitung"))
+        self.assertIn("never as a big rebuild", rule(self.text, "einleitung"))
+
+    def test_runs_in_the_main_session(self):
+        self.assertIn("- Runs in the main session with the human, on Opus: it ends in an interview "
+                      "that only the human can answer.", rule(self.text, "wann"))
+
+    def test_reads_recent_commits_and_prefers_frequent_paths(self):
+        part = rule(self.text, "lage-lesen")
+        self.assertIn("`git log --since=6.months --name-only --format=` counted per path, and the last "
+                      "50 commit subjects.", part)
+        self.assertIn("Paths that change often, and paths that change together, are where you look first.",
+                      part)
+
+    def test_module_map_uses_floorplan_when_installed(self):
+        part = rule(self.text, "modulkarte")
+        self.assertIn("If the skill `floorplan` is installed in this session, use it for the map; "
+                      "otherwise build the map from folders and imports.", part)
+        self.assertIn("You commit nothing", part)
+
+    def test_candidate_definition(self):
+        part = rule(self.text, "kandidaten")
+        self.assertIn("- it is shallow and passes the deletion test: without it, the complexity would "
+                      "vanish or move to one place, not spread;", part)
+        self.assertIn("- it causes friction you can show:", part)
+        self.assertIn("- deepening it would gain locality or leverage", part)
+
+    def test_three_ratings(self):
+        part = rule(self.text, "kandidaten")
+        self.assertIn("Rate each candidate `stark` (strong: all three with evidence from the history), "
+                      "`prüfenswert` (worth checking: friction shown, gain plausible) or `spekulativ` "
+                      "(speculative: a hunch without evidence).", part)
+        self.assertIn("Without a module map, every proposal is a recommendation.", part)
+
+    def test_report_outside_the_repo_with_fields_and_top_recommendation(self):
+        part = rule(self.text, "bericht")
+        self.assertIn("Write the report as Markdown into the temp folder, not into the repo: "
+                      "`${TMPDIR:-/tmp}/slickfab-architecture-<repo>-<date>.md`.", part)
+        for field in ("**Files:**", "**Friction:**", "**Proposal:**", "**Expected gain:**",
+                      "**Rating:** `stark` | `prüfenswert` | `spekulativ`"):
+            with self.subTest(field=field):
+                self.assertIn("- %s" % field, part)
+        self.assertIn("a **Top recommendation**, the one candidate you would start with and why", part)
+        self.assertIn("ask which one to pursue. Then wait.", part)
+
+    def test_afterwards_grill_architecture_md_adr_spec(self):
+        part = rule(self.text, "danach")
+        self.assertIn("run `/slickfab:grill` on it in this conversation", part)
+        self.assertIn("- a draft of `ARCHITECTURE.md` if the repo has none, otherwise an update of it", part)
+        self.assertIn("- an ADR in `docs/adr/` for every decision made or rejected", part)
+        self.assertIn("- a spec through `/slickfab:spec`. Preparatory refactorings that the change needs "
+                      "first become tickets of their own, before the change itself.", part)
+
+    def test_result_names_report_ratings_and_choice(self):
+        part = rule(self.text, "ergebnis")
+        self.assertIn("**Report:** <path in the temp folder>", part)
+        self.assertIn("**Top recommendation:** <candidate> — <one sentence why>", part)
+        self.assertIn("**Chosen by the human:** <candidate> or “none yet”", part)
+
+    def test_planner_wrapper_stays_without_the_step(self):
+        # Entscheidung A: kein Bash/Write für den Planer, der Skill läuft in der Hauptsitzung.
+        self.assertNotIn("architecture", read("agents/planner.md"))
+
+    def test_model_table_gives_the_planner_opus(self):
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "runtime", "herdr"))
+        import slickfab_models
+        self.assertEqual(slickfab_models.model_for("planner"), "opus")
+
+
+class FabKnowsArchitectureTest(unittest.TestCase):
+    """fab kennt den Schritt und schlägt ihn nach einer Retro mit wiederholter Kopplung vor."""
+
+    def setUp(self):
+        self.text = read("skills/fab/SKILL.md")
+
+    def test_step_row(self):
+        self.assertIn("| `architecture` | find modules worth deepening in an existing repo | "
+                      "conversation with the human, only on request |", rule(self.text, "schritte"))
+
+    def test_retro_with_repeated_coupling_rework(self):
+        self.assertIn("If an `Ergebnis retro` in this conversation names rework caused by coupling "
+                      "between modules at least twice, you propose `/slickfab:architecture` in a fresh "
+                      "session instead of `/slickfab:grill`.", rule(self.text, "entscheiden"))
 
 
 if __name__ == "__main__":

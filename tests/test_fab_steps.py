@@ -31,11 +31,11 @@ class RealRepoTest(unittest.TestCase):
     def test_real_repo_passes(self):
         self.assertEqual(cf.check(ROOT), [])
 
-    def test_fab_lists_thirteen_steps(self):
-        # Spec: 13 Schritte von fab bis docs-lookup.
+    def test_fab_lists_fourteen_steps(self):
+        # Spec: 13 Schritte von fab bis docs-lookup; dazu architecture (Freigabe am Ticket).
         self.assertEqual(sorted(cf.listed_steps(read(os.path.join(ROOT, FAB)))), sorted([
             "fab", "grill", "spec", "prototype", "challenge", "tickets", "implement",
-            "review", "debug", "verify", "retro", "handoff", "docs-lookup"]))
+            "review", "debug", "verify", "retro", "handoff", "docs-lookup", "architecture"]))
 
 
 def table_rows(text):

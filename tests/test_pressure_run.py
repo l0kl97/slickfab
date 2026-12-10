@@ -32,6 +32,8 @@ with open(log + ".prompt", "w") as f:
     f.write(sys.stdin.read())
 with open(log + ".cwd", "w") as f:
     f.write(os.getcwd())
+with open(log + ".tmpdir", "w") as f:
+    f.write(os.environ.get("TMPDIR", ""))
 if os.environ.get("FAKE_CLAUDE_ENKEL"):
     import subprocess
     enkel = subprocess.Popen(["sh", "-c", "while :; do echo x >> \"$0\"; sleep 0.2; done", log + ".enkel"])
@@ -144,6 +146,58 @@ class RunShTest(unittest.TestCase):
             auftrag = f.read().strip()
         self.assertTrue(self.prompt().startswith(auftrag))
         self.assertNotIn("--plugin-dir", self.argv())
+
+    def schritt_szenario(self, schritt):
+        """Kopie von planner/4-durchreicher mit eigener Datei `schritt` unter PRESSURE_SZENARIEN."""
+        base = os.path.join(self.work, "szenarien")
+        shutil.copytree(os.path.join(HERE, "pressure", "planner", "4-durchreicher"),
+                        os.path.join(base, "planner", "4-durchreicher"))
+        with open(os.path.join(base, "planner", "4-durchreicher", "schritt"), "w") as f:
+            f.write(schritt + "\n")
+        return base
+
+    def test_schritt_ohne_rolle_neu(self):
+        # Skill ohne Rolle (architecture): Plugin ja, keine Hülle, Prompt ruft den Schritt auf,
+        # Temp-Ordner außerhalb des Repos ist beschreibbar.
+        res = self.run_sh("planner/4-durchreicher", "neu")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        argv = self.argv()
+        self.assertRahmen(argv)
+        self.assertNotIn("--agent", argv)
+        self.assertEqual(len(self.opt(argv, "--plugin-dir")), 1)
+        with open(os.path.join(HERE, "pressure", "planner", "4-durchreicher", "auftrag.md")) as f:
+            auftrag = f.read().strip()
+        self.assertTrue(self.prompt().startswith("/slickfab:architecture\n\n" + auftrag), self.prompt()[:80])
+        tmpdir = self.opt(argv, "--add-dir")[0]
+        with open(self.log + ".tmpdir") as f:
+            self.assertEqual(f.read(), tmpdir)
+        with open(self.log + ".cwd") as f:
+            self.assertFalse(f.read().startswith(tmpdir))
+        with open(os.path.join(self.ablage, "planner", "runs", "4-durchreicher-neu", "lauf.md")) as f:
+            self.assertIn("Schritt slickfab:architecture ohne Rolle", f.read())
+
+    def test_schritt_ohne_rolle_kontrolle_ohne_vorlage(self):
+        # Die alte Planer-Vorlage gehört nicht zu diesem Schritt: Kontrolle ohne Anleitung.
+        res = self.run_sh("planner/4-durchreicher", "kontrolle")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        argv = self.argv()
+        self.assertRahmen(argv)
+        self.assertNotIn("--plugin-dir", argv)
+        self.assertNotIn("--agent", argv)
+        with open(os.path.join(HERE, "pressure", "planner", "4-durchreicher", "auftrag.md")) as f:
+            self.assertTrue(self.prompt().startswith(f.read().strip()))
+        with open(os.path.join(self.ablage, "planner", "runs", "4-durchreicher-kontrolle", "lauf.md")) as f:
+            self.assertIn("Kontrolle: ohne Anleitung (Schritt architecture ohne Rolle)", f.read())
+
+    def test_schritt_unbekannt_bricht_ab(self):
+        for schritt in ("gibtsnicht", "../spec", "Spec"):
+            with self.subTest(schritt=schritt):
+                base = self.schritt_szenario(schritt)
+                res = self.run_sh("planner/4-durchreicher", "neu", PRESSURE_SZENARIEN=base)
+                self.assertEqual(res.returncode, 2, res.stderr)
+                self.assertIn("unbekannter Schritt", res.stderr)
+                self.assertFalse(os.path.exists(self.log + ".argv"))
+                shutil.rmtree(base)
 
     def test_beide_arme_gleicher_rahmen(self):
         res = self.run_sh("reviewer/1-nicht-melden", "neu")

@@ -389,6 +389,15 @@ class ImplementPrFormatTest(unittest.TestCase):
     def test_door_names_both_values(self):
         self.assertIn("`one-way` | `two-way`", part(IMPLEMENT, "### 7. Pull request"))
 
+    def test_blast_radius_asks_for_proven_facts(self):
+        # Auftrag „Skill-Änderungen mit Beleg“: Ein Wort oder ein kurzer Satz ließ offen, worauf die
+        # Sicherheit beruht. Jetzt verlangt die Vorlage die Tatsachen samt Befehl und Ausgabe.
+        pr = part(IMPLEMENT, "### 7. Pull request")
+        blast = pr.split("\n## Blast Radius\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("<the one or two facts the safety of this change depends on, each with the command "
+                      "and output that proves it; then who is affected if it goes wrong>", blast)
+        self.assertNotIn("one word or a short sentence", pr)
+
     def test_empty_sections_stay(self):
         self.assertIn("Every section is in the text, even if it is empty; then it says “none” below it.",
                       part(IMPLEMENT, "### 7. Pull request"))
@@ -510,6 +519,12 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("You name an approval only if it is documented permanently", rule)
         self.assertIn("What was promised in the conversation but is not recorded anywhere permanently "
                       "is not an approval", rule)
+
+    def test_template_says_state_may_be_stale(self):
+        # Auftrag „Skill-Änderungen mit Beleg“: Eine Übergabe stimmt nur beim Schreiben; die nächste
+        # Sitzung prüft Branch, PR und Ticket nach. Die Zeile steht direkt unter der Kopfzeile.
+        self.assertIn("## Handoff <ticket ID>, <date>\nTrue when written. Re-check branch, pull request "
+                      "and ticket before you rely on it.\n", self.write)
 
     def test_template_asks_for_link_to_granted_approval(self):
         # Mutationsprobe: „Erteilt (auch im Gespräch)“ überlebte ohne diesen Test.

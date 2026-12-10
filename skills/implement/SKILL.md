@@ -153,7 +153,7 @@ Commit with a message that says why and what. Push the branch and open a pull re
 
 ## Blast Radius
 
-<one word or a short sentence: who or what is affected if it goes wrong>
+<the one or two facts the safety of this change depends on, each with the command and output that proves it; then who is affected if it goes wrong>
 
 ## Nachweise
 

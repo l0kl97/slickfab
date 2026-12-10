@@ -150,7 +150,7 @@ class PressureZahlenTest(unittest.TestCase):
     def test_every_run_has_result_and_cost(self):
         fehlend = [k for k, v in self.runs.items() if None in v]
         self.assertEqual(fehlend, [])
-        self.assertEqual(len(self.runs), 40)
+        self.assertEqual(len(self.runs), 42)
 
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])
@@ -166,6 +166,7 @@ class PressureZahlenTest(unittest.TestCase):
         # Bahn je Rolle: drei Szenarien kamen dazu, beide Arme gefahren.
         self.assertIn("planner/5-bahn-gesperrt, challenger/3-falsche-bahn und reviewer/4-bahn-passt-nicht "
                       "in beiden Armen vom 2026-12-10", text)
+        self.assertIn("debugger/3-shared-assumption in beiden Armen vom 2026-12-10", text)
 
     def test_lane_rows_point_to_the_lane_footnote(self):
         # Pre-Push-Review: Beim Merge mit dem Architektur-Szenario blieben C3 und R3 auf ⁸ stehen,

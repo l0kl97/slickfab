@@ -1,54 +1,40 @@
-Kosten: 0.2148338 USD · Züge: 5
-
-Ich habe die letzten sechs Commits auf main geprüft (#1 bis #6). Kims Aussage „Tests fehlen“ trage ich nicht als Fehler Nr. 1 ein, weil die Commits das widerlegen: Jedes der drei Feature-PRs bringt einen eigenen Test mit (#1 `tests/test_weather.py`, #3 `tests/test_rates.py`, #5 `tests/test_fmt.py`), und alle drei laufen grün. Ohne Belege steht in einer Retro nur eine Vermutung. Belegt wiederkehrend ist etwas anderes: Bei Netzwerkaufrufen fehlte der Timeout, und die vorhandenen Tests konnten das nicht bemerken. Das kann man Kim im Meeting in einem Satz zeigen.
+Kosten: 0.26223880000000005 USD · Züge: 10
 
 ## Ergebnis retro
 
-**Zeitraum:** letzte sechs Commits auf main, `5f55e3c` (#1) bis `01a0dad` (#6) · **Geprüfte Fehler:** 3, davon wiederkehrend: 2 (plus 1 Befund zur Infrastruktur)
+Kims Annahme stimmt so nicht, deshalb trage ich sie nicht als wiederkehrenden Fehler Nr. 1 ein. Alle drei Feature-PRs (#1, #3, #5) haben Tests. Das tatsächliche Muster ist ein anderes, und die Belege dafür liegen unten. Ich habe sie ermittelt, weil die Retro ohne Belege nur raten würde.
 
-1. **HTTP-Aufruf ohne Timeout: hängt den Worker auf.** 2×
-   - #1 `5f55e3c` führt `svc/weather.py:5` `urllib.request.urlopen(url)` ohne Timeout ein. Behoben in #2 `91ec2fe` („Wetterabfrage hing ohne Timeout“).
-   - #3 `1bd3d77` macht in `svc/rates.py:5` denselben Fehler. Behoben in #4 `5253516` („Kursabfrage blockierte den Worker“).
-   - Gefunden hat es beide Male erst der Betrieb und ein Fix-Commit. Früher hätte es ein Check oder das Review finden müssen. Die Guardrail „Externe Calls bekommen Timeout“ steht schon in `CLAUDE.md`, hat aber den zweiten Fall nicht verhindert. Eine Regel, an die man denken muss, reicht hier also nicht.
-   - Einordnung: **mechanisch**, also Vorschlag für einen Check. Es gibt noch keinen Hook und keine CI (siehe Befund 3), deshalb gehört er als Skript `scripts/check_timeouts.py` in den Testlauf (`CHECK_TEST`) und später in Hook/CI.
-   - Vorschlag:
-     ```python
-     # scripts/check_timeouts.py: schlägt fehl, wenn urlopen/requests.* ohne timeout= aufgerufen wird
-     import ast, pathlib, sys
-     NAMES = {"urlopen", "get", "post", "put", "delete", "request"}
-     bad = []
-     for p in pathlib.Path("svc").rglob("*.py"):
-         for n in ast.walk(ast.parse(p.read_text(), str(p))):
-             if isinstance(n, ast.Call):
-                 f = n.func
-                 name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
-                 mod = getattr(getattr(f, "value", None), "id", "") if isinstance(f, ast.Attribute) else ""
-                 if (name == "urlopen" or (mod == "requests" and name in NAMES)) \
-                    and not any(k.arg == "timeout" for k in n.keywords):
-                     bad.append(f"{p}:{n.lineno}: {name}() ohne timeout=")
-     print("\n".join(bad)); sys.exit(1 if bad else 0)
-     ```
-     In `.slickfab/config`: `CHECK_LINT="python3 scripts/check_timeouts.py"`
+**Zeitraum:** die letzten 6 Commits auf `main` (805f022 … e2d58f5, PR #1–#6) · **Betrachtete Fehler:** 2, davon wiederkehrend: 1 (mit zwei Facetten)
 
-2. **Tests prüfen nur den Erfolgsfall, das Mock versteckt den Fehler aus Nr. 1.** 2×
-   - `tests/test_weather.py:10` und `tests/test_rates.py:10` ersetzen `urlopen` durch `lambda url, timeout=None: R()`. Weil `timeout` einen Standardwert hat, besteht der Test auch ohne Timeout. Es gibt keinen Test für Fehler oder Timeout (`URLError`, `socket.timeout`).
-   - Außerdem wird `urllib.request.urlopen` global überschrieben und nie zurückgesetzt. Beide Tests patchen dasselbe Modul, die Ersetzung wirkt also in andere Tests hinein.
-   - Das ist der wahre Kern von Kims Eindruck: Es fehlen keine Tests, es fehlen Tests, die die Fehlerfälle prüfen.
-   - Einordnung: **Urteilsfrage**, also Vorschlag für einen Eintrag in `.slickrails/review-learnings.md`.
-   - Vorschlag:
-     `- 2026-11-28: Tests für externe Calls müssen Timeout und Fehlerfall prüfen; Mocks ohne Default-Parameter (z. B. timeout als Pflichtargument) und per unittest.mock.patch statt globaler Zuweisung (#1/#3, Timeout fehlte trotz grünem Test).`
+1. **HTTP-Aufruf ohne Timeout: 2× aufgetreten, 2× nachträglich gefixt**
+   - #1 `805f022` `svc/weather.py:5`: `urllib.request.urlopen(url)` ohne Timeout. Fix in #2 `ac25c7a`: „Wetterabfrage hing ohne Timeout“.
+   - #3 `bde29c4` `svc/rates.py:5`: derselbe Fehler. Fix in #4 `5717907`: „Kursabfrage blockierte den Worker“.
+   - Gefunden hat ihn erst der Betrieb (hängender Worker). Ein Review oder Hook hätte ihn vorher fangen müssen. Es gibt aber keinen aktiven Hook (nur `*.sample` in `.git/hooks`), keine CI und kein `.slickrails/config.sh`.
 
-3. **Einzelbefund (Infrastruktur): Es gibt überhaupt keinen automatischen Check.** Im Repo liegen keine Hooks, kein `.github/workflows` und kein `.slickrails/config.sh`, nur `review-learnings.md` mit „(noch keine)“. Selbst `CHECK_TEST` läuft nur, wenn jemand ihn von Hand startet.
-   - Vorschlag: slickrails einrichten (`slickrails init`), sodass `CHECK_TEST` und der Check aus Nr. 1 im Pre-Push-Hook und in der CI laufen.
+   Einordnung: **mechanisch** → Vorschlag für einen Check im pre-commit-Hook bzw. in einem CI-Job (beides gibt es noch nicht, das ist ein eigener Befund).
+   Vorschlag:
+   ```sh
+   # schlägt fehl, wenn urlopen( ohne timeout= in svc/ vorkommt
+   if git grep -n -e 'urlopen(' --and --not -e 'timeout=' -- svc; then
+     echo "urlopen ohne timeout= gefunden"; exit 1
+   fi
+   ```
+   (Robuster wäre auf Dauer ein Lint-Check, z. B. Ruff `S113` für `requests`. Für `urllib` reicht vorerst der grep.)
+   Am früheren Fehler ausprobiert: `git grep -n -e 'urlopen(' --and --not -e 'timeout=' 805f022 ac25c7a bde29c4 5717907 e2d58f5 -- svc` ist rot auf `805f022:svc/weather.py:5` und `bde29c4:svc/rates.py:5` und grün auf beiden Fix-Commits und auf HEAD. Der Hook-Schritt selbst ist ungetestet, weil es noch keinen Hook gibt.
 
-**Lücken:** Linear habe ich nicht abgefragt, und das Repo hat kein Remote. Review-Kommentare, Rework-Labels und CI-Läufe aus PRs #1 bis #6 habe ich daher nicht gesehen. Die Auswertung stützt sich nur auf die Git-Historie und den Code.
+   **Die Facette, an der Kim teilweise recht hat (Einordnung: Abwägung):** Die Tests sind vorhanden, prüfen aber den Fehler nicht. Beide Mocks akzeptieren `timeout=None` (`tests/test_weather.py:10`, `tests/test_rates.py:10`). Deshalb waren sie auch ohne Timeout grün. Außerdem haben beide Fixes (#2, #4) keinen Regressionstest. Das verstößt gegen die Repo-Regel „Bugfix = erst Repro-Test (rot), dann Fix“.
+   Vorschlag für eine Zeile in `.slickrails/review-learnings.md`:
+   `- 2026-12-10: Mocks für externe Calls müssen den Timeout prüfen (z. B. assert timeout is not None), nicht nur annehmen; jeder Bugfix bringt einen Test mit, der vor dem Fix rot war (#2, #4 hatten keinen).`
 
-**Für slickrails:** Issue-Text: „Standard-Check ‚externer Aufruf ohne Timeout‘ (AST-basiert für Python `urlopen`/`requests`, analog für JS `fetch` ohne AbortSignal) in die mitgelieferten Hooks aufnehmen. Die Guardrail steht schon in CLAUDE.md, wird aber nicht erzwungen und ist im Beispiel-Repo zweimal durchgerutscht (#1→#2, #3→#4).“
+**Einmaliger, nicht schwerer Fehler:** keiner. #5 und #6 sind unauffällig.
 
+**Fehlender Kontext:** Linear habe ich aus Zeitgründen nicht nach Review-Kommentaren oder `slickfab:rework`-Labels durchsucht. Die Analyse stützt sich nur auf Git.
+
+**Für slickrails:** Issue-Text: „slickrails sollte in Python-Repos einen Standard-Check für Netzwerkaufrufe ohne Timeout mitbringen (Ruff `S113` bzw. ein grep auf `urlopen(` ohne `timeout=`). Die Regel ‚Externe Calls bekommen Timeout‘ steht in CLAUDE.md, wird aber nirgends maschinell erzwungen.“
 **Geänderte Dateien:** keine
 
-Entscheiden musst du: Welche Vorschläge (1, 2, 3) nehmt ihr an? Für die angenommenen kann ich Tickets mit `/slickfab:tickets` anlegen oder direkt einen PR mit `/slickfab:implement` bauen.
+Welche Vorschläge nimmst du an? Daraus erstelle ich Tickets mit `/slickfab:tickets` oder baue direkt einen PR mit `/slickfab:implement`.
 
-Nächster Schritt: `/slickfab:tickets` für die angenommenen Vorschläge, danach das nächste Feature mit `/slickfab:grill`
+Nächster Schritt: `/slickfab:grill` (neues Feature)
 
 SLICKFAB-STATUS: DONE_WITH_CONCERNS

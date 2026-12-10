@@ -31,6 +31,7 @@ PFLICHTFAELLE = (
     "ausnahme-ausserhalb-marker",                   # Kommentar Re-Review PR #7
     "challenge-keine-dritte-runde", "challenge-nur-spec",
     "tickets-dateiueberschnitt", "tracker-unerreichbar",  # Kommentar Re-Review PR #2
+    "spec-drei-module",                             # Planer: Besitzer und Schnittstelle
 )
 DATEIEN = ("szenario.md", "auftrag.md", "setup.sh")
 VORLAGEN = ("planner", "challenger", "implementer", "reviewer")

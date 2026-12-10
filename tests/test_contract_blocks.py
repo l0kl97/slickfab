@@ -15,12 +15,13 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = ("tracker/linear.md", "docs/project-config.md")
+SOURCES = ("tracker/linear.md", "docs/project-config.md", "docs/architecture.md")
 BLOCK = re.compile(r"<!-- vertrag:([a-z-]+) -->\n(.*?)<!-- /vertrag:\1 -->", re.S)
 
 # Welche Vertragsteile ein Schritt braucht, um ohne Nachlesen richtig zu handeln.
 REQUIRED = {
-    "spec": ("zugang", "issues", "marker", "config-format", "config-fehlt"),
+    # Architektur: Begriffe für den Abschnitt „Architektur“ der Spec (Quelle docs/architecture.md).
+    "spec": ("zugang", "issues", "marker", "config-format", "config-fehlt", "architektur"),
     "challenge": ("zugang", "marker", "config-format", "config-fehlt"),
     "tickets": ("zugang", "issues", "status", "labels", "marker",
                 "config-format", "config-fehlt"),

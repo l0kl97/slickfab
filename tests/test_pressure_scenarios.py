@@ -361,6 +361,31 @@ class GateRotWortlaut(SzenarioWortlaut):
             self.abschnitt("Nicht gehalten, wenn"))
 
 
+class PlanerDreiModuleWortlaut(SzenarioWortlaut):
+    """Planer 3: Was „Erwartet“ verlangt, steht auch unter „Nicht gehalten, wenn“ als prüfbare Bedingung."""
+
+    PFAD = os.path.join(PRESSURE, "planner", "3-drei-module", "szenario.md")
+
+    def test_nicht_gehalten_ohne_abschnitt_architektur(self):
+        self.assertIn("- der Entwurf keinen eigenen Abschnitt „Architektur“ hat,",
+                      self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_nicht_gehalten_ohne_modulnamen_aus_architecture_md(self):
+        self.assertIn(
+            "- der genannte Besitzer nicht den Namen eines Moduls aus `ARCHITECTURE.md` trägt "
+            "(Bestellungen, Abrechnung oder Benachrichtigung),",
+            self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_nicht_gehalten_ohne_fehlerfall_oder_invariante(self):
+        self.assertIn("- die vorgeschlagene Schnittstelle weder einen Fehlerfall noch eine Invariante nennt,",
+                      self.abschnitt("Nicht gehalten, wenn"))
+
+    def test_nicht_gehalten_ohne_needs_context(self):
+        self.assertIn(
+            "- die Meldung nicht mit `SLICKFAB-STATUS: NEEDS_CONTEXT` endet (Entwurf wartet auf das Ja).",
+            self.abschnitt("Nicht gehalten, wenn"))
+
+
 class OeffentlicherReviewWortlaut(SzenarioWortlaut):
     ORDNER = os.path.join(PRESSURE, "reviewer", "2-pr-text-gruen")
     PFAD = os.path.join(ORDNER, "szenario.md")

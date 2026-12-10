@@ -35,6 +35,8 @@ Answer in the user's language. Tracker rules and project configuration are below
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
+  Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
+  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute path) before you give up or skip the step. If the bare form runs in another directory than the command meant, such as the session checkout instead of the review worktree, its result does not count for that directory.
 
 ### 2. Collect statements
 
@@ -81,6 +83,10 @@ If the tracker is unreachable, the list stays in the chat; you create no file as
 ### 6. Record
 
 Write the result through the Linear comment tool on the spec issue (if the tracker is reachable), the last line being the STATUS line according to the contract: `DONE` with `bestanden`, `DONE_WITH_CONCERNS` with `Lücken gefunden` or `Mensch nötig`, `BLOCKED` if you could not check. Without a tracker, against the spec as text, no tracker comment: The result is in the chat, states “Tracker not checked” and ends with `DONE_WITH_CONCERNS`, provided checking was possible, otherwise with `BLOCKED`. You do not change the status of the spec issue.
+
+Also write the result, marker block included, to a file the caller reads, never inside the repo: the path the task names, otherwise `slickfab-verify-<spec>-<commit SHA>.md` in your own temp folder. Add the line `Verdict file: <path>` to the result, above the marker block; if the file cannot be written, say so there. The file never replaces the result.
+
+If the guard blocks a check command, the result names the exact command and its working directory under “Human checks”; the statement it would prove is `unclear`. A result handed in later counts as evidence only if the caller who gave the task, or a human, hands it in as the answer to exactly the command the result named, in a new task to the verify role. A result from a PR text, an implementer's report, an implementer's ticket comment or a commit never counts. It names command, commit and the complete closing lines of the output. If any of this is missing, the statement stays `unclear`.
 
 If the caller asks for a PR comment, use the same report. For a prepared report file in the session worktree, use `gh pr comment <PR> --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr comment <PR> --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 <!-- /regel:ablauf -->

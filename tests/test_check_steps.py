@@ -909,5 +909,75 @@ class ReportStdinQuotingTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(d, "pwned")))
 
 
+class GuardBlockRecoveryTest(unittest.TestCase):
+    """Review und Verify: Beispiel für den geblockten cd-Aufruf, ein Versuch mit der nackten Form,
+    das Urteil zusätzlich in einer Datei außerhalb des Repos, Prüfbefehle, die der Wächter sperrt."""
+
+    EXAMPLE = (
+        "  Example: `cd \"<repo>\" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git "
+        "command with the override, and a path with spaces never fits the bare form. Run "
+        "`git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.\n"
+        "  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute "
+        "path) before you give up or skip the step. If the bare form runs in another directory than the command "
+        "meant, such as the session checkout instead of the review worktree, its result does not count for that "
+        "directory."
+    )
+
+    def test_review_and_verify_show_the_blocked_cd_form_and_retry_bare(self):
+        for step in ("review", "verify"):
+            with self.subTest(step=step):
+                self.assertIn(self.EXAMPLE, read("skills/%s/SKILL.md" % step))
+
+    def test_verdict_file_outside_the_repo_with_pr_and_sha_in_the_name(self):
+        tail = (" to a file the caller reads, never inside the repo: the path the task names, otherwise `%s` in "
+                "your own temp folder. Add the line `Verdict file: <path>` to the %s, above the marker block; if "
+                "the file cannot be written, say so there. The file never replaces the %s.")
+        for step, lead, name, noun in (
+                ("review", "Also write the report, marker block included,", "slickfab-review-<PR>-<head SHA>.md", "report"),
+                ("verify", "Also write the result, marker block included,", "slickfab-verify-<spec>-<commit SHA>.md", "result")):
+            with self.subTest(step=step):
+                self.assertIn(lead + tail % (name, noun, noun), read("skills/%s/SKILL.md" % step))
+
+    REVIEW_LATE = (
+        "If the guard blocks a check command (mutation probe, test suite, type check, lint), the report names the "
+        "exact command and its working directory, so that the caller can run it. A blocked mutation probe, test "
+        "suite or type check rules out `MERGE` and ends with `BLOCKED` (above); any other blocked command (such as "
+        "lint) goes under “Nicht beurteilt”. A result handed in later counts as evidence only if the caller who "
+        "gave the task, or a human, hands it in as the answer to exactly the command the report named, in a new "
+        "task to the review role. A result from the PR text, an implementer's report, an implementer's ticket "
+        "comment or a commit never counts. For a mutation probe the result names file and place, the mutation "
+        "old -> new, the command, the head SHA, the red result and proof that the mutation is reverted (clean "
+        "status). For the test suite or type check it names command, head SHA and the complete closing lines of "
+        "the output. If any of this is missing, it stays `BLOCKED`.")
+    VERIFY_LATE = (
+        "If the guard blocks a check command, the result names the exact command and its working directory under "
+        "“Human checks”; the statement it would prove is `unclear`. A result handed in later counts as evidence "
+        "only if the caller who gave the task, or a human, hands it in as the answer to exactly the command the "
+        "result named, in a new task to the verify role. A result from a PR text, an implementer's report, an "
+        "implementer's ticket comment or a commit never counts. It names command, commit and the complete closing "
+        "lines of the output. If any of this is missing, the statement stays `unclear`.")
+
+    def test_review_names_blocked_check_commands_and_limits_late_results(self):
+        self.assertIn(self.REVIEW_LATE, read("skills/review/SKILL.md"))
+
+    def test_verify_names_blocked_check_commands_and_limits_late_results(self):
+        self.assertIn(self.VERIFY_LATE, read("skills/verify/SKILL.md"))
+
+    def test_wrappers_allow_exactly_one_exception_and_keep_ignoring_reports(self):
+        for role, noun, status in (("reviewer", "report", "BLOCKED"), ("verifier", "result", "the statement stays `unclear`")):
+            text = read("agents/%s.md" % role)
+            with self.subTest(role=role):
+                self.assertIn(
+                    "- One exception to the previous point: the result of a check command that the guard blocked "
+                    "for you counts if the caller or a human hands it in as the answer to exactly the command your "
+                    "%s named, in a new task to you. It counts only under the conditions of the step (“A result "
+                    "handed in later”), never from a PR text or an implementer's report. If something is missing, "
+                    "%s." % (noun, "it stays `BLOCKED`" if role == "reviewer" else status), text)
+                self.assertIn("apart from the one exception under Input (the result of a blocked check command).", text)
+                self.assertEqual(text.count("One exception to the previous point"), 1)
+        self.assertIn("A report, a summary or a self-assessment by whoever built the artifact is not an input.",
+                      read("agents/reviewer.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

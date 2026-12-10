@@ -77,6 +77,10 @@ gen-templates --out <ordner> | --check <ordner> [--agents <ordner>]
 
 Bevor `slickfab-run` eine Option `--strict` und eine Prüfung vor `hc` bekommt: Die betroffenen Stellen (Optionen vor den Positionsargumenten, je höchstens einmal; Fehlercodes; Aufruf an `hc`) decken die vorhandenen Tests in `tests/test_slickfab_run.py` ab, unter anderem `test_option_twice_is_refused`, `test_other_agents_folder`, `test_effort_option_reaches_claude`, `test_starts_role_with_task_and_labels`, `test_wrong_number_of_arguments`. Lauf gegen den unveränderten Stand f6dd4a8: `cd tests && python3 -m unittest test_slickfab_run` → `Ran 25 tests … OK`. Ein neuer Test war dafür nicht nötig.
 
+## Charakterisierung vor dem Review-Worktree-Start (2026-12-10)
+
+Bevor `slickfab-run` und der Dispatcher für Reviewer und Verifier den Ordner prüfen: Betroffen sind der Start über `hc` (`--cwd`, Rolle, Labels, Auftrag) und `do_start_reviewer`. Die vorhandenen Tests decken das ab: `test_starts_role_with_task_and_labels`, `test_without_issue_and_space_only_role_and_dispatch`, `test_tool_boundary_of_role_reaches_claude`, `test_role_starts_as_plugin_agent`, `test_reviewer_gets_model_of_the_action` und `test_start_reviewer_at_pr_head_with_head_label`. Lauf gegen den unveränderten Stand 0e66e93: `nice -n 10 sh tests/run.sh` → `Ran 1466 tests … OK`. Ein neuer Test war dafür nicht nötig.
+
 ## Historie
 
 - 2026-11-24: angelegt.

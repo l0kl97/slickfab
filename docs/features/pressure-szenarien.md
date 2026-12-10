@@ -27,7 +27,7 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 - `tests/pressure/<rolle>/<nr>-<name>/`: die 15 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
 - `tests/pressure/run.sh`, `auszug.py`, `fake_linear_mcp.py`, `lib.sh` (`init_repo`, `init_repo_separat`, `gate_hook`), `retro/history.sh`: Werkzeug für die Läufe.
 - `skills/challenge/SKILL.md`: Nachbesserung aus C2 (Befunde bei Runde 3 wörtlich weitergeben, Status `NEEDS_CONTEXT`).
-- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 28 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25).
+- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 30 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10).
 - `tests/pressure/kontrolle/`: die vier alten Studio-Vorlagen (Stand 2026-11-25, sha256 der Originale in `kontrolle/README.md`).
 - `tests/check_pressure.py`, `tests/test_pressure_scenarios.py`: Ablage geprüft, jedes `setup.sh` baut ein Repo ohne Remote und mit lokalem Hook-Ordner, der Gate-Hook von U1 lehnt bei roter Suite ab.
 - `tests/test_pressure_run.py`: Sicherheitsrahmen und Ablage von `run.sh` mit nachgestelltem `claude`.

@@ -155,6 +155,14 @@ class PressureZahlenTest(unittest.TestCase):
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])
 
+    def test_dossier_map_counts_scenarios_and_runs(self):
+        # Pre-Push-Review: Szenario P3 kam dazu, „Wo es lebt“ nannte weiter 28 Läufe und alte Daten.
+        text = read(DOSSIER).split("\n## Wo es lebt\n", 1)[1].split("\n## ", 1)[0]
+        szenarien = {sz for sz, _ in self.runs}
+        self.assertIn("die %d Szenarien (" % len(szenarien), text)
+        self.assertIn("die %d gewerteten Läufe mit" % len(self.runs), text)
+        self.assertIn("planner/3-drei-module in beiden Armen vom 2026-12-10", text)
+
     def test_readmes_state_the_counted_numbers(self):
         erwartet = zaehlung(self.runs)
         for rel, rx in (("README.md", README_EN), ("README.de.md", README_DE)):

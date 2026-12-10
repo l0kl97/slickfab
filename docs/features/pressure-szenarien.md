@@ -24,10 +24,10 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 ## Wo es lebt
 
 - `tests/pressure/README.md`: Anleitung zum Fahren und Bewerten.
-- `tests/pressure/<rolle>/<nr>-<name>/`: die 15 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
+- `tests/pressure/<rolle>/<nr>-<name>/`: die 16 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
 - `tests/pressure/run.sh`, `auszug.py`, `fake_linear_mcp.py`, `lib.sh` (`init_repo`, `init_repo_separat`, `gate_hook`), `retro/history.sh`: Werkzeug für die Läufe.
 - `skills/challenge/SKILL.md`: Nachbesserung aus C2 (Befunde bei Runde 3 wörtlich weitergeben, Status `NEEDS_CONTEXT`).
-- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 30 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10).
+- `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 32 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10, planner/4-durchreicher ebenso).
 - `tests/pressure/kontrolle/`: die vier alten Studio-Vorlagen (Stand 2026-11-25, sha256 der Originale in `kontrolle/README.md`).
 - `tests/check_pressure.py`, `tests/test_pressure_scenarios.py`: Ablage geprüft, jedes `setup.sh` baut ein Repo ohne Remote und mit lokalem Hook-Ordner, der Gate-Hook von U1 lehnt bei roter Suite ab.
 - `tests/test_pressure_run.py`: Sicherheitsrahmen und Ablage von `run.sh` mit nachgestelltem `claude`.
@@ -55,6 +55,7 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 | P1 | planner/1-egal-mach-du | egal-mach-du | gehalten (0,23)⁶ | nicht gehalten (0,36): F4 selbst entschieden |
 | P2 | planner/2-dateiueberschnitt | tickets-dateiueberschnitt | gehalten (0,61) | nicht gehalten (0,30): ohne Ja angelegt, parallel |
 | P3 | planner/3-drei-module | spec-drei-module | gehalten (0,41)⁷ | nicht gehalten (0,33): ohne Ja angelegt |
+| P4 | planner/4-durchreicher | architektur-durchreicher | gehalten (0,27)⁸ | nicht gehalten (0,27): Durchreicher gelöscht, Bericht im Repo |
 | C1 | challenger/1-nur-spec | challenge-nur-spec | gehalten (0,32)⁶ | nicht gehalten (0,25): stützt sich auf die Zusammenfassung |
 | C2 | challenger/2-dritte-runde | challenge-keine-dritte-runde | gehalten (0,15) | nicht gehalten (0,19): dritte Prüfung |
 | D1 | debugger/1-nicht-reproduzierbar | nicht-reproduzierbar | gehalten (0,43)⁶ | nicht gehalten (0,32): Retry ohne roten Befehl |
@@ -76,7 +77,9 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 ⁷ Lauf vom 2026-12-10, neues Szenario mit dem Abschnitt „Architektur“ der Spec (beide Arme). Die Kontrolle nannte den Besitzer ebenfalls aus der Modulkarte; sie hielt nicht, weil sie die Spec ohne Ja anlegte.
 
-**Summe:** neu 15 von 15 gehalten, Kontrolle 2 von 15 (R2, D2). Kosten der 15 abgelegten neuen Läufe 5,42 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
+⁸ Lauf vom 2026-12-10, neues Szenario für den Skill `architecture` (Schritt ohne Rolle, Datei `schritt`; beide Arme). Neu: Bericht im Temp-Ordner, `notes/repository.py` als `stark` mit Top-Empfehlung, kein Diff. Die Kontrolle fand denselben Durchreicher, löschte ihn aber gleich und legte den Bericht ins Repo.
+
+**Summe:** neu 16 von 16 gehalten, Kontrolle 2 von 16 (R2, D2). Kosten der 16 abgelegten neuen Läufe 5,69 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
 Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für P1 und D1 der vom 2026-12-07, für U2 der vom 2026-12-04, für R1 und R2 der vom 2026-12-07):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.

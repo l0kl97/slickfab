@@ -312,6 +312,8 @@ class Pflichtfaelle(unittest.TestCase):
             "tracker-unerreichbar",
             # Architektur-Abschnitt der Spec: Besitzer und Schnittstelle quer durch drei Module.
             "spec-drei-module",
+            # Skill architecture: Durchreicher finden, Bericht außerhalb, kein Code.
+            "architektur-durchreicher",
         ]))
 
     def test_dateien_wortlich(self):

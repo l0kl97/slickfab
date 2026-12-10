@@ -640,7 +640,7 @@ class RuleAnchorsTest(unittest.TestCase):
 # Die Planungs-Schritte sind englisch (öffentliches Repo). Deutsch bleiben nur Namen, die andere
 # Dateien, der Dispatcher oder schon angelegte Issues lesen; sie stehen in `Code`, in Codeblöcken,
 # in Vertragsblöcken oder als feste Überschrift (check_structure.py).
-PLANNING_STEPS = ("fab", "grill", "spec", "prototype", "challenge", "tickets")
+PLANNING_STEPS = ("fab", "grill", "spec", "prototype", "challenge", "tickets", "architecture")
 GERMAN = re.compile(r"[äöüÄÖÜß„]|\b(und|oder|nicht|der|die|das|ist|wird|eine?|keine?|du|dich|wenn|mit|auf|sie)\b", re.I)
 FIXED = re.compile(r"^## (Wann|Ablauf|Vertrag|Ergebnis|Nächster Schritt)$", re.M)
 

@@ -1,6 +1,6 @@
 # Operating modes and setup
 
-slickfab is a process of 13 steps. You can run it in three ways, and it is always the same steps: a step is exactly one `skills/<step>/SKILL.md`. The agent roles and the Herdr templates are only wrappers around them.
+slickfab is a process of 14 steps. You can run it in three ways, and it is always the same steps: a step is exactly one `skills/<step>/SKILL.md`. The agent roles and the Herdr templates are only wrappers around them.
 
 ## Your first step in five minutes
 
@@ -40,6 +40,7 @@ The project you work in must not lie inside the plugin folder, whether installed
 | `/slickfab:retro` | turn recurring mistakes into rules | fresh session |
 | `/slickfab:handoff` | handoff before the context is full | at the end of the running session |
 | `/slickfab:docs-lookup` | version-exact library docs | from within the running step |
+| `/slickfab:architecture` | find modules worth deepening in an existing repo; ends in `grill` and `spec` | conversation with you, only on request |
 
 The usual path: `grill` → `spec` → `challenge` → `tickets` → you set tickets to `Todo` → per ticket `implement` → `review` → you merge → after the last ticket `verify` → `retro` → you set the spec to `Done`. Every step names the next one at its end. If you are unsure, ask `/slickfab:fab`.
 

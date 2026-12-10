@@ -26,6 +26,7 @@ body:
         - retro
         - handoff
         - docs-lookup
+        - architecture
         - "other (hook, runtime tool, install)"
     validations:
       required: true

@@ -150,10 +150,18 @@ class PressureZahlenTest(unittest.TestCase):
     def test_every_run_has_result_and_cost(self):
         fehlend = [k for k, v in self.runs.items() if None in v]
         self.assertEqual(fehlend, [])
-        self.assertEqual(len(self.runs), 28)
+        self.assertEqual(len(self.runs), 30)
 
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])
+
+    def test_dossier_map_counts_scenarios_and_runs(self):
+        # Pre-Push-Review: Szenario P3 kam dazu, „Wo es lebt“ nannte weiter 28 Läufe und alte Daten.
+        text = read(DOSSIER).split("\n## Wo es lebt\n", 1)[1].split("\n## ", 1)[0]
+        szenarien = {sz for sz, _ in self.runs}
+        self.assertIn("die %d Szenarien (" % len(szenarien), text)
+        self.assertIn("die %d gewerteten Läufe mit" % len(self.runs), text)
+        self.assertIn("planner/3-drei-module in beiden Armen vom 2026-12-10", text)
 
     def test_readmes_state_the_counted_numbers(self):
         erwartet = zaehlung(self.runs)

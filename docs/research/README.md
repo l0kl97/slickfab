@@ -12,6 +12,8 @@ Fünf Repos wurden vollständig gelesen und gegen das bisherige private Studio u
 
 Alle MIT. Ideen in eigenen Worten übernehmen; wörtliche Passagen nur mit Eintrag in `NOTICE`.
 
+Weitere Recherchen: [Architektur-Vokabular](architektur.md) (Ousterhout, mattpocock/skills).
+
 ## Leitbild (Matt, `skills/in-progress/software-factory/`)
 - Ein Lauf wartet nie auf einen Menschen: er endet, die nächste Änderung des Menschen im Tracker löst den nächsten Lauf aus.
 - Drei Bremsen: automatische Checks, frisches automatisches Review, menschliches Review. „Accelerators without brakes make a slop cannon.“

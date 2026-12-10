@@ -646,6 +646,9 @@ Every decision can lead to further ones. The **front** is all decisions whose pr
 | **Reversible, technical** (one file, one function, swappable behind a stable interface) | Which internal helper function, which variable name? | you, with an entry under “Decided autonomously” |
 
 If you are unsure whether something is hard to reverse and cannot name a concrete migration or a concrete broken contract, it counts as reversible. Whoever turns everything into a one-way door creates question fatigue.
+
+Open architecture questions are settled here, not in the spec: which module owns the change, whether an interface changes, whether a new module or seam is needed.
+The spec only records the answers in its section `Architektur`.
 <!-- /regel:grill/jede-frage-einordnen -->
 
 <!-- regel:grill/eine-runde-stellen -->
@@ -1666,6 +1669,8 @@ argument-hint: "[feature name or spec issue to revise]"
 [vertrag:issues]
 ### Tracker: marker
 [vertrag:marker]
+### Architecture: vocabulary
+[vertrag:architektur]
 ## Ergebnis
 [regel:ergebnis]
 ## Nächster Schritt
@@ -1703,7 +1708,7 @@ Then read `.slickfab/config` (format and rules: project configuration). If it is
 <!-- regel:spec/lage-im-repo-lesen -->
 ### 2. Read the situation in the repo
 
-Read what the spec has to bind: `CLAUDE.md`/`AGENTS.md`, `.slickrails/` (if present), `GLOSSARY.md`, `docs/adr/`, existing feature docs on the topic. Use the terms from `GLOSSARY.md` and contradict no ADR without saying so. For more than a few files you send a subagent and have it give you the result briefly.
+Read what the spec has to bind: `CLAUDE.md`/`AGENTS.md`, `.slickrails/` (if present), `GLOSSARY.md`, `ARCHITECTURE.md`, `docs/adr/`, existing feature docs on the topic. Use the terms from `GLOSSARY.md` and contradict no ADR without saying so. If the repo has an `ARCHITECTURE.md`, the spec uses its module names. For more than a few files you send a subagent and have it give you the result briefly.
 <!-- /regel:spec/lage-im-repo-lesen -->
 
 <!-- regel:spec/jede-aussage-auf-ihre-herkunft-pruefen -->
@@ -1766,6 +1771,13 @@ Fill in this template. Write in the behavior and terms of the domain: modules an
 - <part A> ↔ <part B>: <what must flow between the two; how you can tell it is wired>
 (the places where it is most likely to break)
 
+## Architektur
+
+- **Besitzer:** <the one module that owns the change; the others only call it>
+- **Schnittstelle:** <“unchanged”, or before → after: signature, invariants, order of calls, error cases>
+- **Neues Modul oder Seam:** <“none”, or which one, with the result of the deletion test>
+- **ADR:** <needed or not, one sentence why>
+
 ## Grenzen
 
 - **Immer:** <what every implementer always does>
@@ -1791,6 +1803,8 @@ Fill in this template. Write in the behavior and terms of the domain: modules an
 ```
 
 If the test seams (`Teststellen`) were not decided in `grill`, you propose them and enter them under `Autonom entschieden`; the human sees them in step 5.
+
+The section `Architektur` answers four questions: Which module owns the change? Does an interface change, and how? Does a new module or seam come into being (with the deletion test)? Is an ADR needed? The terms mean what the block `architektur` under `Vertrag` says. If the change reaches into several modules, you still name exactly one owner and propose the interface through which the others reach it. If `grill` did not settle owner or interface, classify them as in step 3; even if they go back to `grill`, name your proposal. Without a module map, the section is a recommendation: answer what the repo shows and do not invent module names.
 <!-- /regel:spec/spec-schreiben -->
 
 <!-- regel:spec/selbstpruefung-dann-zeigen -->
@@ -2701,3 +2715,23 @@ It offers to create `.slickfab/config` and shows the content with the values it 
 
 Answer in the user's language.
 <!-- /regel:docs/project-config.md/vertrag:config-fehlt -->
+
+<!-- regel:docs/architecture.md/vertrag:architektur -->
+Terms for the structure of a codebase; a spec uses them with exactly this meaning.
+
+- **Module:** anything with an inside and an outside, from a function to a package. Callers see only its interface.
+- **Interface:** what a caller must know: signature, invariants, allowed order of calls, error cases. What is not in it, no caller may rely on.
+- **Depth:** much behaviour behind a small interface. A shallow module's interface is nearly as big as its inside.
+- **Seam:** a place where behaviour can be swapped without changing the callers.
+- **Adapter:** one concrete implementation behind a seam.
+- **Leverage:** what callers gain from a module: many callers, each needing to know little.
+- **Locality:** a change and the knowledge it needs stay inside one module.
+
+- **Deletion test:** imagine the module gone and its callers doing its work. If the complexity vanishes, it was a pass-through; if it spreads into the callers, the module earns its place.
+- **The interface is the test surface.** Tests reach a module through its interface, not around it.
+- **One adapter is a hypothetical seam; two make a real one.** Do not build a seam ahead for a single implementation.
+
+In a repo without a module map, all of this is a recommendation, not a requirement.
+
+Answer in the user's language.
+<!-- /regel:docs/architecture.md/vertrag:architektur -->

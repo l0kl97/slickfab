@@ -56,6 +56,8 @@ Go through the ticket's acceptance criteria in order, one at a time. For each on
 
 The review (`/slickfab:review`) uses a mutation probe to check every behaviour in the diff, not just the criteria. That is why the same rule applies to you: Every behaviour that your diff introduces or changes needs a test, even if the ticket does not mention it. You close a known gap from an earlier review comment on the ticket or on the pull request with a red and a green run, or you explicitly justify in the pull request under “Nicht angefasst” why it stays open.
 
+If the ticket creates or changes an interface, write the interface first and the implementation behind it second; the tests reach the module only through that interface.
+
 Do not write all tests up front and do not build anything in advance.
 <!-- /regel:kriterien-in-tests-uebersetzen -->
 

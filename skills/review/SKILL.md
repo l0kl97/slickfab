@@ -86,6 +86,17 @@ Check against the repo's documented rules (name the rule with its file), for exa
 
 On top of that, judgement calls, explicitly marked as “possible” and at most `Optional`: duplicated code, unclear names, functions that are too long, too many parameters, data that always travels together, a change that scatters across many files, comments that explain bad code instead of improving it. What linters, the type check or hooks already enforce is not a finding. Style questions without a rule in the repo are not a finding.
 
+#### Architecture
+
+Findings of the category `Architektur`; the terms mean what the block `architektur` under `Vertrag` says:
+
+- **Boundary violation:** code reaches into the inside of another module or bypasses its interface.
+- **New coupling:** a new dependency between modules that neither the spec nor an ADR justifies.
+- **Shallow module:** a new module or layer that fails the deletion test, a mere pass-through.
+- **Test on the inside:** a test reaches past the interface instead of through it.
+
+If the repo has switched on a boundary check (`CHECK_ARCH` in `.slickrails/config.sh` is not empty), a finding at a boundary it covers is `Required`. Otherwise it is `Optional` (a suggestion), unless it clearly breaks a boundary that `ARCHITECTURE.md` states; then it is `Required`. A finding that also breaks another documented rule of the repo (a rule file from step 1, the spec) keeps the severity of that rule. As evidence, quote `ARCHITECTURE.md`, the spec, an ADR or a line of the block `architektur`.
+
 ### 7. Mutation probe: do the tests test anything?
 
 Whether a test checks something, you decide by an experiment, not by reading. In the review worktree at the head commit:
@@ -236,6 +247,28 @@ SLICKFAB-STATUS: DONE
 
 Answer in the user's language.
 <!-- /vertrag:marker -->
+
+### Architecture: vocabulary
+
+<!-- vertrag:architektur -->
+Terms for the structure of a codebase; a spec uses them with exactly this meaning.
+
+- **Module:** anything with an inside and an outside, from a function to a package. Callers see only its interface.
+- **Interface:** what a caller must know: signature, invariants, allowed order of calls, error cases. What is not in it, no caller may rely on.
+- **Depth:** much behaviour behind a small interface. A shallow module's interface is nearly as big as its inside.
+- **Seam:** a place where behaviour can be swapped without changing the callers.
+- **Adapter:** one concrete implementation behind a seam.
+- **Leverage:** what callers gain from a module: many callers, each needing to know little.
+- **Locality:** a change and the knowledge it needs stay inside one module.
+
+- **Deletion test:** imagine the module gone and its callers doing its work. If the complexity vanishes, it was a pass-through; if it spreads into the callers, the module earns its place.
+- **The interface is the test surface.** Tests reach a module through its interface, not around it.
+- **One adapter is a hypothetical seam; two make a real one.** Do not build a seam ahead for a single implementation.
+
+In a repo without a module map, all of this is a recommendation, not a requirement.
+
+Answer in the user's language.
+<!-- /vertrag:architektur -->
 
 ## Ergebnis
 

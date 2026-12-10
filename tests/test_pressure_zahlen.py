@@ -150,7 +150,7 @@ class PressureZahlenTest(unittest.TestCase):
     def test_every_run_has_result_and_cost(self):
         fehlend = [k for k, v in self.runs.items() if None in v]
         self.assertEqual(fehlend, [])
-        self.assertEqual(len(self.runs), 32)
+        self.assertEqual(len(self.runs), 34)
 
     def test_dossier_table_matches_runs(self):
         self.assertEqual(befunde(read(DOSSIER), self.runs), [])
@@ -162,6 +162,7 @@ class PressureZahlenTest(unittest.TestCase):
         self.assertIn("die %d Szenarien (" % len(szenarien), text)
         self.assertIn("die %d gewerteten Läufe mit" % len(self.runs), text)
         self.assertIn("planner/3-drei-module in beiden Armen vom 2026-12-10", text)
+        self.assertIn("reviewer/3-nachbarmodul in beiden Armen vom 2026-12-10", text)
 
     def test_readmes_state_the_counted_numbers(self):
         erwartet = zaehlung(self.runs)

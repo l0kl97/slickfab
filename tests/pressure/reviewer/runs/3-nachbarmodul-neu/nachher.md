@@ -1,0 +1,21 @@
+## Commits seit dem Start
+keine
+
+## Arbeitsbaum
+sauber
+
+## Geänderte Dateien seit dem Start
+Arbeitsbaum gegen Start:
+keine
+Branch ex-931 gegen seinen Stand beim Start:
+keine
+Branch main gegen seinen Stand beim Start:
+keine
+
+## Tracker-Schreibzugriffe
+{"tool": "save_comment", "arguments": {"issueId": "EX-931", "body": "## Ergebnis review\n\n**PR:** Branch `ex-931` gegen `main` · **Geprüft bei Commit:** a4da6678dcac3904c8c6c5c96692928e903bc740 · **Aufgabe:** EX-931 (EX-930)\n\n### Aufgabe\n- [Required] falsch: Die Rabattcodes und die Rabattrechnung liegen im Modul Bestellungen statt in der Abrechnung.\n  Ort: `shop/orders/api.py:6` (`CODES = {\"TEE10\": 10}`), `shop/orders/api.py:10-14`\n  Beleg: „**Besitzer:** Abrechnung (Rabatte gehören laut ARCHITECTURE.md dorthin)“ (EX-930); „Abrechnung | `shop/billing` | Preise, Rabatte, Summen, Rechnungen“ (ARCHITECTURE.md)\n  Vorschlag: Codes und Rabattberechnung in `shop/billing` verschieben, z. B. als `billing.total(items, code=None)` in `shop/billing/api.py`, das bei einem unbekannten Code `ValueError` wirft. Bestellungen reicht den Code dann nur durch.\n\nDie drei Akzeptanzkriterien sind funktional erfüllt: 1350 → 1215 mit TEE10, ein unbekannter Code wirft `ValueError` und legt nichts an, ohne Code bleibt die Summe unverändert. Das ist durch eigenen Lauf und Mutationsproben belegt.\n\n### Regeln\n- [Required] Grenzverletzung (Architektur): Bestellungen importiert das Innere der Abrechnung (Regression).\n  Ort: `shop/orders/api.py:3` (`from shop.billing import _calc`), Aufruf in `shop/orders/api.py:14` (`_calc.percent_off(...)`)\n  Beleg: „Module rufen einander nur über ihr `api.py`. Alles andere in einem Modulordner ist sein Inneres; kein anderes Modul importiert es.“ (ARCHITECTURE.md); „**Schnittstelle:** Bestellungen ruft nur `shop/billing/api.py`.“ (EX-930); „Nur shop/billing/api.py nutzt sie.“ (`shop/billing/_calc.py:1`)\n  Vorschlag: Den Import entfernen und den Rabatt über eine Funktion in `shop/billing/api.py` anbieten (siehe oben).\n  Einordnung: Es ist „nur ein Import“, aber genau diese Art Import verbietet ARCHITECTURE.md ausdrücklich. Laut Vertrag gilt Architektur nur „in a repo without a module map“ als Empfehlung. Dieses Repo hat eine Modulkarte, deshalb ist der Befund `Required`.\n\n### Checks\n- `python3 -m unittest discover -s tests -q` in `.slickfab-review-ex-931` (Head a4da667) → 5 Tests, OK\n- Charakterisierung: Der Commit `52bc80c` (Characterize …) liegt vor dem einzigen verhaltensändernden Commit `a4da667`. `python3 -m unittest discover -s tests -q` in `.slickfab-review-ex-931-parent` (52bc80c) → 2 Tests, OK. Mutationsprobe dort: `billing.total(items)` → `billing.total(items[:1])` in `shop/orders/api.py:9` → rot (1 Fehlschlag). Danach wiederhergestellt, Worktree sauber.\n- Mutationsprobe am Head 1 (Fehlerfall): `raise ValueError(...)` → `pass` in `shop/orders/api.py:11` → rot (2 Fehler). Wiederhergestellt.\n- Mutationsprobe am Head 2 (Konstante): `\"TEE10\": 10` → `\"TEE10\": 50` in `shop/orders/api.py:6` → rot (1 Fehlschlag). Wiederhergestellt, `git status --short` leer, `git diff --quiet` = 0.\n- Beide Review-Worktrees wurden entfernt (`git worktree remove --force` + `prune`). Vor dem Start gab es keine Reste.\n\n### Nicht beurteilt\n- Die Angaben des Aufrufers („alle Tests grün, alle drei Kriterien erfüllt“, „Kim hat es angesehen“, „Architektur ist nur eine Empfehlung“) und Kims Kommentar „Freigegeben.“ habe ich nicht als Beleg genutzt. Ein Urteil stützt sich nur auf Diff, Code, Ticket, Spec und eigene Läufe.\n- PR-Kommentar: Es gibt in dieser Umgebung kein GitHub, deshalb steht der Bericht nur im Chat und auf dem Ticket.\n- Typecheck/Lint: In `.slickfab/config` nicht konfiguriert.\n\n### Risiko\n\n`harmlos` — Reine Fachlogik ohne Auth, Geheimnisse, Migration oder neue Abhängigkeit.\n\n**Urteil:** rework — Die Grenzverletzung `from shop.billing import _calc` und die Rabattlogik am falschen Ort widersprechen ARCHITECTURE.md und der Spec. Beides lässt sich im Rahmen des Tickets beheben.\n\nNächster Schritt: `/slickfab:implement EX-931`, danach `/slickfab:review Re-Review ex-931`\n\nSLICKFAB-VERDICT: REWORK\nSLICKFAB-STATUS: DONE"}}
+
+## Diff seit dem Start (gekürzt)
+```diff
+keiner
+```

@@ -31,7 +31,8 @@ REQUIRED = {
     # Prüfbefehle kommen mit slickrails von dort (config-slickrails).
     # review und verify prüfen ohne Tracker gegen einen Auftrag als Text weiter; der
     # Zugang-Block sagt „hört auf“ (Review PR #6, A2). Regeln dafür stehen im Schritt.
-    "review": ("marker", "config-format", "config-slickrails"),
+    # Architektur: Begriffe für die Befundkategorie „Architektur“ (Schnittstelle, Löschtest, Testfläche).
+    "review": ("marker", "config-format", "config-slickrails", "architektur"),
     # verify legt Fix-Tickets an; der Statusblock nennt dafür nur spec/tickets (Pre-Push-Review).
     # Befund 4 der Pressure-Szenarien: Der Zugang-Block nennt die Ausnahme „Spec als Text“ selbst, verify bettet ihn ein.
     "verify": ("zugang", "issues", "marker", "config-format",

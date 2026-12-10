@@ -69,7 +69,9 @@ class VocabularySourceTest(unittest.TestCase):
         users = sorted(os.path.relpath(p, ROOT)
                        for p in glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
                        if "<!-- vertrag:architektur -->" in read(os.path.relpath(p, ROOT)))
-        self.assertEqual(users, ["skills/architecture/SKILL.md", "skills/spec/SKILL.md"])
+        # Freigabe des Leads: architecture und review betten als zweiter und dritter ein.
+        self.assertEqual(users, ["skills/architecture/SKILL.md", "skills/review/SKILL.md",
+                                 "skills/spec/SKILL.md"])
 
 
 class ResearchNoteTest(unittest.TestCase):

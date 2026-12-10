@@ -2,7 +2,7 @@
 """slickfab-run: startet eine Rolle als Claude-Session in einem Herdr-Terminal.
 
   slickfab-run [--size S|M|L] [--lane fast|mech] [--model <modell>] [--effort <stufe>] [--agents <ordner>] [--strict]
-               <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
+               [--pr <nummer>] <rolle> <name> <ordner> <space-id|-> <auftrag> [issue-id]
 
 Nachfolger von dem früheren privaten Startskript studio-run. Die Rolle startet als Plugin-Agent
 (`claude --agent slickfab:<rolle>`), die Hülle agents/<rolle>.md liefert die Werkzeuggrenze;
@@ -17,9 +17,10 @@ Tabelle steht, startet mit Opus und einem Hinweis. Ohne --effort gilt der Standa
 Vor dem Start vergleicht es das installierte Plugin mit diesem Repo (slickfab_plugin_version) und
 warnt, wenn es veraltet ist. Mit --strict startet eine veraltete Rolle nicht (Exit 3); ein
 Lesefehler bei der Prüfung ist immer nur ein Hinweis.
-Reviewer und Verifier mit einem PR im Auftrag (`PR 52`, `Pull Request #52`, `.../pull/52`; der erste
-zählt) starten nur im Ordner pr-<nummer>, den `slickfab-worktree review` anlegt; sonst Abbruch mit
-Grund (Exit 2), ohne `hc`.
+Reviewer und Verifier mit `--pr <nummer>` starten nur im Ordner pr-<nummer>, den `slickfab-worktree
+review` anlegt; sonst Abbruch mit Grund (Exit 2), ohne `hc`. Die Nummer kommt nur aus --pr, nie aus dem
+Auftragstext. Ein Reviewer ohne --pr startet mit einem Hinweis und ungeprüftem Ordner; ein Verifier ohne
+--pr (er prüft am Hauptzweig) startet ohne Hinweis. --pr für andere Rollen ist ein falscher Aufruf.
 Exit 0 = gestartet (stdout: Ausgabe von hc), 2 = falscher Aufruf, 1 = hc fehlt/scheitert/hängt,
 3 = Plugin veraltet (nur mit --strict).
 Zeitgrenze für hc: SLICKFAB_HC_TIMEOUT Sekunden (Standard 30).
@@ -38,8 +39,8 @@ import slickfab_plugin_version as pv  # noqa: E402
 import slickfab_models as models  # noqa: E402
 
 USAGE = ('usage: slickfab-run [--size S|M|L] [--lane fast|mech] [--model <modell>] [--effort <stufe>] '
-         '[--agents <ordner>] [--strict] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]')
-OPTIONS = ("--model", "--effort", "--agents", "--strict", "--size", "--lane")
+         '[--agents <ordner>] [--strict] [--pr <nummer>] <rolle> <name> <ordner> <space-id|-> "<auftrag>" [issue-id]')
+OPTIONS = ("--model", "--effort", "--agents", "--strict", "--size", "--lane", "--pr")
 NO_SIZE = "keine Größe für den Umsetzer (--size S|M|L fehlt), falle auf Opus zurück"
 MECH_OFF = "Bahn mech ist aus (Schalter lane_mech), Modell nach Größe"
 NOT_IN_TABLE = "Rolle %r steht nicht in der Modelltabelle, falle auf Opus zurück"
@@ -47,8 +48,11 @@ HC_TIMEOUT = 30
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # Regel von `hc run --name`
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")  # Space- und Issue-ID, kein = und kein Leerzeichen
-PR_RE = re.compile(r"(?<![A-Za-z0-9])(?:pull request|pull|PR)\s*[#/]?\s*(\d+)", re.IGNORECASE)
-WRONG_FOLDER = ("Abbruch: Der Auftrag nennt Pull Request #%s, aber %s ist nicht dessen Review-Worktree "
+PR_NUMBER_RE = re.compile(r"^[1-9][0-9]{0,8}$")   # --pr: ganze Zahl ab 1, ohne führende Null
+REVIEW_ROLES = ("reviewer", "verifier")
+NO_PR = ("kein --pr: der Ordner wird nicht gegen einen Review-Worktree geprüft "
+         "(erwartet: --pr <nummer> und ein Ordner pr-<nummer>)")
+WRONG_FOLDER = ("Abbruch: --pr nennt Pull Request #%s, aber %s ist nicht dessen Review-Worktree "
                 "(erwartet: ein Ordner pr-%s, angelegt mit `slickfab-worktree review %s`). Dort liefen Tests "
                 "und Mutationsprobe nicht, ein Urteil käme nur aus dem Lesen.")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")  # Werte von `claude --effort`
@@ -91,6 +95,9 @@ def parse(argv):
         models.model_for("implementer", size, lane)   # prüft Größe und Bahn vor allem anderen
     except ValueError as e:
         raise Usage(str(e))
+    pr = opts.get("--pr")
+    if pr is not None and not PR_NUMBER_RE.match(pr):
+        raise Usage("ungültiges --pr %r (erwartet eine ganze Zahl ab 1)" % pr)
     if not os.path.isdir(agents):
         raise Usage("Ordner der Hüllen (--agents) nicht gefunden: %s" % agents)
     if len(argv) not in (5, 6):
@@ -102,6 +109,8 @@ def parse(argv):
         raise Usage("Auftrag ist leer")
     if not ROLE_RE.match(role) or role not in st.roles(agents):
         raise Usage("Rolle nicht gefunden: %r (bekannt: %s)" % (role, ", ".join(st.roles(agents))))
+    if pr is not None and role not in REVIEW_ROLES:
+        raise Usage("--pr gilt nur für reviewer und verifier, nicht für %s" % role)
     if not NAME_RE.match(name):
         raise Usage("ungültiger Name %r (1-32 Zeichen a-z 0-9 - _)" % name)
     if not os.path.isdir(folder):
@@ -111,16 +120,21 @@ def parse(argv):
     if issue and not ID_RE.match(issue):
         raise Usage("ungültige Issue-ID %r" % issue)
     return (model, effort, agents, role, name, os.path.abspath(folder), space, task, issue,
-            opts.get("--strict", False), size, lane)
+            opts.get("--strict", False), size, lane, pr)
 
 
-def check_review_folder(role, folder, task):
-    """Reviewer und Verifier mit PR im Auftrag starten nur im Review-Worktree pr-<nummer> dieses PR."""
-    found = PR_RE.search(task) if role in ("reviewer", "verifier") else None
-    if found:
-        number = str(int(found.group(1)))
-        if os.path.basename(folder) != "pr-" + number:
-            raise WrongFolder(WRONG_FOLDER % (number, folder, number, number))
+def check_review_folder(role, folder, pr):
+    """Reviewer und Verifier mit --pr starten nur im Review-Worktree pr-<nummer> dieses PR.
+
+    Die Nummer kommt nur aus --pr; aus dem Auftragstext wird nichts geraten. Gibt einen Hinweis
+    zurück (Liste), wenn ein Reviewer ohne --pr startet."""
+    if role not in REVIEW_ROLES:
+        return []
+    if pr is None:
+        return [NO_PR] if role == "reviewer" else []
+    if os.path.basename(folder) != "pr-" + pr:
+        raise WrongFolder(WRONG_FOLDER % (pr, folder, pr, pr))
+    return []
 
 
 def pick_model(role, size, lane, model):
@@ -184,11 +198,11 @@ def run_hc(cmd, timeout):
 
 def main(argv):
     try:
-        model, effort, agents, role, name, folder, space, task, issue, strict, size, lane = parse(argv)
+        model, effort, agents, role, name, folder, space, task, issue, strict, size, lane, pr = parse(argv)
         timeout = hc_timeout()
         model, notes = pick_model(role, size, lane, model)
         fields, _ = st.load(role, agents)
-        check_review_folder(role, folder, task)
+        notes += check_review_folder(role, folder, pr)
     except WrongFolder as e:
         log(str(e))
         return 2

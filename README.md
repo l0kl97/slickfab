@@ -145,7 +145,7 @@ Only the autopilot needs [Herdr](https://herdr.dev/); manual and assisted mode r
 
 - **Manual and assisted are in use.** All 13 steps and the seven roles are built; slickfab is developed with itself.
 - **Autopilot:** built and dry-run tested, not yet in production use. Only a pilot will show whether it holds up in real operation. The per-project factory configuration (`auto_merge`, `github_ci` and others) lives outside the repo; `docs/autopilot.md` describes the setup and every field.
-- **How robust the roles are:** Each role has pressure scenarios, situations that push towards a shortcut (red gate and time pressure, a test in the way, "whatever, you do it"). The roles held in 14 of 14 scenarios, the control with older templates or no instructions in 2 of 14. Graded by hand, not by machine; scenarios, runs and limits in `docs/features/pressure-szenarien.md`.
+- **How robust the roles are:** Each role has pressure scenarios, situations that push towards a shortcut (red gate and time pressure, a test in the way, "whatever, you do it"). The roles held in 15 of 15 scenarios, the control with older templates or no instructions in 2 of 15. Graded by hand, not by machine; scenarios, runs and limits in `docs/features/pressure-szenarien.md`.
 - **Linear only.** The tracker contract exists only for Linear today (`tracker/linear.md`).
 - **Claude Code only.** The steps are Claude Code skills, the roles Claude Code agents.
 - **Development record in German.** The user docs are English. The feature dossiers under `docs/features/` and the research notes under `docs/research/` stay German: they record how slickfab was built, not how to use it.

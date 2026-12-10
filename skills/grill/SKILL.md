@@ -46,6 +46,9 @@ Every decision can lead to further ones. The **front** is all decisions whose pr
 | **Reversible, technical** (one file, one function, swappable behind a stable interface) | Which internal helper function, which variable name? | you, with an entry under “Decided autonomously” |
 
 If you are unsure whether something is hard to reverse and cannot name a concrete migration or a concrete broken contract, it counts as reversible. Whoever turns everything into a one-way door creates question fatigue.
+
+Open architecture questions are settled here, not in the spec: which module owns the change, whether an interface changes, whether a new module or seam is needed.
+The spec only records the answers in its section `Architektur`.
 <!-- /regel:jede-frage-einordnen -->
 
 <!-- regel:eine-runde-stellen -->

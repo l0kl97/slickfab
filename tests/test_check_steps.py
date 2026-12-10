@@ -57,6 +57,9 @@ class ReviewStepTest(EnglishStepMixin, unittest.TestCase):
         self.assertIn("If the mutation probe did not run but there is a finding `Critical` or `Required`, "
                       "you judge as usual; the probe is listed under “Nicht beurteilt”, and `STATUS` is "
                       "`DONE_WITH_CONCERNS`.", result)
+        # Der Ortsfall ist als Ausnahme im Abschnitt Ergebnis genannt, nicht nur in Schritt 7.
+        self.assertIn("`DONE_WITH_CONCERNS`. This does not apply if the probe could not run because of the place "
+                      "(step 7): then there is no verdict, even with such a finding. If you stop", result)
         # Widerlegt, wenn der Text für REWORK einen anderen Status zulässt als für MERGE:
         # keine Zeile koppelt einen Status an ein bestimmtes Urteil.
         for line in result.splitlines():

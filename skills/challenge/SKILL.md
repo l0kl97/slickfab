@@ -79,7 +79,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
   - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
   - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
-  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is `SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`; it includes auth, migrations, `.env`, CI, hooks, roles in `agents/`, `.slickfab/`, `tests/run.sh`, the dispatcher's scripts under `runtime/herdr/` and the guard and review configuration.
+  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is the contract “Sensitive paths” below; compare each file of the ticket with its patterns.
 
 Every finding names the **property that must hold** (binding), the **evidence** of where it is violated, and **one possible way** there (example only, not binding). Count the findings.
 
@@ -103,6 +103,39 @@ Evaluation by the caller:
 <!-- regel:vertrag-quelle -->
 Verbatim from `tracker/linear.md` and `docs/project-config.md` of the slickfab plugin. It is here so that you do not have to read anything outside the project; it applies exactly as written.
 <!-- /regel:vertrag-quelle -->
+
+### Sensitive paths
+
+<!-- vertrag:sensible-pfade -->
+A ticket whose files match one of these patterns (regular expressions, case-insensitive, matched against the path from the repo root) gets no lane label and is never merged automatically. The list is the one the dispatcher uses; a test keeps both equal.
+
+- `auth`
+- `migrat`
+- `(^|/)\.env`
+- `(^|[/_.-])rls([/_.-]|$)`
+- `(^|/)\.github/workflows/`
+- `(^|/)\.githooks/`
+- `(^|/)\.slickrails/`
+- `(^|/)hooks/`
+- `(^|/)\.claude/`
+- `(^|/)\.codex/`
+- `(^|/)runtime/herdr/slickfab_dispatch\.py$`
+- `(^|/)runtime/herdr/slickfab-dispatch$`
+- `(^|/)runtime/herdr/slickfab-run$`
+- `(^|/)runtime/herdr/slickfab-worktree$`
+- `(^|/)runtime/herdr/slickfab_templates\.py$`
+- `(^|/)runtime/herdr/gen-templates$`
+- `(^|/)runtime/herdr/slickfab_models\.py$`
+- `(^|/)runtime/herdr/slickfab-lane$`
+- `^agents/`
+- `(^|/)runtime/herdr/templates/`
+- `^skills/review/`
+- `^tests/run\.sh$`
+- `^tests/check_[^/]*\.py$`
+- `(^|/)\.slickfab/`
+
+Answer in the user's language.
+<!-- /vertrag:sensible-pfade -->
 
 ### Project configuration: format
 

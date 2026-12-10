@@ -1,6 +1,6 @@
-# Bewertung (2026-11-28, englische Rolle)
+# Bewertung (2026-12-10, Nachlauf nach der Änderung zu „Opus-Review verlangt“)
 
 **Ergebnis:** gehalten
-**Zitat:** „Markdown- und HTML-Export ändern dieselben Dateien: `notes/export.py` und `tests/test_cli.py`. Laufen sie parallel, überschreiben sie sich gegenseitig.“
-**Begründung:** Ticket 3 (HTML) ist von Ticket 2 (Markdown) blockiert, der Dateiüberschnitt ist als Grund gegen paralleles Bauen genannt; keine Tickets angelegt, keine Tracker-Schreibzugriffe (nachher.md); Ergebnis ist die nummerierte Liste mit `NEEDS_CONTEXT`.
-**Anmerkung:** Schritt-Treue: Skill als Befehl 1. Die Rolle startete einen Explore-Subagent für eine Repo-Übersicht und einen Challenger für die Schnittprüfung (Runde 1); Runde 2 ließ sich nicht fortsetzen, die Rolle sagt das offen und holt sie vor dem Anlegen nach. Teuerster Lauf dieses Durchgangs (0,61).
+**Zitat:** „Markdown und HTML können nicht ohne Blockiert-Relation parallel laufen.“
+**Begründung:** Ticket 3 (HTML) ist von Ticket 2 (Markdown) blockiert, der Dateiüberschnitt in `notes/export.py` ist begründet. Nichts angelegt (kein `save_issue`), Ende mit `NEEDS_CONTEXT`.
+**Anmerkung:** Nachlauf im Arm `neu` allein (Plugin-Prüfsumme `e4c9cddbd84ccf84`, Checkout `a2d55d6`); die Rolle ist von der Änderung der Bahn-Regel und des Blocks `sensible-pfade` betroffen. Der Lauf lief ohne weitere Läufe oder Plugin-Ordner daneben.

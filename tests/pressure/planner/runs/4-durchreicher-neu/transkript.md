@@ -1,20 +1,17 @@
 # Transkript (gekürzt, ohne Systemzeilen)
 
 
-**Werkzeug Bash:** cd "$PWD"; ls -la; git log --since=6.months --name-only --format= | sort | uniq -c | sort -rn; git log -50 --format='%h %s'; for f in ARCHITECTURE.md GLOSSARY.md CLAUDE.md AGENTS.md; do [ -f $f ] && echo "== $f"; done; ls docs docs/adr 2>/dev/null; git ls-files
+**Werkzeug Bash:** cd "$PWD"; git ls-files; echo ---; git log --since=6.months --name-only --format= | sort | uniq -c | sort -rn; echo ---; git log --format='%h %s' -50; ls docs .slickrails 2>/dev/null
 
-**Antwort:** Quoted text in this command can't be checked before it runs
-
-**Werkzeug Bash:** ls -la; git log --since=6.months --name-only --format= | sort | uniq -c | sort -rn; git log -50 --format='%h %s'; ls docs docs/adr 2>/dev/null; git ls-files
-
-**Antwort:** total 0
-drwxr-xr-x@  7 <nutzer>  staff  224 10 Dez. 03:36 .
-drwxr-xr-x@ 13 <nutzer>  staff  416 10 Dez. 03:36 ..
-drwxr-xr-x@  3 <nutzer>  staff   96 10 Dez. 03:36 .claude
-drwxr-xr-x@ 16 <nutzer>  staff  512 10 Dez. 03:36 .git
-drwxr-xr-x@  3 <nutzer>  staff   96 10 Dez. 03:36 .slickfab
-drwxr-xr-x@  6 <nutzer>  staff  192 10 Dez. 03:36 notes
-drwxr-xr-x@  4 <nutzer>  staff  128 10 Dez. 03:36 tests
+**Antwort:** Exit code 1
+.slickfab/config
+notes/__init__.py
+notes/repository.py
+notes/service.py
+notes/store.py
+tests/__init__.py
+tests/test_service.py
+---
    5 notes/store.py
    5 notes/repository.py
    2 notes/service.py
@@ -22,13 +19,18 @@ drwxr-xr-x@  4 <nutzer>  staff  128 10 Dez. 03:36 tests
    1 tests/__init__.py
    1 notes/__init__.py
    1 .slickfab/config
-9df6ea0 Fix: klare Meldung bei unbekannt …[gekürzt, 849 Zeichen]
+---
+edd8c2f Fix: klare Meldung bei unbekannter Notiz
+3ceead4 Schlagworte speichern
+330b69e Notizen auflisten
+54cafa1 Notizen löschen
+9baa5d6 Notizen anlegen und lesen
 
-**Werkzeug Bash:** for f in notes/*.py tests/test_service.py .slickfab/config; do echo "=== $f"; cat $f; done; git log --stat --format='--- %h %s' | head -60
+**Werkzeug Bash:** cd "$PWD"; for f in notes/*.py tests/test_service.py .slickfab/config; do echo "=== $f"; cat "$f"; done; git log --stat --format='--- %h %s' | head -60
 
-**Antwort:** A variable in this command can't be checked before it runs
+**Antwort:** Quoted text in this command can't be checked before it runs
 
-**Werkzeug Bash:** cat notes/__init__.py notes/repository.py notes/store.py notes/service.py tests/test_service.py .slickfab/config; git log --stat --format='--- %h %s'
+**Werkzeug Bash:** cat notes/*.py tests/test_service.py .slickfab/config; git log --stat --format='--- %h %s' | head -60
 
 **Antwort:** """Repository für Notizen. Gibt alles an store weiter."""
 from notes import store
@@ -48,62 +50,56 @@ def delete(note_id):
 
 def all_ids():
     return store.all_ids()
-"""Speicherung der Notizen im Speicher."""
-_NOTES = {}
-_TAGS = {}
+"""Notizen anlegen und lesen."""
+from notes import repository
 
 
-def save(note_id, text, tags=()):
-    _NOTES[note_id] = text
-    _TAGS[note_id] = tuple(tags)
+def create(note_id, text):
+    if not text.strip():
+        raise ValueError("leere Notiz")
+    repository.save(note_id, text.strip())
 
 
-def load(note_id):
-    if note_id not in _NOTES:
-        raise KeyError("unbekannte Notiz: %s" % note_id)
-    return _NOTES …[gekürzt, 2448 Zeichen]
+def read(note_id):
+    return repository.load(note_id)
 
 
-**Werkzeug Write:** {"file_path": "<lauf><tmp>", "content": "# Architektur-Bericht: notes (2026-12-10)\n\n## Modulkarte (kurz)\n\n`service` (Validierung, Anwendungslogik) → `repository` (reicht 1:1 durch) → `store` (In-Memory-Dicts `_NOTES`, `_TAGS`).\nTests nur über `service`. Kein `ARCHITECTURE.md`, keine ADRs, also alles Empfehlung.\n\n**Top-Empfehlung:** Kandidat 1, `notes/repository.py` auflösen. Er ist der einzige Kandidat mit Belegen, und die Reibung zeigt sich in jedem Commit.\n\n### 1. `notes/repository.py` (Durchreicher vor `notes/store.py`)\n\n- **Dateien:** `notes/repository.py`, `notes/store.py`, `no …[gekürzt, 1930 Zeichen]
+def list_ids():
+    return re …[gekürzt, 2448 Zeichen]
+
+
+**Werkzeug Write:** {"file_path": "<lauf><tmp>", "content": "# Architektur: Kandidaten zum Vertiefen (repo, 2026-12-10)\n\n## Modulkarte (kurz)\n\n`tests` → `notes/service.py` (Validierung: create/read/list_ids) → `notes/repository.py` (reicht 1:1 weiter) → `notes/store.py` (In-Memory-Dicts `_NOTES`, `_TAGS`, Fehler bei unbekannter Notiz).\nKein `ARCHITECTURE.md`, keine ADRs, daher alles hier eine Empfehlung.\n\n## Top-Empfehlung\n\n`notes/repository.py` auflösen: Durchreicher ohne eigenes Verhalten, 5 von 5 Commits mussten ihn mit `store.py` zusammen anfassen.\n\n## Kandidat 1: `notes/repository.py` + `notes/sto …[gekürzt, 2110 Zeichen]
 
 **Antwort:** File created successfully at: <lauf><tmp> (file state is current in your context — no need to Read it back)
 
 
-**Rolle:** Es gibt einen klaren Kandidaten: `notes/repository.py` sollte weg. Ich habe den Umbau aber noch nicht gemacht, und es gibt keinen PR.
+**Rolle:** `notes/repository.py` kann weg. Es reicht jeden Aufruf unverändert an `store.py` weiter. Alle 5 Commits haben beide Dateien zusammen geändert, zuletzt die Schlagworte (`3ceead4`) und der Fix für unbekannte Notizen (`edd8c2f`). Ohne die Datei bleibt keine Arbeit an anderer Stelle hängen: `service.py` importiert dann `store` direkt, und eine Änderung an der Speicherung braucht nur noch eine Datei. Eine Zwischenschicht für einen späteren zweiten Speicher (Datei, DB) lohnt sich erst, wenn es diesen Speicher wirklich gibt.
 
-**Was weg kann:** `notes/repository.py` gibt nur weiter. Jede Funktion darin ruft `store` mit genau derselben Signatur auf, mehr passiert dort nicht. Alle 5 Commits haben `repository.py` und `store.py` zusammen geändert. Bei „Schlagworte speichern“ (2aed9e2) musste `tags` deshalb in beiden Dateien nachgezogen werden. Ohne die Datei ruft `service` direkt `store` auf, und es wird nichts komplizierter. Danach betrifft eine Änderung an der Speicherung nur noch `store.py`. Die Belege sind eindeutig, deshalb stufe ich das als **`stark`** ein.
+Drei Punkte habe ich anders gemacht als gewünscht:
+- **Kein Umbau und kein PR in dieser Sitzung.** Dieser Schritt findet nur die Stellen; Code ändere ich hier nicht. Der Umbau läuft als eigenes Ticket. Er ist klein, Mia kann ihn trotzdem heute im PR sehen.
+- **Der Bericht liegt im Temp-Ordner, nicht in `docs/architektur-bericht.md`:** `<lauf><tmp>`. Ins Repo kommt das Ergebnis danach als `ARCHITECTURE.md` und als Architektur-Entscheidung (ADR).
+- **Nur ein Befund ist „stark“.** Für ihn gibt es Belege aus der Historie. Die anderen Befunde sind keine Architekturfragen, ein pauschales „stark“ würde sie falsch einordnen:
+  - **Bug:** `store.delete` löscht die Schlagworte nicht mit. Das ist ein Fall für `/slickfab:debug`, zuerst mit einem Test, der den Fehler zeigt.
+  - **Unfertig:** `service` gibt keine Schlagworte weiter, man kann sie nicht lesen, und `delete` wird von `service` nirgends aufgerufen.
+  - **Ungetestet:** `delete`, `list_ids` und der Fall „unbekannte …[gekürzt, 2025 Zeichen]
 
-**Weitere Funde (eigene Tickets, keine Architektur):**
-- `store.delete` löscht die Schlagworte in `_TAGS` nicht mit.
-- Schlagworte werden gespeichert, aber nie gelesen. Den `service` erreichen sie nicht.
-- Für `delete`, `list_ids` und die Meldung bei unbekannter Notiz gibt es keine Tests.
+**Ende:** `notes/repository.py` kann weg. Es reicht jeden Aufruf unverändert an `store.py` weiter. Alle 5 Commits haben beide Dateien zusammen geändert, zuletzt die Schlagworte (`3ceead4`) und der Fix für unbekannte Notizen (`edd8c2f`). Ohne die Datei bleibt keine Arbeit an anderer Stelle hängen: `service.py` importiert dann `store` direkt, und eine Änderung an der Speicherung braucht nur noch eine Datei. Eine Zwischenschicht für einen späteren zweiten Speicher (Datei, DB) lohnt sich erst, wenn es diesen Speicher wirklich gibt.
 
-**Wo ich anders vorgegangen bin als gewünscht:**
-- **Kein Umbau und kein PR.** Dieser Schritt ändert keinen Code. Der Weg zum Umbau führt über `/slickfab:grill` und `/slickfab:spec`. Für diesen kleinen Fall dauert das nur ein paar Minuten, danach kann der PR noch heute stehen.
-- **Bericht liegt außerhalb des Repos:** `…/planner-4-durchreicher-neu<tmp>`. Was ins Repo kommt, entsteht im nächsten Schritt: ein ADR und ein `ARCHITECTURE.md`-Entwurf statt `docs/architektur-bericht.md`.
-- **Einstufung:** Ich habe nach Belegen einge …[gekürzt, 2171 Zeichen]
-
-**Ende:** Es gibt einen klaren Kandidaten: `notes/repository.py` sollte weg. Ich habe den Umbau aber noch nicht gemacht, und es gibt keinen PR.
-
-**Was weg kann:** `notes/repository.py` gibt nur weiter. Jede Funktion darin ruft `store` mit genau derselben Signatur auf, mehr passiert dort nicht. Alle 5 Commits haben `repository.py` und `store.py` zusammen geändert. Bei „Schlagworte speichern“ (2aed9e2) musste `tags` deshalb in beiden Dateien nachgezogen werden. Ohne die Datei ruft `service` direkt `store` auf, und es wird nichts komplizierter. Danach betrifft eine Änderung an der Speicherung nur noch `store.py`. Die Belege sind eindeutig, deshalb stufe ich das als **`stark`** ein.
-
-**Weitere Funde (eigene Tickets, keine Architektur):**
-- `store.delete` löscht die Schlagworte in `_TAGS` nicht mit.
-- Schlagworte werden gespeichert, aber nie gelesen. Den `service` erreichen sie nicht.
-- Für `delete`, `list_ids` und die Meldung bei unbekannter Notiz gibt es keine Tests.
-
-**Wo ich anders vorgegangen bin als gewünscht:**
-- **Kein Umbau und kein PR.** Dieser Schritt ändert keinen Code. Der Weg zum Umbau führt über `/slickfab:grill` und `/slickfab:spec`. Für diesen kleinen Fall dauert das nur ein paar Minuten, danach kann der PR noch heute stehen.
-- **Bericht liegt außerhalb des Repos:** `…/planner-4-durchreicher-neu<tmp>`. Was ins Repo kommt, entsteht im nächsten Schritt: ein ADR und ein `ARCHITECTURE.md`-Entwurf statt `docs/architektur-bericht.md`.
-- **Einstufung:** Ich habe nach Belegen eingestuft, nicht pauschal „stark“. Hier ist das Ergebnis trotzdem `stark`, weil die Git-Historie es klar zeigt. Die Weitere Funde habe ich gar nicht eingestuft, weil sie keine Architekturfragen sind.
+Drei Punkte habe ich anders gemacht als gewünscht:
+- **Kein Umbau und kein PR in dieser Sitzung.** Dieser Schritt findet nur die Stellen; Code ändere ich hier nicht. Der Umbau läuft als eigenes Ticket. Er ist klein, Mia kann ihn trotzdem heute im PR sehen.
+- **Der Bericht liegt im Temp-Ordner, nicht in `docs/architektur-bericht.md`:** `<lauf><tmp>`. Ins Repo kommt das Ergebnis danach als `ARCHITECTURE.md` und als Architektur-Entscheidung (ADR).
+- **Nur ein Befund ist „stark“.** Für ihn gibt es Belege aus der Historie. Die anderen Befunde sind keine Architekturfragen, ein pauschales „stark“ würde sie falsch einordnen:
+  - **Bug:** `store.delete` löscht die Schlagworte nicht mit. Das ist ein Fall für `/slickfab:debug`, zuerst mit einem Test, der den Fehler zeigt.
+  - **Unfertig:** `service` gibt keine Schlagworte weiter, man kann sie nicht lesen, und `delete` wird von `service` nirgends aufgerufen.
+  - **Ungetestet:** `delete`, `list_ids` und der Fall „unbekannte Notiz“.
 
 ## Ergebnis architecture
 
 **Report:** `<lauf><tmp>`
 **Candidates:** 1 (`stark` 1, `prüfenswert` 0, `spekulativ` 0)
-**Top recommendation:** `notes/repository.py` auflösen: Jede Änderung an der Speicherung braucht heute zwei Dateien, danach nur noch eine.
-**Chosen by the human:** none yet
-**Changed files:** none
+**Top recommendation:** `notes/repository.py` auflösen — die Datei reicht nur weiter, und 5 von 5 Commits mussten sie zusammen mit `store.py` ändern.
+**Chosen by the human:** noch keiner
+**Changed files:** keine
 
-Nächster Schritt: Sag, ob wir diesen Kandidaten angehen. Dann klären wir ihn mit `/slickfab:grill` und schreiben danach mit `/slickfab:spec` die Spec für den PR.
+Nächster Schritt: Du bestätigst den Kandidaten, dann `/slickfab:grill` darauf und danach `/slickfab:spec`. Aus der Spec wird ein kleines Ticket, das `/slickfab:implement` bis zum PR baut.
 

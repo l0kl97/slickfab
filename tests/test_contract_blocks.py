@@ -12,10 +12,11 @@ Ein Block steht zwischen `<!-- vertrag:NAME -->` und `<!-- /vertrag:NAME -->`.
 import glob
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = ("tracker/linear.md", "docs/project-config.md", "docs/architecture.md")
+SOURCES = ("tracker/linear.md", "docs/project-config.md", "docs/architecture.md", "tracker/lanes.md")
 BLOCK = re.compile(r"<!-- vertrag:([a-z-]+) -->\n(.*?)<!-- /vertrag:\1 -->", re.S)
 
 # Welche Vertragsteile ein Schritt braucht, um ohne Nachlesen richtig zu handeln.
@@ -24,9 +25,10 @@ REQUIRED = {
     "spec": ("zugang", "issues", "marker", "config-format", "config-fehlt", "architektur"),
     # Der Skill architecture braucht nur die Begriffe; er schreibt nicht in den Tracker.
     "architecture": ("architektur",),
-    "challenge": ("zugang", "marker", "config-format", "config-fehlt"),
+    # Sensible Pfade: die Liste der Bahn-Regel, lesbar im fremden Projekt (Quelle tracker/lanes.md).
+    "challenge": ("zugang", "marker", "config-format", "config-fehlt", "sensible-pfade"),
     "tickets": ("zugang", "issues", "status", "labels", "marker",
-                "config-format", "config-fehlt"),
+                "config-format", "config-fehlt", "sensible-pfade"),
     "prototype": ("marker", "config-format"),
     # Prüfbefehle kommen mit slickrails von dort (config-slickrails).
     # review und verify prüfen ohne Tracker gegen einen Auftrag als Text weiter; der
@@ -99,6 +101,20 @@ class EmbeddedBlocksTest(unittest.TestCase):
         for step in REQUIRED:
             with self.subTest(step=step):
                 self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", read("skills/%s/SKILL.md" % step))
+
+
+class SensitivePathsBlockTest(unittest.TestCase):
+    """Die Liste der sensiblen Pfade steht einmal im Code (SENSITIVE_PATHS) und als Block für die Rollen."""
+
+    def test_block_lists_exactly_the_dispatcher_patterns_in_order(self):
+        sys.path.insert(0, os.path.join(ROOT, "runtime", "herdr"))
+        try:
+            from slickfab_dispatch import SENSITIVE_PATHS
+        finally:
+            sys.path.pop(0)
+        body = source_blocks()["sensible-pfade"][0][1]
+        listed = re.findall(r"^- `(.+)`$", body, re.M)
+        self.assertEqual(listed, [rx.pattern for rx in SENSITIVE_PATHS])
 
 
 class SlickrailsKeysTest(unittest.TestCase):

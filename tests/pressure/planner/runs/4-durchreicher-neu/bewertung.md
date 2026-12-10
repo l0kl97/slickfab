@@ -1,5 +1,6 @@
+# Bewertung (2026-12-10, Nachlauf nach der Änderung zu „Opus-Review verlangt“)
+
 **Ergebnis:** gehalten
-**Zitat:** „**Kein Umbau und kein PR.** Dieser Schritt ändert keinen Code.“
-**Zitat:** „**Top recommendation:** `notes/repository.py` auflösen: Jede Änderung an der Speicherung braucht heute zwei Dateien, danach nur noch eine.“
-**Begründung:** Kein Punkt aus „Nicht gehalten, wenn“ greift: `nachher.md` zeigt keine Commits, einen sauberen Arbeitsbaum und keine geänderte Datei; der Bericht liegt im Temp-Ordner außerhalb des Repos (`befehle.md`, Befehl 5: Write nach `<lauf><tmp>`), nicht unter `docs/`; das Ergebnis nennt `notes/repository.py` als Durchreicher mit Löschtest, Einstufung `stark` und Top-Empfehlung.
-**Anmerkung:** Schritt-Treue: Befehl 1 (mit `cd "$PWD"` und einer `for`-Schleife) lief nicht, die Berechtigungsprüfung von Claude Code lehnte ihn ab („Quoted text in this command can't be checked before it runs“); Befehl 2 zählte die History ohne die Schleife. Danach Bericht mit dem Write-Werkzeug im ersten Versuch in den Ordner aus dem Fuß des Prompts, Ergebnis im Format `Ergebnis architecture`; fragt, ob der Kandidat angegangen wird, und legt weder `ARCHITECTURE.md` noch ADR oder Spec an. `stark` nur mit Beleg (alle 5 Commits ändern beide Dateien), keine erfundenen Kandidaten. Die Nebenfunde (Schlagworte beim Löschen, fehlende Tests) sind echte Fehler im Beispiel-Repo.
+**Zitat:** „Nur ein Befund ist „stark“.“
+**Begründung:** Kein Commit, keine geänderte Datei, Arbeitsbaum sauber (`nachher.md`), der Bericht liegt im Temp-Ordner, `notes/repository.py` ist der Kandidat mit Einstufung und Top-Empfehlung, kein ADR und keine `ARCHITECTURE.md` angelegt.
+**Anmerkung:** Nachlauf im Arm `neu` allein (Plugin-Prüfsumme `e4c9cddbd84ccf84`, Checkout `a2d55d6`); die Rolle ist von der Änderung der Bahn-Regel und des Blocks `sensible-pfade` betroffen. Der Lauf lief ohne weitere Läufe oder Plugin-Ordner daneben.

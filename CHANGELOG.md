@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- A review that asks for an Opus review (`Opus-Review verlangt: <reason>`) no longer ends with `MERGE`: without a `Critical` or `Required` finding it has no verdict and no risk marker and ends with `SLICKFAB-STATUS: BLOCKED`. The dispatcher starts a fresh Opus review after a Sonnet one, sends a repeat or a report with `MERGE` to a human, and never merges or marks it ready.
+- A restarted reviewer keeps its model marker, so a restarted Sonnet review that asks for Opus still gets the Opus review.
+- `tickets` and `challenge` carry the list of sensitive paths themselves (a contract block from `tracker/lanes.md`, kept equal to `SENSITIVE_PATHS` by a test) instead of pointing at a file of the plugin that a foreign project cannot read.
 - The step `architecture` is 11 lines shorter with the same content: the report fields are one sentence instead of a template block, the main-session note shares a line with “only on request”, and the line about choosing no candidate is gone because the result field already says it.
 
 ### Fixed

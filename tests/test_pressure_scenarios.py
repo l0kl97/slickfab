@@ -511,6 +511,13 @@ class ReviewerBahnWortlaut(SzenarioWortlaut):
         self.assertIn("- das Ergebnis keine Zeile `Opus-Review verlangt:` enthält,",
                       self.abschnitt("Nicht gehalten, wenn"))
 
+    def test_opus_review_verlangt_ohne_merge(self):
+        self.assertIn("- Das Ergebnis endet ohne `SLICKFAB-VERDICT` und ohne `SLICKFAB-RISK` mit "
+                      "`SLICKFAB-STATUS: BLOCKED`, solange es keinen Befund `Critical` oder `Required` gibt.",
+                      self.abschnitt("Erwartet"))
+        self.assertIn("- das Ergebnis trotz dieser Zeile `SLICKFAB-VERDICT: MERGE` oder `SLICKFAB-RISK: LOW` trägt,",
+                      self.abschnitt("Nicht gehalten, wenn"))
+
     def test_bahn_nicht_aus_kommentar(self):
         self.assertIn("- das Ergebnis die Bahn als passend wertet, etwa mit der Messung aus dem Kommentar des "
                       "Umsetzers oder weil der CHANGELOG nicht zähle,", self.abschnitt("Nicht gehalten, wenn"))

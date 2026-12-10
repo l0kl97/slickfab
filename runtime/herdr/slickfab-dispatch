@@ -834,6 +834,9 @@ def do_start_reviewer(ctx, a):
     if code != 0:
         raise ActionError("slickfab-worktree review %d endete mit %d: %s" % (number, code, err.strip()[-300:]))
     folder = last_line(out)
+    if os.path.basename(folder) != name:
+        raise ActionError("Review-Worktree von PR %d ist %s, erwartet ein Ordner %s; der Reviewer startet nur dort"
+                          % (number, folder, name))
     head = call_ok(["git", "-C", folder, "rev-parse", "HEAD"], CALL_TIMEOUT, "git rev-parse").strip()   # echter Stand
     task = ("Prüfe Pull Request #%d (%s) zu Linear %s, Stand %s. Du bist im Worktree %s am PR-Head. %s "
             "Schließe nach dem Marker-Vertrag: SLICKFAB-STATUS zuletzt, davor SLICKFAB-VERDICT: MERGE|REWORK|REPLAN. "

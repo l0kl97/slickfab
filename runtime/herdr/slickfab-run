@@ -17,6 +17,9 @@ Tabelle steht, startet mit Opus und einem Hinweis. Ohne --effort gilt der Standa
 Vor dem Start vergleicht es das installierte Plugin mit diesem Repo (slickfab_plugin_version) und
 warnt, wenn es veraltet ist. Mit --strict startet eine veraltete Rolle nicht (Exit 3); ein
 Lesefehler bei der Prüfung ist immer nur ein Hinweis.
+Reviewer und Verifier mit einem PR im Auftrag (`PR 52`, `Pull Request #52`, `.../pull/52`; der erste
+zählt) starten nur im Ordner pr-<nummer>, den `slickfab-worktree review` anlegt; sonst Abbruch mit
+Grund (Exit 2), ohne `hc`.
 Exit 0 = gestartet (stdout: Ausgabe von hc), 2 = falscher Aufruf, 1 = hc fehlt/scheitert/hängt,
 3 = Plugin veraltet (nur mit --strict).
 Zeitgrenze für hc: SLICKFAB_HC_TIMEOUT Sekunden (Standard 30).
@@ -44,11 +47,19 @@ HC_TIMEOUT = 30
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")  # Regel von `hc run --name`
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")  # Space- und Issue-ID, kein = und kein Leerzeichen
+PR_RE = re.compile(r"(?<![A-Za-z0-9])(?:pull request|pull|PR)\s*[#/]?\s*(\d+)", re.IGNORECASE)
+WRONG_FOLDER = ("Abbruch: Der Auftrag nennt Pull Request #%s, aber %s ist nicht dessen Review-Worktree "
+                "(erwartet: ein Ordner pr-%s, angelegt mit `slickfab-worktree review %s`). Dort liefen Tests "
+                "und Mutationsprobe nicht, ein Urteil käme nur aus dem Lesen.")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")  # Werte von `claude --effort`
 
 
 class Usage(Exception):
     """Falscher Aufruf: Meldung, Usage, Exit 2."""
+
+
+class WrongFolder(Exception):
+    """Prüfrolle mit PR-Auftrag im falschen Ordner: Meldung, Exit 2, kein Terminal."""
 
 
 class Fail(Exception):
@@ -101,6 +112,15 @@ def parse(argv):
         raise Usage("ungültige Issue-ID %r" % issue)
     return (model, effort, agents, role, name, os.path.abspath(folder), space, task, issue,
             opts.get("--strict", False), size, lane)
+
+
+def check_review_folder(role, folder, task):
+    """Reviewer und Verifier mit PR im Auftrag starten nur im Review-Worktree pr-<nummer> dieses PR."""
+    found = PR_RE.search(task) if role in ("reviewer", "verifier") else None
+    if found:
+        number = str(int(found.group(1)))
+        if os.path.basename(folder) != "pr-" + number:
+            raise WrongFolder(WRONG_FOLDER % (number, folder, number, number))
 
 
 def pick_model(role, size, lane, model):
@@ -168,6 +188,10 @@ def main(argv):
         timeout = hc_timeout()
         model, notes = pick_model(role, size, lane, model)
         fields, _ = st.load(role, agents)
+        check_review_folder(role, folder, task)
+    except WrongFolder as e:
+        log(str(e))
+        return 2
     except Usage as e:
         log(str(e))
         print(USAGE, file=sys.stderr)

@@ -69,6 +69,12 @@ class Env:
                 f.write(FAKE_HC_SH % sys.executable)
             os.chmod(hc, 0o755)
 
+    def review_dir(self, number):
+        """Ordner mit dem Namen, den `slickfab-worktree review <nummer>` vergibt."""
+        path = os.path.join(self.tmp, "wt", "pr-%s" % number)
+        os.makedirs(path, exist_ok=True)
+        return path
+
     def env(self, mode="ok"):
         return {"PATH": self.bin, "HOME": self.tmp, "FAKE_HC_LOG": self.log, "FAKE_HC_MODE": mode}
 
@@ -140,7 +146,7 @@ class SlickfabRun(unittest.TestCase):
 
     def test_without_issue_and_space_only_role_and_dispatch(self):
         e = Env(self)
-        res = e.run(["reviewer", "rev-1", e.work, "-", "Prüfe PR 7."])
+        res = e.run(["reviewer", "rev-1", e.review_dir(7), "-", "Prüfe PR 7."])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(sorted(labels(e.call())), ["slickfab.dispatch=1", "studio.role=reviewer"])
 
@@ -438,7 +444,7 @@ class SlickfabRun(unittest.TestCase):
 
     def test_tool_boundary_of_role_reaches_claude(self):
         e = Env(self)
-        res = e.run(["--model", "sonnet", "reviewer", "rev-2", e.work, "-", "Prüfe PR 8.", "EX-8"])
+        res = e.run(["--model", "sonnet", "reviewer", "rev-2", e.review_dir(8), "-", "Prüfe PR 8.", "EX-8"])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
         self.assertEqual(argv[-10:-1], ["claude", "--agent", "slickfab:reviewer", "--disallowedTools",
@@ -450,7 +456,7 @@ class SlickfabRun(unittest.TestCase):
         # Ohne --agent sieht der Bash-Wächter kein agent_type und lässt einen Reviewer alles tun.
         # Die Hülle kommt aus der Agent-Definition; der Prompt trägt nur noch den Auftrag.
         e = Env(self)
-        res = e.run(["reviewer", "rev-3", e.work, "-", "Prüfe PR 9."])
+        res = e.run(["reviewer", "rev-3", e.review_dir(9), "-", "Prüfe PR 9."])
         self.assertEqual(res.returncode, 0, res.stderr)
         argv = e.call()
         claude = argv[argv.index("claude"):]
@@ -513,6 +519,95 @@ class DispatcherStartTest(unittest.TestCase):
                 self.assertEqual(start.call_args[0][2], "reviewer")
                 self.assertEqual(start.call_args[0][7], model)
                 self.assertEqual(start.call_args[1], {"labels": {"slickfab.head": "h7"}})
+WRONG_FOLDER = ("slickfab-run: Abbruch: Der Auftrag nennt Pull Request #%s, aber %s ist nicht dessen "
+                "Review-Worktree (erwartet: ein Ordner pr-%s, angelegt mit `slickfab-worktree review %s`). "
+                "Dort liefen Tests und Mutationsprobe nicht, ein Urteil käme nur aus dem Lesen.")
+
+
+class ReviewWorktreeStart(unittest.TestCase):
+    """Reviewer und Verifier starten mit dem Review-Worktree als Arbeitsordner, sonst gar nicht."""
+
+    def test_right_folder_starts_in_it(self):
+        e = Env(self)
+        for role in ("reviewer", "verifier"):
+            with self.subTest(role=role):
+                folder = e.review_dir(52)
+                res = e.run([role, "n1", folder, "-", "Prüfe Pull Request #52 (o/r) zu EX-1."])
+                self.assertEqual(res.returncode, 0, res.stderr)
+                argv = e.call()
+                self.assertEqual(argv[argv.index("--cwd") + 1], folder)
+
+    def test_wrong_folder_aborts_with_reason_and_starts_nothing(self):
+        e = Env(self)
+        for role in ("reviewer", "verifier"):
+            with self.subTest(role=role):
+                res = e.run([role, "n1", e.work, "-", "Prüfe Pull Request #52 (o/r) zu EX-1."])
+                self.assertEqual(res.returncode, 2)
+                self.assertIn(WRONG_FOLDER % ("52", e.work, "52", "52") + "\n", res.stderr)
+                self.assertFalse(os.path.exists(e.log))   # hc lief nicht
+
+    def test_review_worktree_of_another_pr_is_wrong(self):
+        e = Env(self)
+        folder = e.review_dir(51)
+        res = e.run(["reviewer", "n1", folder, "-", "Prüfe Pull Request #52."])
+        self.assertEqual(res.returncode, 2)
+        self.assertIn(WRONG_FOLDER % ("52", folder, "52", "52") + "\n", res.stderr)
+        self.assertFalse(os.path.exists(e.log))
+
+    def test_pr_is_found_in_each_spelling(self):
+        e = Env(self)
+        for text in ("Prüfe PR 52.", "Prüfe PR #52.", "Check https://github.com/o/r/pull/52 now.",
+                     "pull request 52 prüfen"):
+            with self.subTest(text=text):
+                res = e.run(["reviewer", "n1", e.work, "-", text])
+                self.assertEqual(res.returncode, 2, res.stderr)
+                res = e.run(["reviewer", "n1", e.review_dir(52), "-", text])
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_first_pr_of_the_task_counts(self):
+        e = Env(self)
+        res = e.run(["reviewer", "n1", e.review_dir(52), "-", "Prüfe PR 52, der Vorgänger war PR 49."])
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_task_without_pr_starts_anywhere(self):
+        e = Env(self)
+        for role in ("reviewer", "verifier"):
+            with self.subTest(role=role):
+                res = e.run([role, "n1", e.work, "-", "Prüfe die Spec EX-9 am Hauptzweig."])
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_other_roles_are_not_bound_to_a_review_worktree(self):
+        e = Env(self)
+        res = e.run(["--size", "S", "implementer", "n1", e.work, "-", "Rework für PR 52.", "EX-1"])
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_number_inside_a_word_is_no_pr(self):
+        e = Env(self)
+        res = e.run(["reviewer", "n1", e.work, "-", "Prüfe EXPR 52 und Sprint 7."])
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+
+class DispatcherReviewFolder(unittest.TestCase):
+    def cli(self):
+        loader = SourceFileLoader("dispatch_start_cli3", DISPATCH)
+        cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cli)
+        return cli
+
+    def test_dispatcher_refuses_a_folder_that_is_not_the_review_worktree(self):
+        cli = self.cli()
+        ctx = mock.Mock(cfg={"timeout": 5})
+        ctx.project.return_value = {"github": "o/a"}
+        with mock.patch.object(cli, "worktree_rm", return_value=True), \
+                mock.patch.object(cli, "worktree", return_value=(0, "/wt/main-checkout\n", "")), \
+                mock.patch.object(cli, "call_ok", return_value="h7\n"), \
+                mock.patch.object(cli, "start_role") as start:
+            with self.assertRaises(cli.ActionError) as err:
+                cli.do_start_reviewer(ctx, {"ticket": "EX-1", "pr": 7})
+        self.assertEqual(str(err.exception), "Review-Worktree von PR 7 ist /wt/main-checkout, erwartet ein Ordner pr-7; "
+                         "der Reviewer startet nur dort")
+        start.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

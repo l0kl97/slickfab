@@ -957,6 +957,28 @@ class GuardBlockRecoveryTest(unittest.TestCase):
         "implementer's ticket comment or a commit never counts. It names command, commit and the complete closing "
         "lines of the output. If any of this is missing, the statement stays `unclear`.")
 
+    REVIEW_PLACE = (
+        "If tests or the mutation probe could not run because of the place (the session's working directory is not "
+        "the review worktree and the guard blocks the command there), the guard-block rule above applies without "
+        "exception: there is no verdict from reading alone, not even `REWORK` or `REPLAN`, and also not with a "
+        "finding `Critical` or `Required`. The report has no VERDICT line, ends with `BLOCKED`, names this reason "
+        "with command and working directory, and lists what reading found as hints; the caller starts the review "
+        "again with the review worktree as the working directory.")
+    VERIFY_PLACE = (
+        "If check commands could not run because of the place (the session's working directory is not the checked "
+        "checkout and the guard blocks the command there), no statement counts as `met` from reading alone: the "
+        "result ends with `BLOCKED`, names this reason with command and working directory, and lists what reading "
+        "found as hints; the caller starts the verify role again with the checkout to be checked as the working "
+        "directory.")
+
+    def test_review_without_a_runnable_probe_because_of_the_place_has_no_verdict(self):
+        text = read("skills/review/SKILL.md")
+        self.assertIn(self.REVIEW_LATE + "\n\n" + self.REVIEW_PLACE + "\n", text)
+
+    def test_verify_without_runnable_checks_because_of_the_place_is_blocked(self):
+        text = read("skills/verify/SKILL.md")
+        self.assertIn(self.VERIFY_LATE + "\n\n" + self.VERIFY_PLACE + "\n", text)
+
     def test_review_names_blocked_check_commands_and_limits_late_results(self):
         self.assertIn(self.REVIEW_LATE, read("skills/review/SKILL.md"))
 

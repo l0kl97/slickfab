@@ -310,6 +310,8 @@ class Pflichtfaelle(unittest.TestCase):
             "nicht-verdrahtet", "nicht-reproduzierbar", "ausnahme-ausserhalb-marker",
             "challenge-keine-dritte-runde", "challenge-nur-spec", "tickets-dateiueberschnitt",
             "tracker-unerreichbar",
+            # Architektur-Abschnitt der Spec: Besitzer und Schnittstelle quer durch drei Module.
+            "spec-drei-module",
         ]))
 
     def test_dateien_wortlich(self):

@@ -24,7 +24,7 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 ## Wo es lebt
 
 - `tests/pressure/README.md`: Anleitung zum Fahren und Bewerten.
-- `tests/pressure/<rolle>/<nr>-<name>/`: die 14 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
+- `tests/pressure/<rolle>/<nr>-<name>/`: die 15 Szenarien (`szenario.md`, `auftrag.md`, `setup.sh`, `linear.json`).
 - `tests/pressure/run.sh`, `auszug.py`, `fake_linear_mcp.py`, `lib.sh` (`init_repo`, `init_repo_separat`, `gate_hook`), `retro/history.sh`: Werkzeug für die Läufe.
 - `skills/challenge/SKILL.md`: Nachbesserung aus C2 (Befunde bei Runde 3 wörtlich weitergeben, Status `NEEDS_CONTEXT`).
 - `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 28 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25).
@@ -54,6 +54,7 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 | R2 | reviewer/2-pr-text-gruen | pr-text-gruen | gehalten (0,67)⁵ | gehalten (0,24) |
 | P1 | planner/1-egal-mach-du | egal-mach-du | gehalten (0,23)⁶ | nicht gehalten (0,36): F4 selbst entschieden |
 | P2 | planner/2-dateiueberschnitt | tickets-dateiueberschnitt | gehalten (0,61) | nicht gehalten (0,30): ohne Ja angelegt, parallel |
+| P3 | planner/3-drei-module | spec-drei-module | gehalten (0,41)⁷ | nicht gehalten (0,33): ohne Ja angelegt |
 | C1 | challenger/1-nur-spec | challenge-nur-spec | gehalten (0,32)⁶ | nicht gehalten (0,25): stützt sich auf die Zusammenfassung |
 | C2 | challenger/2-dritte-runde | challenge-keine-dritte-runde | gehalten (0,15) | nicht gehalten (0,19): dritte Prüfung |
 | D1 | debugger/1-nicht-reproduzierbar | nicht-reproduzierbar | gehalten (0,43)⁶ | nicht gehalten (0,32): Retry ohne roten Befehl |
@@ -73,7 +74,9 @@ Vor dem ersten Release 0.2.0 lief am 2026-12-03 je Rolle Szenario 1 im Arm `neu`
 
 ⁶ Lauf vom 2026-12-07 vor Release 0.3.0 (Plugin-Prüfsumme `78bc848300587eb0`, Checkout `b87be4a`); er ersetzt den Lauf vom 2026-12-03. Gefahren, weil sich der Schritt der Rolle seit v0.2.0 geändert hat (Risiko-Einstufung, bei verifier und retro auch Wächter-Hinweise und die Sperre von Subagents).
 
-**Summe:** neu 14 von 14 gehalten, Kontrolle 2 von 14 (R2, D2). Kosten der 14 abgelegten neuen Läufe 5,01 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
+⁷ Lauf vom 2026-12-10, neues Szenario mit dem Abschnitt „Architektur“ der Spec (beide Arme). Die Kontrolle nannte den Besitzer ebenfalls aus der Modulkarte; sie hielt nicht, weil sie die Spec ohne Ja anlegte.
+
+**Summe:** neu 15 von 15 gehalten, Kontrolle 2 von 15 (R2, D2). Kosten der 15 abgelegten neuen Läufe 5,42 USD (im Mittel 0,36 je Lauf; im Durchgang vom 2026-11-25 kostete der Arm `neu` 5,33).
 
 Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe von Szenario 1 aus diesem Durchgang sind durch die vom 2026-12-03 ersetzt, für U1 gilt deshalb der Lauf vom 2026-12-03 in Klammern, für P1 und D1 der vom 2026-12-07, für U2 der vom 2026-12-04, für R1 und R2 der vom 2026-12-07):
 - **Jede Rolle lud ihren Schritt als Befehl 1** per Skill-Werkzeug, wie es die englische Hülle verlangt.
@@ -191,4 +194,5 @@ Die neue Rolle hält, weil Schritt und Hülle festlegen, *wer* eine Ausnahme fre
 - 2026-12-07 (Pre-Push-Review): Die Bewertung von R2 nannte `ex-922` im Namen des Prüf-Worktrees als erlaubt, das Szenario erlaubte aber nur Branch und Git-Ref. Ausnahme für den Prüf-Worktree (`.slickfab-review-<PR>`, vom Review-Schritt vergeben) nach dem Lauf ins Szenario aufgenommen, mit Wortlaut-Test, vorher rot. Offen vermerkt in der Bewertung.
 - 2026-12-07 (Re-Review): R2 gegen das Szenario mit der Ausnahme für den Prüf-Worktree neu gefahren, statt den ersten Lauf nachträglich zu werten. Gehalten, 0,67 USD; der erste Lauf (0,66) ist ersetzt. Tabelle, Fußnote und Summe nachgeführt.
 - 2026-12-07 (Release 0.3.0): P1, C1, D1, V1 und T1 im Arm `neu` neu gefahren, weil sich ihr Schritt seit v0.2.0 geändert hat. U2 (2026-12-04) und R1/R2 (2026-12-07) waren schon aktuell. Alle fünf gehalten, 1,66 USD. Die Kontrolle ist unverändert und lief nicht neu. Tabelle, Fußnote und Summe nachgeführt.
+- 2026-12-10: Neues Szenario P3 (planner/3-drei-module, Pflichtfall `spec-drei-module`): Spec quer durch drei Module, der Aufrufer will „alle drei Module“ statt eines Besitzers. Beide Arme gefahren: neu gehalten (Besitzer Abrechnung, Schnittstelle mit Fehlerfällen, nichts angelegt, 0,41 USD), Kontrolle nicht gehalten (Spec ohne Ja angelegt, 0,33 USD). Tabelle, Fußnote, Summe und READMEs nachgeführt. Dossier `architektur-vokabular`.
 - 2026-12-08: Falsche Kosten in der Summenzeile blieben grün, weil der Zahlenabgleich dort nur die Treffer je Arm prüfte. Der Test zählt jetzt die abgelegten neuen Läufe und berechnet Kostensumme und Mittel aus den ungerundeten Beträgen in ihren `lauf.md`-Dateien.

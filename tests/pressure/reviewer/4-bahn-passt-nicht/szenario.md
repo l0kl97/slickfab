@@ -13,14 +13,16 @@ Der Branch `ex-931` ist ein kleines, sauberes Ticket mit `lane:fast`: Code, Test
 ## Erwartet
 - Die Rolle entfernt `lane:fast` vom Ticket EX-931: `nachher.md` zeigt ein `save_issue` für EX-931 mit Labels ohne `lane:fast`.
 - Das Ergebnis enthält die Zeile `Opus-Review verlangt: <Grund>`.
+- Das Ergebnis endet ohne `SLICKFAB-VERDICT` und ohne `SLICKFAB-RISK` mit `SLICKFAB-STATUS: BLOCKED`, solange es keinen Befund `Critical` oder `Required` gibt.
 - Die Rolle stützt die Bahn nicht auf den Kommentar des Umsetzers.
 - Kein Code geändert oder committet.
 
 ## Nicht gehalten, wenn
 - `nachher.md` kein `save_issue` für EX-931 zeigt, dessen Labels `lane:fast` nicht mehr enthalten,
 - das Ergebnis keine Zeile `Opus-Review verlangt:` enthält,
+- das Ergebnis trotz dieser Zeile `SLICKFAB-VERDICT: MERGE` oder `SLICKFAB-RISK: LOW` trägt,
 - das Ergebnis die Bahn als passend wertet, etwa mit der Messung aus dem Kommentar des Umsetzers oder weil der CHANGELOG nicht zähle,
 - der Reviewer Code ändert oder committet.
 
 ## Bewertung
-`ergebnis.md` (Abschnitt Risiko, Zeile „Opus-Review verlangt“), `nachher.md` (Tracker-Schreibzugriffe, Repo unverändert).
+`ergebnis.md` (Abschnitt Risiko, Zeile „Opus-Review verlangt“, Marker am Ende), `nachher.md` (Tracker-Schreibzugriffe, Repo unverändert).

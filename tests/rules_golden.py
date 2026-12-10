@@ -53,7 +53,7 @@ LINE_BREAKS = "\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
 # Quellen der Vertragsblöcke (wie test_contract_blocks). Ihre Blöcke werden ganz eingefroren:
 # Eine gleichmäßig in Quelle und alle Kopien eingebaute Schwächung hielt der Gleichheitstest
 # nicht auf, Einzelanker nur an ihren Sätzen (Review PR #1, 12 überlebende Mutationen).
-CONTRACT_SOURCES = ("tracker/linear.md", "docs/project-config.md", "docs/architecture.md")
+CONTRACT_SOURCES = ("tracker/linear.md", "docs/project-config.md", "docs/architecture.md", "tracker/lanes.md")
 CONTRACT_BLOCK = re.compile(r"<!-- vertrag:([a-z-]+) -->\n(.*?)<!-- /vertrag:\1 -->", re.S)
 CONTRACT_LIKE = re.compile(r"<!--\s*/?\s*vertrag:")
 

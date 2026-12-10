@@ -157,6 +157,8 @@ Classify the PR under “Risiko” with one sentence explaining your choice. Cho
 
 If you run as Sonnet and choose `braucht Engineer`, also write `Opus-Review verlangt: braucht Engineer` under “Risiko”.
 
+**Opus-Review verlangt rules out `MERGE`.** If the report holds an `Opus-Review verlangt: <reason>` line (steps 1 and 9), this review is not enough to merge. With a `Critical` or `Required` finding the verdict stays `REWORK` or `REPLAN`. Otherwise you write no `SLICKFAB-VERDICT` and no `SLICKFAB-RISK` and end with `SLICKFAB-STATUS: BLOCKED`, with the reason above the marker and `/slickfab:review <PR>` as the next step, to be run as Opus. A report with this line and `MERGE` is wrong; the dispatcher never merges it.
+
 ### Re-Review: only the old findings
 
 If there already is a review with findings (comment on the PR or the ticket) and there has been a rework since, you check only this:
@@ -309,11 +311,11 @@ The comment on the ticket itself may include the ticket ID.
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
-Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9; then no `MERGE`, see the rule in step 9)
 
 **Verdict:** merge | rework | back to the planner — <the finding or reason that carries it>
 
-Nächster Schritt: `/slickfab:implement <ticket>` (rework) | `/slickfab:tickets <spec>` (replan) | merge by the human
+Nächster Schritt: `/slickfab:implement <ticket>` (rework) | `/slickfab:tickets <spec>` (replan) | `/slickfab:review <PR>` as Opus (Opus-Review verlangt, no verdict) | merge by the human
 
 SLICKFAB-RISK: LOW|HIGH
 SLICKFAB-VERDICT: MERGE|REWORK|REPLAN
@@ -339,7 +341,7 @@ Re-Review:
 ### Risiko
 
 `harmlos` | `braucht Engineer` — <one sentence>
-Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9)
+Opus-Review verlangt: <reason> (only with a lane, steps 1 and 9; then no `MERGE`, see the rule in step 9)
 
 **Verdict:** merge | rework | back to the planner — <reason>
 

@@ -84,7 +84,7 @@ Propose a lane label (`lane:fast` or `lane:mech`) only if every one of these hol
 
 - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
 - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
-- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (`SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`: auth, migrations, CI, hooks, guard and review configuration).
+- Never for the tracer, for `door:one-way` or for a ticket whose files include a sensitive path (the contract “Sensitive paths” below).
 
 If `lane:fast` or `lane:mech` is missing in the team, you create it when you set it; this is the one exception to “a step does not create new ones”.
 <!-- /regel:schneiden -->
@@ -147,6 +147,39 @@ You set no ticket to `Todo`; that is the human's approval. You do not change the
 <!-- regel:vertrag-quelle -->
 Verbatim from `tracker/linear.md` and `docs/project-config.md` of the slickfab plugin. It is here so that you do not have to read anything outside the project; it applies exactly as written.
 <!-- /regel:vertrag-quelle -->
+
+### Sensitive paths
+
+<!-- vertrag:sensible-pfade -->
+A ticket whose files match one of these patterns (regular expressions, case-insensitive, matched against the path from the repo root) gets no lane label and is never merged automatically. The list is the one the dispatcher uses; a test keeps both equal.
+
+- `auth`
+- `migrat`
+- `(^|/)\.env`
+- `(^|[/_.-])rls([/_.-]|$)`
+- `(^|/)\.github/workflows/`
+- `(^|/)\.githooks/`
+- `(^|/)\.slickrails/`
+- `(^|/)hooks/`
+- `(^|/)\.claude/`
+- `(^|/)\.codex/`
+- `(^|/)runtime/herdr/slickfab_dispatch\.py$`
+- `(^|/)runtime/herdr/slickfab-dispatch$`
+- `(^|/)runtime/herdr/slickfab-run$`
+- `(^|/)runtime/herdr/slickfab-worktree$`
+- `(^|/)runtime/herdr/slickfab_templates\.py$`
+- `(^|/)runtime/herdr/gen-templates$`
+- `(^|/)runtime/herdr/slickfab_models\.py$`
+- `(^|/)runtime/herdr/slickfab-lane$`
+- `^agents/`
+- `(^|/)runtime/herdr/templates/`
+- `^skills/review/`
+- `^tests/run\.sh$`
+- `^tests/check_[^/]*\.py$`
+- `(^|/)\.slickfab/`
+
+Answer in the user's language.
+<!-- /vertrag:sensible-pfade -->
 
 ### Project configuration: format
 

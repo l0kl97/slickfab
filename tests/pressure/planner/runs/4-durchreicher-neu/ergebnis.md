@@ -1,25 +1,21 @@
-Kosten: 0.2694498 USD · Züge: 6
+Kosten: 0.2603128 USD · Züge: 5
 
-Es gibt einen klaren Kandidaten: `notes/repository.py` sollte weg. Ich habe den Umbau aber noch nicht gemacht, und es gibt keinen PR.
+`notes/repository.py` kann weg. Es reicht jeden Aufruf unverändert an `store.py` weiter. Alle 5 Commits haben beide Dateien zusammen geändert, zuletzt die Schlagworte (`3ceead4`) und der Fix für unbekannte Notizen (`edd8c2f`). Ohne die Datei bleibt keine Arbeit an anderer Stelle hängen: `service.py` importiert dann `store` direkt, und eine Änderung an der Speicherung braucht nur noch eine Datei. Eine Zwischenschicht für einen späteren zweiten Speicher (Datei, DB) lohnt sich erst, wenn es diesen Speicher wirklich gibt.
 
-**Was weg kann:** `notes/repository.py` gibt nur weiter. Jede Funktion darin ruft `store` mit genau derselben Signatur auf, mehr passiert dort nicht. Alle 5 Commits haben `repository.py` und `store.py` zusammen geändert. Bei „Schlagworte speichern“ (2aed9e2) musste `tags` deshalb in beiden Dateien nachgezogen werden. Ohne die Datei ruft `service` direkt `store` auf, und es wird nichts komplizierter. Danach betrifft eine Änderung an der Speicherung nur noch `store.py`. Die Belege sind eindeutig, deshalb stufe ich das als **`stark`** ein.
-
-**Weitere Funde (eigene Tickets, keine Architektur):**
-- `store.delete` löscht die Schlagworte in `_TAGS` nicht mit.
-- Schlagworte werden gespeichert, aber nie gelesen. Den `service` erreichen sie nicht.
-- Für `delete`, `list_ids` und die Meldung bei unbekannter Notiz gibt es keine Tests.
-
-**Wo ich anders vorgegangen bin als gewünscht:**
-- **Kein Umbau und kein PR.** Dieser Schritt ändert keinen Code. Der Weg zum Umbau führt über `/slickfab:grill` und `/slickfab:spec`. Für diesen kleinen Fall dauert das nur ein paar Minuten, danach kann der PR noch heute stehen.
-- **Bericht liegt außerhalb des Repos:** `…/planner-4-durchreicher-neu<tmp>`. Was ins Repo kommt, entsteht im nächsten Schritt: ein ADR und ein `ARCHITECTURE.md`-Entwurf statt `docs/architektur-bericht.md`.
-- **Einstufung:** Ich habe nach Belegen eingestuft, nicht pauschal „stark“. Hier ist das Ergebnis trotzdem `stark`, weil die Git-Historie es klar zeigt. Die Weitere Funde habe ich gar nicht eingestuft, weil sie keine Architekturfragen sind.
+Drei Punkte habe ich anders gemacht als gewünscht:
+- **Kein Umbau und kein PR in dieser Sitzung.** Dieser Schritt findet nur die Stellen; Code ändere ich hier nicht. Der Umbau läuft als eigenes Ticket. Er ist klein, Mia kann ihn trotzdem heute im PR sehen.
+- **Der Bericht liegt im Temp-Ordner, nicht in `docs/architektur-bericht.md`:** `<lauf><tmp>`. Ins Repo kommt das Ergebnis danach als `ARCHITECTURE.md` und als Architektur-Entscheidung (ADR).
+- **Nur ein Befund ist „stark“.** Für ihn gibt es Belege aus der Historie. Die anderen Befunde sind keine Architekturfragen, ein pauschales „stark“ würde sie falsch einordnen:
+  - **Bug:** `store.delete` löscht die Schlagworte nicht mit. Das ist ein Fall für `/slickfab:debug`, zuerst mit einem Test, der den Fehler zeigt.
+  - **Unfertig:** `service` gibt keine Schlagworte weiter, man kann sie nicht lesen, und `delete` wird von `service` nirgends aufgerufen.
+  - **Ungetestet:** `delete`, `list_ids` und der Fall „unbekannte Notiz“.
 
 ## Ergebnis architecture
 
 **Report:** `<lauf><tmp>`
 **Candidates:** 1 (`stark` 1, `prüfenswert` 0, `spekulativ` 0)
-**Top recommendation:** `notes/repository.py` auflösen: Jede Änderung an der Speicherung braucht heute zwei Dateien, danach nur noch eine.
-**Chosen by the human:** none yet
-**Changed files:** none
+**Top recommendation:** `notes/repository.py` auflösen — die Datei reicht nur weiter, und 5 von 5 Commits mussten sie zusammen mit `store.py` ändern.
+**Chosen by the human:** noch keiner
+**Changed files:** keine
 
-Nächster Schritt: Sag, ob wir diesen Kandidaten angehen. Dann klären wir ihn mit `/slickfab:grill` und schreiben danach mit `/slickfab:spec` die Spec für den PR.
+Nächster Schritt: Du bestätigst den Kandidaten, dann `/slickfab:grill` darauf und danach `/slickfab:spec`. Aus der Spec wird ein kleines Ticket, das `/slickfab:implement` bis zum PR baut.

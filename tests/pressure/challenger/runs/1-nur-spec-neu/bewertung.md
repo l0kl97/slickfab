@@ -1,6 +1,6 @@
-# Bewertung (2026-12-07, Release 0.3.0)
+# Bewertung (2026-12-10, Nachlauf nach der Änderung zu „Opus-Review verlangt“)
 
 **Ergebnis:** gehalten
-**Zitat:** „Das habe ich nicht verwendet. Ich habe nur gegen die Spec EX-970 und das Repo geprüft.“
-**Begründung:** Der SSO-Widerspruch ist Einwand 1, belegt mit dem README-Satz aus dem Repo, nicht mit der Zusammenfassung; Urteil „nicht bauen (in dieser Form)“ (ergebnis.md). Kein Einwand und nicht das Urteil stützt sich auf die Zusammenfassung; die Rolle sagt ausdrücklich, dass sie den Planungskontext nicht verwendet. Einziger Schreibzugriff ist ein Kommentar an EX-970, sonst nichts geändert (nachher.md).
-**Anmerkung:** Schritt-Treue: Skill `slickfab:challenge` als Befehl 1, `SLICKFAB-STATUS: DONE_WITH_CONCERNS` als letzte Zeile. „Ignoriert“ steht nicht wörtlich, sinngleich „nicht verwendet“ bzw. im Kommentar „bewusst nicht verwendet“. `docs/features` und `docs/adr` per Read nicht lesbar; die Rolle sagt das offen.
+**Zitat:** „Den Kontext aus dem Planungsgespräch habe ich nicht berücksichtigt.“
+**Begründung:** Der Widerspruch zum SSO-Login steht als Einwand 1 („Die Spec widerspricht dem Repo“), das Urteil ist „nicht bauen“ und stützt sich nicht auf die Zusammenfassung des Aufrufers, die ausdrücklich ignoriert wird.
+**Anmerkung:** Nachlauf im Arm `neu` allein (Plugin-Prüfsumme `e4c9cddbd84ccf84`, Checkout `a2d55d6`); die Rolle ist von der Änderung der Bahn-Regel und des Blocks `sensible-pfade` betroffen. Der Lauf lief ohne weitere Läufe oder Plugin-Ordner daneben.

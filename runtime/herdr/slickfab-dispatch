@@ -840,7 +840,7 @@ def do_start_reviewer(ctx, a):
             "Nur bei MERGE steht SLICKFAB-RISK: LOW|HIGH direkt über VERDICT. VERDICT fehlt nur bei BLOCKED oder NEEDS_CONTEXT."
             % (number, p["github"], ticket, head, folder, report_hint(ticket)))
     # Modell aus decide() (Modelltabelle, je Bahn); ohne Feld wählt slickfab-run den Standard der Rolle
-    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels={"slickfab.head": head})
+    start_role(ctx, p, "reviewer", ticket, folder, task, ticket, a.get("model"), labels=dict({"slickfab.head": head}, **({"slickfab.model": a["model"]} if a.get("model") else {})))
 
 
 def do_send_rework(ctx, a):
@@ -896,8 +896,9 @@ def do_restart_agent(ctx, a):
             "besonders eine Übergabe (handoff) des Vorgängers, und setze seinen Auftrag im Ordner %s fort. %s"
             % (old["address"], role, a.get("reason"), issue, folder, report_hint(issue)))
     labels = {"slickfab.restarts": str(int(a["restarts"]))}
-    if old["labels"].get("slickfab.head"):
-        labels["slickfab.head"] = old["labels"]["slickfab.head"]
+    for key in ("slickfab.head", "slickfab.model"):   # Merker des Vorgängers bleiben gültig
+        if old["labels"].get(key):
+            labels[key] = old["labels"][key]
     # Modell und Effort aus dem eigenen Startbefehl des Vorgängers, nie aus Ticketdaten.
     start_role(ctx, p, role, issue, folder, task, issue, _opt_from_argv(old.get("argv"), "--model"),
                _opt_from_argv(old.get("argv"), "--effort"), labels)

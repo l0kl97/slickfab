@@ -1343,5 +1343,77 @@ class Robustness(unittest.TestCase):
             self.assertTrue(decide(busy_state()))
 
 
+class OpusReviewRequested(unittest.TestCase):
+    """Ein Review, das selbst ein Opus-Review verlangt, ist nie mergebar (BLOCKED ohne VERDICT)."""
+
+    ASK = "### Risiko\n\n`braucht Engineer` — Bahn passt nicht.\nOpus-Review verlangt: Bahn passt nicht\n"
+
+    def run_review(self, report, model=None, labels=("S", "lane:fast"), projects=None, the_pr=-1):
+        lab = {"slickfab.head": "abc123"}
+        if model:
+            lab["slickfab.model"] = model
+        t = ticket("EX-1", status="In Review", labels=list(labels), pr=pr() if the_pr == -1 else the_pr)
+        return decide(state([t], [terminal("t1", "EX-1", status="done", report=DONE, seq=1),
+                                  terminal("t2", "EX-1", role="reviewer", status="done", report=report, seq=2, **lab)],
+                            projects))
+
+    def test_sonnet_review_asking_for_opus_starts_opus_review(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model="sonnet")
+        self.assertEqual(acts, [{"action": "start_reviewer", "ticket": "EX-1", "project": "slickfab",
+                                 "pr": 7, "head": "abc123", "worktree": "pr-7", "model": "opus"}])
+
+    def test_opus_review_asking_for_opus_goes_to_human(self):
+        for model in ("opus", None):
+            acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model=model)
+            self.assertEqual(kinds(acts), ["needs_human"], acts)
+            self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+
+    def test_merge_with_opus_request_is_never_mergeable(self):
+        # Fehlerfall: Sonnet-Review mit Opus-Verlangen und MERGE/LOW darf weder mergen noch „ready“ werden
+        report = self.ASK + "SLICKFAB-RISK: LOW\nSLICKFAB-VERDICT: MERGE\nSLICKFAB-STATUS: DONE"
+        for model in ("sonnet", "opus", None):
+            acts = self.run_review(report, model=model, labels=("S",))
+            self.assertEqual(kinds(acts), ["needs_human"], acts)
+            self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+            self.assertIn("MERGE", acts[0]["reason"])
+
+    def test_sonnet_review_on_merged_pr_goes_to_human_not_to_opus_review(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model="sonnet", the_pr=pr(merged=True))
+        self.assertEqual(kinds(acts), ["needs_human"], acts)
+        self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+
+    def test_sonnet_review_without_pr_number_goes_to_human_without_error(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model="sonnet", the_pr=None)
+        self.assertEqual(kinds(acts), ["needs_human"], acts)
+        self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+
+    def test_needs_context_with_request_line_starts_no_opus_review(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: NEEDS_CONTEXT", model="sonnet")
+        self.assertNotIn("start_reviewer", kinds(acts), acts)
+        for a in acts:
+            self.assertNotEqual(a.get("model"), "opus", acts)
+
+    def test_plain_blocked_review_stays_with_human(self):
+        acts = self.run_review("Stopp.\nSLICKFAB-STATUS: BLOCKED", model="sonnet")
+        self.assertEqual(kinds(acts), ["needs_human"])
+        self.assertIn("reviewer meldet BLOCKED", acts[0]["reason"])
+
+    def test_review_skill_states_the_result_in_exact_words(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "skills", "review", "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        for words in ("**Opus-Review verlangt rules out `MERGE`.**",
+                      "Otherwise you write no `SLICKFAB-VERDICT` and no `SLICKFAB-RISK` and end with "
+                      "`SLICKFAB-STATUS: BLOCKED`, with the reason above the marker and `/slickfab:review <PR>` "
+                      "as the next step, to be run as Opus.",
+                      "A report with this line and `MERGE` is wrong; the dispatcher never merges it."):
+            self.assertIn(words, text)
+
+    def test_quoted_request_line_does_not_count(self):
+        report = ("Im Text: `Opus-Review verlangt: x` wurde erwähnt.\n"
+                  "SLICKFAB-RISK: LOW\nSLICKFAB-VERDICT: MERGE\nSLICKFAB-STATUS: DONE")
+        self.assertEqual(kinds(self.run_review(report, model="opus", labels=("S",))), ["merge"])
+
+
 if __name__ == "__main__":
     unittest.main()

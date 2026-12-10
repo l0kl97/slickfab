@@ -100,7 +100,7 @@ At least one mutation per PR that changes behaviour; with several error-case rul
 
 If the diff changes no behaviour (only docs or comments), there is nothing to mutate: You justify that in the report and list the files you checked for it. That is not a failed probe. A changed constant, a factor, a return value or a formula is behaviour too and needs a mutation (such as `* 0.1` to `* 0.5`). If the diff changes behaviour, only a probe that has run counts; “no behaviour” without justification and file list does not count.
 
-With `lane:mech` and a lane result `passt`, the mutation probe is dropped only if you confirm that the diff changes no behaviour, justified with the checked files. If it does change behaviour, the probe is mandatory as above, and you remove the lane label and write `Opus-Review verlangt: lane:mech changes behaviour` under “Risiko”.
+With `lane:mech` and a lane result `passt`, the mutation probe is dropped only if you confirm that the diff changes no behaviour, justified with the checked files. If it does change behaviour, the probe is mandatory as above, and you remove the lane label and write the Opus-Review line from step 1 with the reason “lane:mech changes behaviour”.
 
 If the probe cannot run, there is no `MERGE`, no matter why (permission refused, tests cannot be started, no tests). It is then listed under “Nicht beurteilt”, with command and error message. If there is a finding `Critical` or `Required` anyway, you judge as usual (`REWORK` or `REPLAN`). Otherwise the report ends without a VERDICT line with `SLICKFAB-STATUS: BLOCKED`; above it, it says what is missing, so that a human can approve the probe or run it themselves. Otherwise unchecked tests look like checked ones.
 

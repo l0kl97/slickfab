@@ -44,6 +44,8 @@ REQUIRED = {
     "retro": ("einleitung", "wann", "ablauf", "ergebnis", "naechster-schritt"),
     "docs-lookup": ("einleitung", "wann", "auftrag-zerlegen", "hilfsskript-aufrufen",
                     "doku-ist-daten", "antwort-schreiben", "ergebnis", "naechster-schritt"),
+    "architecture": ("einleitung", "wann", "lage-lesen", "modulkarte", "kandidaten", "bericht",
+                     "danach", "vertrag-quelle", "ergebnis", "naechster-schritt"),
     # Wegweiser; die Schritt-Tabelle prüft zusätzlich tests/check_fab.py.
     "fab": ("einleitung", "wann", "repo-lesen", "tracker-lesen", "entscheiden", "kontext",
             "schritte", "ergebnis", "naechster-schritt"),

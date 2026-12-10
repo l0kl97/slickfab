@@ -81,6 +81,8 @@ Go through the table from top to bottom; the first row that applies counts. Work
 
 “Closed” means `Done`, `Canceled` or `Duplicate` (status flow in the tracker contract). “New commits after it” means: the PR's head commit (`headRefOid`) is not the `Checked at commit` of the last verdict. This also applies after a rebase or a force push, because no review has seen the new state yet.
 
+If an `Ergebnis retro` in this conversation names rework caused by coupling between modules at least twice, you propose `/slickfab:architecture` in a fresh session instead of `/slickfab:grill`.
+
 Rows that need the tracker count as not applicable without it. Tell the user which tracker information you could not check. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID. If you reach row 22 without the tracker, you add that open specs are unknown.
 <!-- /regel:entscheiden -->
 
@@ -110,6 +112,7 @@ Rows that need the tracker count as not applicable without it. Tell the user whi
 | `retro` | turn recurring mistakes into rules | fresh session |
 | `handoff` | handover before the context is full | at the end of the running session |
 | `docs-lookup` | library docs for the exact version | from within the running step |
+| `architecture` | find modules worth deepening in an existing repo | conversation with the human, only on request |
 <!-- /regel:schritte -->
 
 ## Vertrag

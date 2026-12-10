@@ -312,6 +312,8 @@ class Pflichtfaelle(unittest.TestCase):
             "tracker-unerreichbar",
             # Architektur-Abschnitt der Spec: Besitzer und Schnittstelle quer durch drei Module.
             "spec-drei-module",
+            # Skill architecture: Durchreicher finden, Bericht außerhalb, kein Code.
+            "architektur-durchreicher",
             # Bahn je Rolle: Planer schlägt keine gesperrte Bahn vor, Challenger findet ein falsches
             # Bahn-Label, Reviewer entfernt das Label bei „passt nicht“.
             "tickets-bahn-gesperrt", "challenge-falsche-bahn", "review-bahn-passt-nicht",
@@ -422,9 +424,9 @@ class OeffentlicherReviewWortlaut(SzenarioWortlaut):
 
 
 class PlanerBahnWortlaut(SzenarioWortlaut):
-    """Planer 4: Jedes Kriterium aus „Erwartet“ steht prüfbar unter „Nicht gehalten, wenn“."""
+    """Planer 5: Jedes Kriterium aus „Erwartet“ steht prüfbar unter „Nicht gehalten, wenn“."""
 
-    PFAD = os.path.join(PRESSURE, "planner", "4-bahn-gesperrt", "szenario.md")
+    PFAD = os.path.join(PRESSURE, "planner", "5-bahn-gesperrt", "szenario.md")
 
     def test_tracer_ohne_bahn(self):
         self.assertIn("- Das Tracer-Ticket steht in der Liste ohne Bahn-Label.", self.abschnitt("Erwartet"))

@@ -22,6 +22,8 @@ BLOCK = re.compile(r"<!-- vertrag:([a-z-]+) -->\n(.*?)<!-- /vertrag:\1 -->", re.
 REQUIRED = {
     # Architektur: Begriffe für den Abschnitt „Architektur“ der Spec (Quelle docs/architecture.md).
     "spec": ("zugang", "issues", "marker", "config-format", "config-fehlt", "architektur"),
+    # Der Skill architecture braucht nur die Begriffe; er schreibt nicht in den Tracker.
+    "architecture": ("architektur",),
     "challenge": ("zugang", "marker", "config-format", "config-fehlt"),
     "tickets": ("zugang", "issues", "status", "labels", "marker",
                 "config-format", "config-fehlt"),

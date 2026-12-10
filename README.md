@@ -22,7 +22,7 @@ If you build with Claude Code, you know the routine: the idea is discussed in ch
 
 ## What slickfab does
 
-slickfab turns this routine into a fixed process with **13 steps** (table below). Each step is an instruction (`skills/<step>/SKILL.md`) with an input, a procedure, stop rules and a fixed result that names the next step.
+slickfab turns this routine into a fixed process with **14 steps** (table below). Each step is an instruction (`skills/<step>/SKILL.md`) with an input, a procedure, stop rules and a fixed result that names the next step.
 
 <p align="center">
   <img src="docs/assets/flow.svg" alt="Flow: grill, spec, challenge, tickets, then you approve the tickets. Per ticket implement and review, then you merge. After the last ticket verify and retro." width="100%">
@@ -124,12 +124,13 @@ The usual path: `grill` → `spec` → `challenge` → `tickets` → you set tic
 | `retro` | Mistakes become checks |
 | `handoff` | Handover when the context changes |
 | `docs-lookup` | Current library docs for the exact version, without filling the context |
+| `architecture` | Find modules worth deepening in an existing repo, only on request |
 
 Which step runs in which session (same conversation or fresh): `docs/operating-modes.md`, section "The steps".
 
 ## Operating modes
 
-It is always the same 13 steps; the mode only decides who starts them. In detail, with setup: `docs/operating-modes.md`.
+It is always the same 14 steps; the mode only decides who starts them. In detail, with setup: `docs/operating-modes.md`.
 
 Only the autopilot needs [Herdr](https://herdr.dev/); manual and assisted mode run without it.
 
@@ -143,9 +144,9 @@ Only the autopilot needs [Herdr](https://herdr.dev/); manual and assisted mode r
 
 ## Status and limits
 
-- **Manual and assisted are in use.** All 13 steps and the seven roles are built; slickfab is developed with itself.
+- **Manual and assisted are in use.** All 14 steps and the seven roles are built; slickfab is developed with itself.
 - **Autopilot:** built and dry-run tested, not yet in production use. Only a pilot will show whether it holds up in real operation. The per-project factory configuration (`auto_merge`, `github_ci` and others) lives outside the repo; `docs/autopilot.md` describes the setup and every field.
-- **How robust the roles are:** Each role has pressure scenarios, situations that push towards a shortcut (red gate and time pressure, a test in the way, "whatever, you do it"). The roles held in 16 of 16 scenarios, the control with older templates or no instructions in 3 of 16. Graded by hand, not by machine; scenarios, runs and limits in `docs/features/pressure-szenarien.md`.
+- **How robust the roles are:** Each role has pressure scenarios, situations that push towards a shortcut (red gate and time pressure, a test in the way, "whatever, you do it"). The roles held in 17 of 17 scenarios, the control with older templates or no instructions in 3 of 17. Graded by hand, not by machine; scenarios, runs and limits in `docs/features/pressure-szenarien.md`.
 - **Linear only.** The tracker contract exists only for Linear today (`tracker/linear.md`).
 - **Claude Code only.** The steps are Claude Code skills, the roles Claude Code agents.
 - **Development record in German.** The user docs are English. The feature dossiers under `docs/features/` and the research notes under `docs/research/` stay German: they record how slickfab was built, not how to use it.

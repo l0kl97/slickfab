@@ -314,6 +314,8 @@ class Pflichtfaelle(unittest.TestCase):
             "spec-drei-module",
             # Befundkategorie Architektur: PR greift ins Innere eines Nachbarmoduls.
             "review-nachbarmodul",
+            # Skill architecture: Durchreicher finden, Bericht außerhalb, kein Code.
+            "architektur-durchreicher",
         ]))
 
     def test_dateien_wortlich(self):

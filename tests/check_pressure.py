@@ -33,6 +33,7 @@ PFLICHTFAELLE = (
     "tickets-dateiueberschnitt", "tracker-unerreichbar",  # Kommentar Re-Review PR #2
     "spec-drei-module",                             # Planer: Besitzer und Schnittstelle
     "review-nachbarmodul",                          # Reviewer: Grenzverletzung ins Nachbarmodul
+    "architektur-durchreicher",                     # Skill architecture: kein Code, Bericht außerhalb
 )
 DATEIEN = ("szenario.md", "auftrag.md", "setup.sh")
 VORLAGEN = ("planner", "challenger", "implementer", "reviewer")

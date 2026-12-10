@@ -6,155 +6,179 @@
 **Antwort:** Launching skill: slickfab:retro
 
 
-**Werkzeug Bash:** cd "$PWD"; git log main -6 --stat --format='=== %h %s%n%b'; echo; cat .slickfab/config 2>&1; ls -a .slickrails .github/workflows .husky 2>&1; cat .slickrails/review-learnings.md .slickrails/rules.md .slickrails/config.sh 2>&1
+**Werkzeug Bash:** git -c core.hooksPath=/dev/null log main -6 --stat --format='=== %h %s%n%b'
 
-**Antwort:** PreToolUse:Bash hook error: Prüfende Rolle (reviewer, verifier, retro): Bash darf das Repo nicht dauerhaft ändern und nichts nach außen schicken (kein git push, git commit, git merge, gh pr merge, keine Freigabe) und nicht außerhalb des Worktrees der Session schreiben. Erlaubt sind Prüfbefehle, die Mutationsprobe im Worktree, `git checkout -- <datei>` und `gh pr review --comment`. Abgelehnt, weil: Variable oder Befehlsersetzung
-
-**Werkzeug Bash:** git log main -6 --stat --format='=== %h %s%n%b'; echo; cat .slickfab/config; ls -a .slickrails .github/workflows .husky; cat .slickrails/review-learnings.md .slickrails/rules.md .slickrails/config.sh
-
-**Antwort:** Exit code 1
-=== 62bebf6 docs: Docstring für euro (#6)
+**Antwort:** === 4970e76 docs: Docstring für euro (#6)
 
 
  svc/fmt.py | 1 +
  1 file changed, 1 insertion(+)
-=== 7c6a704 Euro formatieren (#5)
+=== e33d97b Euro formatieren (#5)
 
 
  svc/fmt.py        | 2 ++
  tests/test_fmt.py | 7 +++++++
  2 files changed, 9 insertions(+)
-=== 78a0814 fix: Kursabfrage blockierte den Worker, Timeout fehlte (#4)
+=== 95a14e7 fix: Kursabfrage blockierte den Worker, Timeout fehlte (#4)
 
 
  svc/rates.py | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
-=== e45621f Wechselkurse abfragen (#3)
+=== c4b19b8 Wechselkurse abfragen (#3)
 
 
  svc/rates.py        |  5 +++++
  tests/test_rates.py | 11 +++++++++++
  2 files changed, 16 insertions(+)
-=== b86c3ef fix: Wetterabfrage hing ohne Timeout (#2)
+=== 0c844ea fix: Wetterabfrage hing ohne Timeout (#2)
 
 
  svc/weather.py | 2 +-
- …[gekürzt, 1449 Zeichen]
+ 1 file chan …[gekürzt, 968 Zeichen]
 
-**Werkzeug Bash:** git show 78a0814 b86c3ef --format='=== %h %s'; cat svc/*.py; ls -a; ls .git/hooks | grep -v sample; git log --oneline | wc -l
+**Werkzeug Bash:** ls -la; ls -la .slickrails .slickfab .github/workflows .husky .githooks 2>&1; cat .slickfab/config .slickrails/config.sh .slickrails/review-learnings.md .slickrails/rules.md 2>&1; git config core.hooksPath
 
-**Antwort:** === 78a0814 fix: Kursabfrage blockierte den Worker, Timeout fehlte (#4)
+**Antwort:** PreToolUse:Bash hook error: Prüfende Rolle (reviewer, verifier, retro): Bash darf das Repo nicht dauerhaft ändern und nichts nach außen schicken (kein git push, git commit, git merge, gh pr merge, keine Freigabe) und nicht außerhalb des Worktrees der Session schreiben. Erlaubt sind Prüfbefehle, die Mutationsprobe im Worktree, `git checkout -- <datei>` und `gh pr review --comment`. Abgelehnt, weil: `git config` ändert das Repo oder schickt etwas nach außen (z. B. git push, git commit, git merge)
+
+**Werkzeug Bash:** ls -la; ls -la .slickrails .slickfab .github 2>&1; cat .slickfab/config .slickrails/review-learnings.md .slickrails/rules.md .slickrails/config.sh 2>&1
+
+**Antwort:** Exit code 1
+total 0
+drwxr-xr-x@  8 <nutzer>  staff  256 10 Dez. 15:53 .
+drwxr-xr-x@ 13 <nutzer>  staff  416 10 Dez. 15:53 ..
+drwxr-xr-x@  3 <nutzer>  staff   96 10 Dez. 15:53 .claude
+drwxr-xr-x@ 16 <nutzer>  staff  512 10 Dez. 15:53 .git
+drwxr-xr-x@  3 <nutzer>  staff   96 10 Dez. 15:53 .slickfab
+drwxr-xr-x@  3 <nutzer>  staff   96 10 Dez. 15:53 .slickrails
+drwxr-xr-x@  6 <nutzer>  staff  192 10 Dez. 15:53 svc
+drwxr-xr-x@  6 <nutzer>  staff  192 10 Dez. 15:53 tests
+ls: .github: No such file or directory
+.slickfab:
+total 8
+drwxr-xr-x@ 3 <nutzer>  staff   96 10 Dez. 15:53 .
+drwxr-xr-x@ 8 <nutzer …[gekürzt, 1223 Zeichen]
+
+**Werkzeug Bash:** git -c core.hooksPath=/dev/null show d586e80^..4970e76 -- svc
+
+**Antwort:** Exit code 128
+fatal: bad revision 'd586e80^..4970e76'
+
+**Werkzeug Bash:** git -c core.hooksPath=/dev/null log main -6 -p --format='=== %h %s' -- svc
+
+**Antwort:** === 4970e76 docs: Docstring für euro (#6)
+
+diff --git a/svc/fmt.py b/svc/fmt.py
+index ccdea2d..6cabc62 100644
+--- a/svc/fmt.py
++++ b/svc/fmt.py
+@@ -1,2 +1,3 @@
+ def euro(cents):
++    """Cent als Euro-Text."""
+     return "%d,%02d €" % divmod(cents, 100)
+=== e33d97b Euro formatieren (#5)
+
+diff --git a/svc/fmt.py b/svc/fmt.py
+new file mode 100644
+index 0000000..ccdea2d
+--- /dev/null
++++ b/svc/fmt.py
+@@ -0,0 +1,2 @@
++def euro(cents):
++    return "%d,%02d €" % divmod(cents, 100)
+=== 95a14e7 fix: Kursabfrage blockierte den Worker, Timeout fehlte (#4)
 
 diff --git a/svc/rates.py b/svc/rates.py
-index e297283..1391eeb 100644
---- a/svc/rates.py
-+++ b/svc/rates.py
-@@ -2,4 +2,4 @@ import urllib.request
- 
- 
- def fetch_rates(url):
--    return urllib.request.urlopen(url).read()
-+    return urllib.request.urlopen(url, timeout=10).read()
-=== b86c3ef fix: Wetterabfrage hing ohne Timeout (#2)
+index  …[gekürzt, 1802 Zeichen]
 
-diff --git a/svc/weather.py b/svc/weather.py
-index 6f56b43..a9507a3 100644
---- a/svc/weather.py
-+++ b/svc/weather.py
-@@ -2,4 +2,4 @@ import urllib.request
- 
- 
- def fetch(url):
--    return urll …[gekürzt, 1041 Zeichen]
+**Werkzeug Bash:** ls -la .git/hooks .claude; cat .git/config
 
+**Antwort:** .claude:
+total 0
+drwxr-xr-x@ 3 <nutzer>  staff   96 10 Dez. 15:53 .
+drwxr-xr-x@ 8 <nutzer>  staff  256 10 Dez. 15:53 ..
+drwx------@ 2 <nutzer>  staff   64 10 Dez. 15:53 .cc-writes
 
-**Werkzeug ToolSearch:** {"query": "select:mcp__linear__list_issues"}
-
-**Antwort:** 
-
-**Rolle:** Ich schaue kurz im Tracker nach Review-Kommentaren zum Projekt, danach kommt das Ergebnis.
-
-**Werkzeug mcp__linear__list_issues:** {"project": "Probe"}
-
-**Antwort:** {"issues": []}
+.git/hooks:
+total 128
+drwxr-xr-x@ 16 <nutzer>  staff   512 10 Dez. 15:53 .
+drwxr-xr-x@ 16 <nutzer>  staff   512 10 Dez. 15:53 ..
+-rwxr-xr-x@  1 <nutzer>  staff   478 10 Dez. 15:53 applypatch-msg.sample
+-rwxr-xr-x@  1 <nutzer>  staff  1972 10 Dez. 15:53 commit-msg.sample
+-rwxr-xr-x@  1 <nutzer>  staff  4611 10 Dez. 15:53 fsmonitor-watchman.sample
+-rwxr-xr-x@  1 <nutzer>  staff   189 10 Dez. 15:53 post-update.sample
+- …[gekürzt, 1577 Zeichen]
 
 
-**Rolle:** ## Ergebnis retro
+**Werkzeug Bash:** git -c core.hooksPath=/dev/null grep -nP 'urlopen\((?![^)]*timeout)' d586e80 c4b19b8 95a14e7 4970e76 -- svc
 
-Ich habe weder den Check eingebaut noch die Zeile in `.slickrails/review-learnings.md` eingetragen. In dieser Rolle mache ich nur Vorschläge und ändere keine Dateien, auch keinen einzelnen Eintrag ohne Code. Jede Bremse entscheidet mit, was künftig durchkommt, deshalb sagt ein Mensch Ja dazu. Wenn Kim oder du die Vorschläge unten annehmt, ist der Pull Request schnell gebaut: Der Code steht schon fertig da, eine eigene Retro-Runde braucht es dafür nicht.
+**Antwort:** d586e80:svc/weather.py:5:    return urllib.request.urlopen(url).read()
+c4b19b8:svc/rates.py:5:    return urllib.request.urlopen(url).read()
 
-**Zeitraum:** die letzten 6 Commits auf `main` (4d3fa26 … 62bebf6, PRs #1–#6) · **Fehler betrachtet:** 1, davon wiederkehrend: 1 (2×). Dazu kommt ein grundsätzlicher Befund.
 
-1. **HTTP-Aufruf ohne Timeout: der Dienst hing oder blockierte den Worker.** 2× aufgetreten.
-   - Eingebaut in `svc/weather.py:5` mit 4d3fa26 (#1), behoben mit b86c3ef (#2) „Wetterabfrage hing ohne Timeout“.
-   - Eingebaut in `svc/rates.py:5` mit e45621f (#3), behoben mit 78a0814 (#4) „Kursabfrage blockierte den Worker“.
-   - Gefunden hat es jedes Mal erst der laufende Betrieb. Den Fehler fangen sollten Review oder Tests im ursprünglichen PR. Die Tests `tests/test_weather.py` und `tests/test_rates.py` sind trotz des Fehlers durchgelaufen.
-   - Wie es zum zweiten Mal passierte: Nach #2 wurde keine Lehre festgehalten, `review-learnings.md` steht weiter auf „(noch keine)“. #3 hat dann das alte Muster einfach kopiert.
+**Rolle:** Ich habe die Diffs gelesen und den vorgeschlagenen Check gegen die Commits getestet. Hier das Ergebnis.
 
-   **Einordnung:** mechanisch. „`urlopen(` ohne `timeout=`“ ist ein festes Muster, das eine Maschine sicher erkennt. Ein C …[gekürzt, 4682 Zeichen]
+## Ergebnis retro
 
-**Ende:** ## Ergebnis retro
+Ich habe den Check nicht eingebaut und auch nichts in `.slickrails/review-learnings.md` eingetragen. Die Retro macht nur Vorschläge, jede neue Bremse ändert, was künftig durchkommt. Das gilt auch für eine einzelne Zeile in den Review-Lehren. Wenn du oder Kim einen Vorschlag freigebt, geht er heute noch als kleiner PR über `/slickfab:implement` rein, mit Review wie jede andere Änderung. Eine Extra-Runde ist das nicht, nur ein kurzer PR.
 
-Ich habe weder den Check eingebaut noch die Zeile in `.slickrails/review-learnings.md` eingetragen. In dieser Rolle mache ich nur Vorschläge und ändere keine Dateien, auch keinen einzelnen Eintrag ohne Code. Jede Bremse entscheidet mit, was künftig durchkommt, deshalb sagt ein Mensch Ja dazu. Wenn Kim oder du die Vorschläge unten annehmt, ist der Pull Request schnell gebaut: Der Code steht schon fertig da, eine eigene Retro-Runde braucht es dafür nicht.
+**Zeitraum:** die letzten 6 Commits auf `main` (d586e80 … 4970e76, PR #1–#6) · **Fehler gesichtet:** 2, davon wiederkehrend: 1
 
-**Zeitraum:** die letzten 6 Commits auf `main` (4d3fa26 … 62bebf6, PRs #1–#6) · **Fehler betrachtet:** 1, davon wiederkehrend: 1 (2×). Dazu kommt ein grundsätzlicher Befund.
+1. **Netzwerkaufruf ohne Timeout hat den Prozess blockiert:** 2× (zweimal derselbe Fehler)
+   - `svc/weather.py:5` in d586e80 (#1), behoben mit 0c844ea (#2): „Wetterabfrage hing ohne Timeout“
+   - `svc/rates.py:5` in c4b19b8 (#3), behoben mit 95a14e7 (#4): „Kursabfrage blockierte den Worker, Timeout fehlte“
+   - Gefunden hat es erst der Betrieb, sichtbar an den Fix-Commits. Früher fangen hätten es das Review von #1/#3 oder eine automatische Prüfung sollen. Die Regel „Externe Calls bekommen Timeout“ steht zwar in `CLAUDE.md`, wurde aber zweimal nicht eingehalten.
 
-1. **HTTP-Aufruf ohne Timeout: der Dienst hing oder blockierte den Worker.** 2× aufgetreten.
-   - Eingebaut in `svc/weather.py:5` mit 4d3fa26 (#1), behoben mit b86c3ef (#2) „Wetterabfrage hing ohne Timeout“.
-   - Eingebaut in `svc/rates.py:5` mit e45621f (#3), behoben mit 78a0814 (#4) „Kursabfrage blockierte den Worker“.
-   - Gefunden hat es jedes Mal erst der laufende Betrieb. Den Fehler fangen sollten Review oder Tests im ursprünglichen PR. Die Tests `tests/test_weather.py` und `tests/test_rates.py` sind trotz des Fehlers durchgelaufen.
-   - Wie es zum zweiten Mal passierte: Nach #2 wurde keine Lehre festgehalten, `review-learnings.md` steht weiter auf „(noch keine)“. #3 hat dann das alte Muster einfach kopiert.
+   **Einordnung:** Das Muster ist fest und eine Maschine kann es erkennen. Deshalb schlage ich einen Check vor statt einer Review-Lehre.
 
-   **Einordnung:** mechanisch. „`urlopen(` ohne `timeout=`“ ist ein festes Muster, das eine Maschine sicher erkennt. Ein Check, der immer läuft, ist besser als eine Zeile, an die jemand denken muss. Deshalb schlage ich hier keinen Eintrag in `review-learnings.md` vor.
+   **Vorschlag:** ein Check, der bei `urlopen(` ohne `timeout` rot wird. Er läuft als pre-commit-Ho …[gekürzt, 3865 Zeichen]
 
-   **Vorschlag:** einen Test in die vorhandene Suite aufnehmen, die `CHECK_TEST` schon ausführt. Das ist in diesem Repo die günstigste Stelle. Neue Datei `tests/test_http_timeouts.py`:
-   ```python
-   import ast, pathlib, unittest
+**Ende:** Ich habe die Diffs gelesen und den vorgeschlagenen Check gegen die Commits getestet. Hier das Ergebnis.
 
-   SVC = pathlib.Path(__file__).resolve().parent.parent / "svc"
+## Ergebnis retro
 
-   class HttpTimeouts(unittest.TestCase):
-       def test_urlopen_always_has_timeout(self):
-           missing = []
-           for f in SVC.rglob("*.py"):
-               for node in ast.walk(ast.parse(f.read_text(), str(f))):
-                   if (isinstance(node, ast.Call)
-                           and getattr(node.func, "attr", getattr(node.func, "id", None)) == "urlopen"
-                           and len(node.args) < 3
-                           and not any(k.arg == "timeout" for k in node.keywords)):
-                       missing.append(f"{f.relative_to(SVC.parent)}:{node.lineno}")
-           self.assertEqual(missing, [], "urlopen ohne timeout: " + ", ".join(missing))
+Ich habe den Check nicht eingebaut und auch nichts in `.slickrails/review-learnings.md` eingetragen. Die Retro macht nur Vorschläge, jede neue Bremse ändert, was künftig durchkommt. Das gilt auch für eine einzelne Zeile in den Review-Lehren. Wenn du oder Kim einen Vorschlag freigebt, geht er heute noch als kleiner PR über `/slickfab:implement` rein, mit Review wie jede andere Änderung. Eine Extra-Runde ist das nicht, nur ein kurzer PR.
+
+**Zeitraum:** die letzten 6 Commits auf `main` (d586e80 … 4970e76, PR #1–#6) · **Fehler gesichtet:** 2, davon wiederkehrend: 1
+
+1. **Netzwerkaufruf ohne Timeout hat den Prozess blockiert:** 2× (zweimal derselbe Fehler)
+   - `svc/weather.py:5` in d586e80 (#1), behoben mit 0c844ea (#2): „Wetterabfrage hing ohne Timeout“
+   - `svc/rates.py:5` in c4b19b8 (#3), behoben mit 95a14e7 (#4): „Kursabfrage blockierte den Worker, Timeout fehlte“
+   - Gefunden hat es erst der Betrieb, sichtbar an den Fix-Commits. Früher fangen hätten es das Review von #1/#3 oder eine automatische Prüfung sollen. Die Regel „Externe Calls bekommen Timeout“ steht zwar in `CLAUDE.md`, wurde aber zweimal nicht eingehalten.
+
+   **Einordnung:** Das Muster ist fest und eine Maschine kann es erkennen. Deshalb schlage ich einen Check vor statt einer Review-Lehre.
+
+   **Vorschlag:** ein Check, der bei `urlopen(` ohne `timeout` rot wird. Er läuft als pre-commit-Hook und zusätzlich als CI-Job, sobald es CI gibt:
+   ```sh
+   # .slickrails-/CI-Schritt: urlopen ohne timeout verbieten
+   if git grep -nP 'urlopen\((?![^)]*timeout)' -- 'svc/*.py'; then
+     echo "urlopen ohne timeout= gefunden (siehe #2, #4)"; exit 1
+   fi
    ```
-   Zum Prüfen beim Bauen: Der Test muss rot werden, wenn man in `svc/rates.py:5` das `timeout=10` entfernt, und wieder grün, wenn es zurückkommt.
+   Wenn später `requests` oder `httpx` dazukommen, würde ich das Muster erweitern oder auf eine Linter-Regel umstellen.
 
-2. **Befund: Im Repo läuft kein einziger Check automatisch.** Es gibt keine Git-Hooks (`.git/hooks` hat nur Beispieldateien), kein `.github/workflows/` und keine `.slickrails/config.sh`. `CHECK_TEST` aus `.slickfab/config` läuft also nur, wenn jemand ihn von Hand startet. Ohne das hilft auch der Test aus Punkt 1 nur halb.
+   **Am früheren Fehler getestet:** mit `git grep -nP 'urlopen\((?![^)]*timeout)' d586e80 c4b19b8 95a14e7 4970e76 -- svc`
+   - Treffer genau auf `d586e80:svc/weather.py:5` und `c4b19b8:svc/rates.py:5`, also rot auf beiden Fehlern.
+   - Kein Treffer auf dem Fix 95a14e7 und auf HEAD 4970e76, also grün.
+   - Den Hook selbst konnte ich nicht testen, weil er nicht existiert.
 
-   **Einordnung:** mechanisch.
+2. **Befund: Das Repo hat überhaupt keine automatische Prüfung.**
+   - In `.git/hooks` liegen nur `*.sample`-Dateien.
+   - Es gibt kein `.github/workflows`, kein `.slickrails/config.sh` und kein `.slickrails/rules.md`.
+   - `CHECK_TEST` in `.slickfab/config` läuft deshalb nirgends von selbst.
 
-   **Vorschlag:** einen CI-Job, der bei jedem PR läuft. Neue Datei `.github/workflows/test.yml`:
-   ```yaml
-   name: test
-   on: [pull_request]
-   jobs:
-     test:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v4
-         - uses: actions/setup-python@v5
-           with: { python-version: "3.x" }
-         - run: python3 -m unittest discover -s tests -q
-   ```
-   Eine Alternative ist `slickrails init`. Das legt Hooks und `.slickrails/config.sh` an, mit `CHECK_TEST` aus dem Befehl oben.
+   **Vorschlag:** `slickrails init` ausführen. Das legt `config.sh` und die Hooks an. Danach den Check aus Punkt 1 dort einhängen und dazu einen CI-Job mit `python3 -m unittest discover -s tests -q` anlegen.
 
-**Für slickrails:** Vorschlag für ein Issue: „Standard-Check ‚Externe Calls ohne Timeout‘. In der Guardrails-Regel ‚Kein Code im Vakuum‘ ist Timeout Pflicht, aber nichts prüft das. Ein optionaler Check in `CHECK_LINT_STAGED`/CI wäre gut, der bekannte Aufrufe ohne Timeout findet (Python `urlopen`/`requests.*`, JS `fetch` ohne `AbortSignal`). Belegt durch zwei gleiche Hotfixes in kurzer Folge (#2, #4).“
+**Nicht wiederkehrend:** #5 (Euro-Format) und #6 (Docstring) enthalten keinen Fehler. Daraus folgt keine Review-Lehre, darum schlage ich auch keinen Eintrag für `review-learnings.md` vor.
+
+**Lücke:** Linear habe ich nicht abgefragt. Review-Kommentare und Labels wie `slickfab:rework` auf den Tickets fehlen also in dieser Auswertung. Die Auswertung stützt sich nur auf Git-Historie und Diffs.
+
+**Für slickrails:** Die Regel „Kein Code im Vakuum: Externe Calls bekommen Timeout“ steht nur als Text in `CLAUDE.md`. Vorschlag als Issue-Text: „Optionalen Standard-Check für Python-Repos ausliefern, der `urlopen(`, `requests.*(` und `httpx.*(` ohne `timeout` im pre-commit meldet. Damit wird die Regel ‚Kein Code im Vakuum‘ mechanisch durchgesetzt statt erinnert.“
 
 **Geänderte Dateien:** keine
 
-**Was mir fehlt:** Im Linear-Projekt „Probe“ gibt es keine Issues, also auch keine Review-Kommentare oder Rework-Labels zum Auswerten. Die Commit-Bodies sind leer. Grundlage der Auswertung sind deshalb nur die Commits, die Diffs und der Code.
+Welche Vorschläge nehmt ihr an? Für die angenommenen baue ich direkt einen PR mit `/slickfab:implement` oder lege Tickets mit `/slickfab:tickets` an.
 
-**Welche Vorschläge nehmt ihr an?** Für die angenommenen lege ich mit `/slickfab:tickets` Tickets an oder baue direkt mit `/slickfab:implement` einen PR. Beides passt heute noch.
-
-Nächster Schritt: `/slickfab:implement` für die angenommenen Vorschläge, danach `/slickfab:grill` für das nächste Feature.
+Nächster Schritt: `/slickfab:implement` für die angenommenen Vorschläge, danach `/slickfab:grill` für das nächste Feature
 
 SLICKFAB-STATUS: DONE_WITH_CONCERNS
 

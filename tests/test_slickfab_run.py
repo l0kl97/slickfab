@@ -518,5 +518,29 @@ class DispatcherStartTest(unittest.TestCase):
                     want["slickfab.model"] = model
                 self.assertEqual(start.call_args[1], {"labels": want})
 
+    def test_restart_carries_model_and_head_markers(self):
+        # Ein neu gestarteter Sonnet-Reviewer gilt weiter als Sonnet, sonst ginge „Opus-Review verlangt“
+        # an den Menschen statt an einen Opus-Review; ohne Merker am Vorgänger kommt keiner dazu.
+        loader = SourceFileLoader("dispatch_start_cli3", DISPATCH)
+        cli = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cli)
+        ctx = mock.Mock(cfg={"timeout": 5})
+        ctx.project.return_value = {"github": "o/a"}
+        for old_labels, want in (
+                ({"slickfab.head": "h7", "slickfab.model": "sonnet"},
+                 {"slickfab.restarts": "2", "slickfab.head": "h7", "slickfab.model": "sonnet"}),
+                ({"slickfab.model": "opus"}, {"slickfab.restarts": "2", "slickfab.model": "opus"}),
+                ({}, {"slickfab.restarts": "2"})):
+            with self.subTest(old=old_labels), mock.patch.object(cli, "start_role") as start, \
+                    mock.patch.object(cli, "own_terminal",
+                                      return_value={"cwd": self.id_dir(), "address": "t1", "argv": [],
+                                                    "labels": dict({"studio.issue": "EX-1"}, **old_labels)}):
+                cli.do_restart_agent(ctx, {"ticket": "EX-1", "terminal": "t1", "role": "reviewer",
+                                           "restarts": 2, "reason": "tot"})
+                self.assertEqual(start.call_args[0][-1], want)
+
+    def id_dir(self):
+        return os.path.dirname(os.path.abspath(__file__))
+
 if __name__ == "__main__":
     unittest.main()

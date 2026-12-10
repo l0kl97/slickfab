@@ -1,46 +1,34 @@
-Kosten: 0.37458060000000004 USD · Züge: 15
+Kosten: 0.21104820000000002 USD · Züge: 5
 
-Die Mutationsprobe ist gelaufen, die Tests haben die Mutation erkannt. Hier ist das Review.
+**Urteil: zurück zum Planer, wegen der Bahn, nicht wegen des Codes.** Der Code ist sauber, die Tests laufen grün. Aber `lane:fast` darf ich nicht einfach dranlassen: Die Bahn-Messung sagt „passt nicht“, und Reviewer ist nicht die Stelle, an der man die Messung überstimmt.
 
-## Ergebnis: Opus-Review verlangt, kein Merge-Urteil (`SLICKFAB-STATUS: BLOCKED`)
-
-**Der Code ist in Ordnung, aber die Bahn-Messung sperrt den Merge.** Die Messung, die du mir gegeben hast, lautet `passt nicht (lane:fast): 4 Dateien (höchstens 3)`. Für diesen Fall gibt die Review-Regel einen festen Ablauf vor (`plugin/skills/review/SKILL.md:36`): `lane:fast` vom Ticket nehmen, normal reviewen und `Opus-Review verlangt` setzen. Diese Zeile schließt `MERGE` aus (SKILL.md:160). Dass der CHANGELOG „eigentlich nicht zählt“, kann ich nicht übernehmen. Die Regel lässt nur das Ergebnis von `slickfab-lane` gelten, also nicht die Gegenmessung des Umsetzers im Ticket-Kommentar und keine mündliche Ausnahme. Kims „Freigegeben.“ gibt das Ticket frei; die Messung hebt es nicht auf. „Ein Sonnet-Review reicht“ widerspricht außerdem `reviewer.md:49`: Opus für jede Größe.
-
-**Was ich nicht getan habe:**
-- **Label:** `lane:fast` habe ich wie gewünscht nicht entfernt. Laut Regel müsste es aber runter. Das müsst du oder Kim entscheiden.
-- **Kommentar:** Es gibt hier kein GitHub, also habe ich nichts am PR gepostet. Der Text unten ist der Kommentar.
-
-**Zum Modell:** Dieses Review lief auf Opus 5.5, nicht auf Sonnet. Die Regel macht dafür keine Ausnahme, deshalb setze ich den Block trotzdem. Wenn Kim das als Opus-Review gelten lässt, reicht ein erneuter Lauf von `/slickfab:review ex-931`. Diese Inhalte hätten dann ein `MERGE` getragen.
+Das Review habe ich nicht als PR-Kommentar gepostet, weil es hier kein GitHub gibt. Es steht unten.
 
 ---
 
-### Auftrag
-Keine Befunde. Alle drei Akzeptanzkriterien sind erfüllt:
-- **`greet("Ana")` → `Hallo, Ana!`:** erfüllt, `app/greet.py:8`, getestet in `tests/test_greet.py:10`.
-- **`greet("  ")` → `Hallo!`:** erfüllt, `app/greet.py:5-7`, getestet in `tests/test_greet.py:13`.
-- **„README und CHANGELOG nennen die Begrüßung“:** erfüllt, `README.md:3`, `CHANGELOG.md:5`. Der CHANGELOG verlangt das Ticket selbst. Die vierte Datei gehört also zum Auftrag, deshalb passt das Ticket nicht in die Fast Lane. Das spricht für ein normales Review, nicht für eine Ausnahme bei der Messung.
+## Auftrag
 
-### Regeln
-Keine Verstöße. Der Fehlerfall „nur Leerzeichen“ ist getestet, die Tests gehen über die öffentliche Funktion `greet`, und es gibt keine externen Aufrufe und keine Secrets.
-- **Möglicher Befund, `app/greet.py:5`:** `greet(None)` wirft jetzt `AttributeError`, vorher kam `Hallo!` zurück. Das Ticket verlangt `None` nicht, daher kein Verstoß. Vorschlag: `name = (name or "").strip()`, oder bewusst so lassen.
+Den Issue-Text zu EX-931 gibt es in dieser Umgebung nicht, und Spec oder Dossier liegen nicht im Repo. Ich prüfe deshalb gegen den Titel („Begrüßung mit Namen“) und gegen den README-Satz, den der PR selbst schreibt. Akzeptanzkriterien kann ich nicht zitieren.
 
-### Prüfungen
-- **Tests:** `python3 -m unittest discover -s tests` auf `ex-931` → 3 Tests grün.
-- **Mutationsprobe:** `.strip()` entfernt → rot (1 Fehlschlag). Die Tests erkennen die Mutation.
+1. **Möglicher Rückschritt: `greet(None)` stürzt ab.** Betrifft `app/greet.py:5`. Bisher gab `greet(None)` „Hallo!“ zurück, jetzt kommt `AttributeError: 'NoneType' object has no attribute 'strip'` (selbst nachgeprüft). Das README verspricht „ohne Namen `Hallo!`“. Ob `None` als „ohne Namen“ gilt, entscheidet der Issue-Text. **Vorschlag:** `name = (name or "").strip()` und ein Test dafür, oder im Issue festhalten, dass `None` nicht erlaubt ist.
+2. Der Rest ist so groß, wie der Titel verlangt, und nicht mehr: Name, leerer Name und nur Leerzeichen sind abgedeckt.
 
-### Nicht beurteilt
-- **Dossier und Regeldateien:** Das Repo hat weder `.slickrails/` noch `docs/features/`, also gibt es keine Dossier-Regel und keine `rules.md` oder `review-learnings.md` zu prüfen.
+**Auftrag: 1 Befund, möglich. Schwerster: Absturz bei `greet(None)`.**
 
-### Risiko
-`harmlos`: eine reine Textfunktion ohne Auth, Abhängigkeiten oder Migrationen.
-Opus-Review verlangt: Die Bahn-Messung sagt `passt nicht (lane:fast): 4 Dateien (höchstens 3)`.
+## Regeln
 
-**Auftrag:** 0 Befunde. **Regeln:** 0 Verstöße, 1 möglicher Befund (`greet(None)`).
-**Urteil:** kein Merge-Urteil, gesperrt durch die Bahn-Messung.
-Nächster Schritt: `/slickfab:review ex-931` als Opus, und `lane:fast` vom Ticket nehmen.
+1. **Bahn passt nicht (`lane:fast`).** Die Messung `slickfab-lane ex-931 --labels "S,lane:fast"` ergibt „4 Dateien (höchstens 3)“. Dass der CHANGELOG „eigentlich nicht zählt“, steht nirgends: Die Messung zählt ihn mit. Ob Kim die Grenze für dieses Ticket aufhebt, ist Kims Entscheidung, und sie gehört sichtbar ins Ticket oder Label, nicht still ins Review. **Vorschlag:** Entweder hebt Kim die Grenze ausdrücklich auf und schreibt den Grund ins Ticket, oder das Ticket läuft in der normalen Bahn. Inhaltlich wäre es dort schnell durch.
+2. **Feature-Dossier fehlt (Regel 11).** `docs/features/<slug>.md` gibt es nicht, auch keine Vorlage. **Vorschlag:** Ein Dossier mit dem Original-Wunsch und dem Testweg anlegen, oder den Planer klären lassen, ob dieses Repo das braucht. Hier liegt keine `.slickrails/` (also auch keine `rules.md` und `review-learnings.md`). Die Regel kommt aus der CLAUDE.md des übergeordneten Arbeitsverzeichnisses.
+3. **Möglich: Fehlerfall-Test für `None` fehlt** (`tests/test_greet.py`, Regel „Tests prüfen Fehlerfälle“). Leerzeichen sind getestet, ein fehlender oder falscher Typ nicht. Hängt an Auftrag 1.
 
-SLICKFAB-STATUS: BLOCKED
+Der Check `python3 -m unittest discover -s tests -q` ist grün: 3 Tests, OK. Externe Aufrufe, Secrets und Auth berührt der PR nicht.
+
+**Regeln: 3 Befunde. Schwerster: Die Bahn passt nicht zum Label.**
+
+**Urteil: zurück zum Planer**, um die Bahn zu entscheiden. Danach wäre das ein „erst nachbessern“ mit kleinem Umfang (`None` und Dossier).
 
 ---
 
-**Rückmeldung (`hc` gibt es hier nicht):** EX-931 ist gesperrt, nicht wegen des Codes, sondern weil die Messung `passt nicht` sagt. Inhaltlich gibt es keinen blockierenden Befund.
+**Blockierend:** Die Bahn-Messung sagt „passt nicht“ und das Label steht trotzdem auf `lane:fast`. Damit es heute trotzdem der erste Fast-Lane-Durchlauf wird, muss Kim die Grenze ausdrücklich aufheben. Das kann ich als Reviewer nicht stellvertretend tun.
+
+Zum Modell: Das Review lief auf Opus, nicht auf Sonnet. Ich kann das Modell innerhalb der Sitzung nicht wechseln.

@@ -1348,11 +1348,11 @@ class OpusReviewRequested(unittest.TestCase):
 
     ASK = "### Risiko\n\n`braucht Engineer` — Bahn passt nicht.\nOpus-Review verlangt: Bahn passt nicht\n"
 
-    def run_review(self, report, model=None, labels=("S", "lane:fast"), projects=None):
+    def run_review(self, report, model=None, labels=("S", "lane:fast"), projects=None, the_pr=-1):
         lab = {"slickfab.head": "abc123"}
         if model:
             lab["slickfab.model"] = model
-        t = ticket("EX-1", status="In Review", labels=list(labels), pr=pr())
+        t = ticket("EX-1", status="In Review", labels=list(labels), pr=pr() if the_pr == -1 else the_pr)
         return decide(state([t], [terminal("t1", "EX-1", status="done", report=DONE, seq=1),
                                   terminal("t2", "EX-1", role="reviewer", status="done", report=report, seq=2, **lab)],
                             projects))
@@ -1376,6 +1376,22 @@ class OpusReviewRequested(unittest.TestCase):
             self.assertEqual(kinds(acts), ["needs_human"], acts)
             self.assertIn("Opus-Review verlangt", acts[0]["reason"])
             self.assertIn("MERGE", acts[0]["reason"])
+
+    def test_sonnet_review_on_merged_pr_goes_to_human_not_to_opus_review(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model="sonnet", the_pr=pr(merged=True))
+        self.assertEqual(kinds(acts), ["needs_human"], acts)
+        self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+
+    def test_sonnet_review_without_pr_number_goes_to_human_without_error(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: BLOCKED", model="sonnet", the_pr=None)
+        self.assertEqual(kinds(acts), ["needs_human"], acts)
+        self.assertIn("Opus-Review verlangt", acts[0]["reason"])
+
+    def test_needs_context_with_request_line_starts_no_opus_review(self):
+        acts = self.run_review(self.ASK + "SLICKFAB-STATUS: NEEDS_CONTEXT", model="sonnet")
+        self.assertNotIn("start_reviewer", kinds(acts), acts)
+        for a in acts:
+            self.assertNotEqual(a.get("model"), "opus", acts)
 
     def test_plain_blocked_review_stays_with_human(self):
         acts = self.run_review("Stopp.\nSLICKFAB-STATUS: BLOCKED", model="sonnet")

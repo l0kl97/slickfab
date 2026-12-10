@@ -112,6 +112,12 @@ class ReviewArchitectureTest(unittest.TestCase):
                       "`Optional` (a suggestion), unless it clearly breaks a boundary that `ARCHITECTURE.md` "
                       "states; then it is `Required`.", self.part())
 
+    def test_documented_rule_keeps_its_severity(self):
+        # Pre-Push-Review: ohne diesen Satz drückte „Otherwise it is `Optional`“ einen Verstoß gegen eine
+        # dokumentierte Repo-Regel (rules.md, Spec-Schnittstelle) unter `Required` und ließ MERGE zu.
+        self.assertIn("A finding that also breaks another documented rule of the repo (a rule file from "
+                      "step 1, the spec) keeps the severity of that rule.", self.part())
+
     def test_boundary_check_named_once(self):
         # Auflage des Leads: der Schlüssel steht an genau einer Stelle im Schritt.
         self.assertEqual(read(self.RULE).count("CHECK_ARCH"), 1)

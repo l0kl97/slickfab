@@ -1500,7 +1500,7 @@ Findings of the category `Architektur`; the terms mean what the block `architekt
 - **Shallow module:** a new module or layer that fails the deletion test, a mere pass-through.
 - **Test on the inside:** a test reaches past the interface instead of through it.
 
-If the repo has switched on a boundary check (`CHECK_ARCH` in `.slickrails/config.sh` is not empty), a finding at a boundary it covers is `Required`. Otherwise it is `Optional` (a suggestion), unless it clearly breaks a boundary that `ARCHITECTURE.md` states; then it is `Required`. As evidence, quote `ARCHITECTURE.md`, the spec, an ADR or a line of the block `architektur`.
+If the repo has switched on a boundary check (`CHECK_ARCH` in `.slickrails/config.sh` is not empty), a finding at a boundary it covers is `Required`. Otherwise it is `Optional` (a suggestion), unless it clearly breaks a boundary that `ARCHITECTURE.md` states; then it is `Required`. A finding that also breaks another documented rule of the repo (a rule file from step 1, the spec) keeps the severity of that rule. As evidence, quote `ARCHITECTURE.md`, the spec, an ADR or a line of the block `architektur`.
 
 ### 7. Mutation probe: do the tests test anything?
 

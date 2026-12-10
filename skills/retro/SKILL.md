@@ -34,12 +34,11 @@ You propose, you do not apply. You change no file: no checks, no hooks, no CI wo
 
 ### 2. Collect mistakes
 
-Sources, the ones that went wrong first:
+Sources in the time period, outcomes first:
 
-- review comments with findings `Critical` or `Required` and verdicts `REWORK` or `REPLAN` (on the PR and on the ticket),
+- reverts, bugfix commits and pull requests that name an earlier one, red runs on the default branch, reports by humans,
 - tickets with `slickfab:rework`, `slickfab:needs-human` or `slickfab:replan`, fix tickets from `/slickfab:verify`,
-- bugfix commits and reverts in the time period, red CI runs,
-- entries that humans reported afterwards.
+- after that, review comments with findings `Critical` or `Required` and verdicts `REWORK` or `REPLAN` (on the PR and on the ticket).
 
 One line per mistake: what happened, where (PR, commit, `file:line`), who or what found it, who should have found it earlier. Combine identical causes. A mistake is recurring from its second occurrence; one-off mistakes you name only if they were severe (data loss, security hole, production broken).
 
@@ -47,7 +46,7 @@ One line per mistake: what happened, where (PR, commit, `file:line`), who or wha
 
 For every recurring mistake exactly one classification:
 
-- **mechanical:** a fixed pattern that a machine can recognize (forbidden call, import form, file location, missing test for a file, new `.skip`, lowered threshold). This becomes a proposal for a check: a rule in the repo's linter, a step in an existing hook or a CI job, whichever is cheapest in the repo. If the check already exists but is not wired in or silently broken, exactly that is the proposal. If the repo has no automatic check at all (no hook, no CI job with tests), that is a finding in itself.
+- **mechanical:** a fixed pattern that a machine can recognize (forbidden call, import form, file location, missing test for a file, new `.skip`, lowered threshold). This becomes a proposal for a check: a rule in the repo's linter, a step in an existing hook or a CI job, whichever is cheapest in the repo. If the check already exists but is not wired in or silently broken, exactly that is the proposal. If the repo has no automatic check at all (no hook, no CI job with tests), that is a finding in itself. A proposed check has to go red on the earlier real mistake; say how you tried it.
 - **judgement:** needs judgement (consistency across files, the right abstraction, whether a test checks the right thing). This becomes a proposal for an entry in `.slickrails/review-learnings.md` (one dated line, short and concrete, as the file prescribes) or, without slickrails, in the repo's review rules.
 
 When in doubt, mechanical: A check that always runs beats a rule that someone has to remember. `CLAUDE.md` and `AGENTS.md` get at most a reference, no new rules; they sit in every agent's context and get more expensive with every line.

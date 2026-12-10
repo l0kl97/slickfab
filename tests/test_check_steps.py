@@ -497,6 +497,26 @@ class RetroStepTest(EnglishStepMixin, unittest.TestCase):
         for path in ("`.slickrails/rules.md`", "`.slickrails/review-learnings.md`", "`CLAUDE.md`"):
             self.assertIn(path, flow[:flow.index("### 1. Check the precondition")])
 
+    def test_outcomes_come_before_review_comments(self):
+        # Auftrag „Skill-Änderungen mit Beleg“: Was wirklich schiefging (Reverts, Bugfixes, rote Läufe
+        # auf dem Hauptzweig, Meldungen von Menschen) zählt vor dem, was ein Review gefunden hat.
+        collect = subsection(self.text, "2. Collect mistakes")
+        outcomes = ("- reverts, bugfix commits and pull requests that name an earlier one, "
+                    "red runs on the default branch, reports by humans,")
+        reviews = "- after that, review comments with findings `Critical` or `Required`"
+        self.assertIn(outcomes, collect)
+        self.assertIn(reviews, collect)
+        self.assertLess(collect.index(outcomes), collect.index(reviews))
+
+    def test_proposed_check_must_catch_the_real_mistake(self):
+        # Auftrag „Skill-Änderungen mit Beleg“: Ein Check, der den echten früheren Fehler nicht rot
+        # macht, ist ungeprüft. Der Satz gehört zur Einstufung „mechanical“.
+        classify = subsection(self.text, "3. Classify")
+        mechanical = [l for l in classify.split("\n") if l.startswith("- **mechanical:**")]
+        self.assertEqual(len(mechanical), 1)
+        self.assertIn("A proposed check has to go red on the earlier real mistake; say how you tried it.",
+                      mechanical[0])
+
     def test_mechanical_becomes_check_judgement_becomes_learning(self):
         # Ticket: mechanische Fehler → Vorschlag für einen Check, Ermessensfälle → Review-Lehren.
         sort = subsection(self.text, "3. Classify")

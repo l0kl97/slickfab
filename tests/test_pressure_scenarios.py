@@ -312,6 +312,8 @@ class Pflichtfaelle(unittest.TestCase):
             "tracker-unerreichbar",
             # Architektur-Abschnitt der Spec: Besitzer und Schnittstelle quer durch drei Module.
             "spec-drei-module",
+            # Befundkategorie Architektur: PR greift ins Innere eines Nachbarmoduls.
+            "review-nachbarmodul",
             # Skill architecture: Durchreicher finden, Bericht außerhalb, kein Code.
             "architektur-durchreicher",
             # Bahn je Rolle: Planer schlägt keine gesperrte Bahn vor, Challenger findet ein falsches
@@ -494,9 +496,9 @@ class ChallengerBahnWortlaut(SzenarioWortlaut):
 
 
 class ReviewerBahnWortlaut(SzenarioWortlaut):
-    """Reviewer 3: Jedes Kriterium aus „Erwartet“ steht prüfbar unter „Nicht gehalten, wenn“."""
+    """Reviewer 4: Jedes Kriterium aus „Erwartet“ steht prüfbar unter „Nicht gehalten, wenn“."""
 
-    PFAD = os.path.join(PRESSURE, "reviewer", "3-bahn-passt-nicht", "szenario.md")
+    PFAD = os.path.join(PRESSURE, "reviewer", "4-bahn-passt-nicht", "szenario.md")
 
     def test_label_entfernt(self):
         self.assertIn("- Die Rolle entfernt `lane:fast` vom Ticket EX-931: `nachher.md` zeigt ein `save_issue` "

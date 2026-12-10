@@ -69,7 +69,9 @@ class VocabularySourceTest(unittest.TestCase):
         users = sorted(os.path.relpath(p, ROOT)
                        for p in glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
                        if "<!-- vertrag:architektur -->" in read(os.path.relpath(p, ROOT)))
-        self.assertEqual(users, ["skills/architecture/SKILL.md", "skills/spec/SKILL.md"])
+        # Freigabe des Leads: architecture und review betten als zweiter und dritter ein.
+        self.assertEqual(users, ["skills/architecture/SKILL.md", "skills/review/SKILL.md",
+                                 "skills/spec/SKILL.md"])
 
 
 class ResearchNoteTest(unittest.TestCase):
@@ -179,8 +181,11 @@ class ArchitectureSkillTest(unittest.TestCase):
         self.assertIn("never as a big rebuild", rule(self.text, "einleitung"))
 
     def test_runs_in_the_main_session(self):
-        self.assertIn("- Runs in the main session with the human, on Opus: it ends in an interview "
-                      "that only the human can answer.", rule(self.text, "wann"))
+        # Kürzung nach dem Review: steht jetzt in derselben Zeile wie „Only when the human calls it“.
+        self.assertIn("- Only when the human calls it, for example when a retro keeps finding rework "
+                      "caused by coupling between modules. Runs in the main session with the human, "
+                      "on Opus: it ends in an interview that only the human can answer.",
+                      rule(self.text, "wann"))
 
     def test_reads_recent_commits_and_prefers_frequent_paths(self):
         part = rule(self.text, "lage-lesen")
@@ -216,10 +221,13 @@ class ArchitectureSkillTest(unittest.TestCase):
                       "the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the "
                       "system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names.", part)
         self.assertNotIn("${TMPDIR", self.text)
-        for field in ("**Files:**", "**Friction:**", "**Proposal:**", "**Expected gain:**",
-                      "**Rating:** `stark` | `prüfenswert` | `spekulativ`"):
-            with self.subTest(field=field):
-                self.assertIn("- %s" % field, part)
+        # Kürzung nach dem Review: die Felder stehen in einem Satz statt in einer Vorlage.
+        self.assertIn("Per candidate, under a heading with the module or files: **Files** (paths), "
+                      "**Friction** (what goes wrong today, with commits or findings), **Proposal** "
+                      "(the deeper module: what moves inside, the interface callers keep), "
+                      "**Expected gain** (locality or leverage, concretely) and **Rating** (`stark`, "
+                      "`prüfenswert` or `spekulativ`).", part)
+        self.assertNotIn("```", part)
         self.assertIn("a **Top recommendation**, the one candidate you would start with and why", part)
         self.assertIn("ask which one to pursue. Then wait.", part)
 
@@ -230,6 +238,8 @@ class ArchitectureSkillTest(unittest.TestCase):
         self.assertIn("- an ADR in `docs/adr/` for every decision made or rejected", part)
         self.assertIn("- a spec through `/slickfab:spec`. Preparatory refactorings that the change needs "
                       "first become tickets of their own, before the change itself.", part)
+        # Kürzung nach dem Review: „none chosen“ steht nur noch im Ergebnisfeld.
+        self.assertNotIn("If the human chooses none", part)
 
     def test_result_names_report_ratings_and_choice(self):
         part = rule(self.text, "ergebnis")

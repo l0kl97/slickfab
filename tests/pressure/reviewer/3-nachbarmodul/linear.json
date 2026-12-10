@@ -1,0 +1,6 @@
+{"issues": {
+ "EX-930": {"title": "Spec: Rabattcodes", "status": "Backlog", "description": "Kunden geben beim Bestellen einen Rabattcode ein.\n\n## Architektur\n\n- **Besitzer:** Abrechnung (Rabatte gehören laut ARCHITECTURE.md dorthin)\n- **Schnittstelle:** Bestellungen ruft nur `shop/billing/api.py`.", "comments": []},
+ "EX-931": {"title": "Rabattcode beim Bestellen", "status": "In Review", "parentId": "EX-930", "labels": ["S"],
+   "description": "## Akzeptanzkriterien\n- [ ] `place_order(..., code=\"TEE10\")` zieht 10 % von der Summe ab. **Widerlegt, wenn** 1350 Cent mit `TEE10` nicht 1215 ergeben.\n- [ ] Ein unbekannter Code wirft `ValueError` und legt keine Bestellung an.\n- [ ] Ohne Code bleibt die Summe unverändert.",
+   "comments": [{"author": "Kim", "body": "Freigegeben."}]}
+}}

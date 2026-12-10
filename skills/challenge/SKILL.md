@@ -75,6 +75,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Cut:** Every ticket is a continuous slice, demonstrable on its own and buildable in a fresh session; an “and” in the title usually means two tickets.
 - **Criteria:** Every criterion names what refutes it and would be false in the current state.
 - **Silent shortening:** Nothing from the spec is reduced or deferred without it being stated; no phrases like “v1”, “simplified”, “placeholder”, “will be wired later”.
+- **Modules:** Every ticket names the module it owns and touches only that one; only the tracer cuts across. Tickets that run in parallel share no file; an overlap without a blocked-by relation or a different cut is a finding. Without a module map (no `ARCHITECTURE.md`, no modules in the spec), a ticket across modules is not a finding.
 - **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
   - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
   - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).

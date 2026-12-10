@@ -48,9 +48,8 @@ Answer in the user's language. The terms are below in the section `Vertrag`.
 <!-- /regel:architecture/einleitung -->
 
 <!-- regel:architecture/wann -->
-- Only when the human calls it, for example when a retro keeps finding rework caused by coupling between modules.
+- Only when the human calls it, for example when a retro keeps finding rework caused by coupling between modules. Runs in the main session with the human, on Opus: it ends in an interview that only the human can answer.
 - Not for a single bug (`/slickfab:debug`) and not for a new feature (`/slickfab:grill`).
-- Runs in the main session with the human, on Opus: it ends in an interview that only the human can answer.
 <!-- /regel:architecture/wann -->
 
 <!-- regel:architecture/lage-lesen -->
@@ -80,17 +79,9 @@ Rate each candidate `stark` (strong: all three with evidence from the history), 
 <!-- regel:architecture/bericht -->
 ### 4. Write the report outside the repo
 
-Write the report as Markdown with the Write tool into the temp folder, not into the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names. Per candidate:
+Write the report as Markdown with the Write tool into the temp folder, not into the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names.
 
-```markdown
-### <n>. <module or files>
-
-- **Files:** <paths>
-- **Friction:** <what goes wrong today, with commits or findings>
-- **Proposal:** <the deeper module: what moves inside, the interface callers keep>
-- **Expected gain:** <locality or leverage, concretely>
-- **Rating:** `stark` | `prüfenswert` | `spekulativ`
-```
+Per candidate, under a heading with the module or files: **Files** (paths), **Friction** (what goes wrong today, with commits or findings), **Proposal** (the deeper module: what moves inside, the interface callers keep), **Expected gain** (locality or leverage, concretely) and **Rating** (`stark`, `prüfenswert` or `spekulativ`).
 
 At the top: the module map and a **Top recommendation**, the one candidate you would start with and why. Show the human the path, the top recommendation and the list of candidates, and ask which one to pursue. Then wait.
 <!-- /regel:architecture/bericht -->
@@ -103,8 +94,6 @@ For the candidate the human chooses, run `/slickfab:grill` on it in this convers
 - a draft of `ARCHITECTURE.md` if the repo has none, otherwise an update of it, shown to the human before you write it;
 - an ADR in `docs/adr/` for every decision made or rejected, as `grill` describes;
 - a spec through `/slickfab:spec`. Preparatory refactorings that the change needs first become tickets of their own, before the change itself.
-
-If the human chooses none, the report is the result.
 <!-- /regel:architecture/danach -->
 
 <!-- regel:architecture/vertrag-quelle -->
@@ -228,6 +217,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Cut:** Every ticket is a continuous slice, demonstrable on its own and buildable in a fresh session; an “and” in the title usually means two tickets.
 - **Criteria:** Every criterion names what refutes it and would be false in the current state.
 - **Silent shortening:** Nothing from the spec is reduced or deferred without it being stated; no phrases like “v1”, “simplified”, “placeholder”, “will be wired later”.
+- **Modules:** Every ticket names the module it owns and touches only that one; only the tracer cuts across. Tickets that run in parallel share no file; an overlap without a blocked-by relation or a different cut is a finding. Without a module map (no `ARCHITECTURE.md`, no modules in the spec), a ticket across modules is not a finding.
 - **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
   - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
   - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
@@ -1069,6 +1059,8 @@ Go through the ticket's acceptance criteria in order, one at a time. For each on
 
 The review (`/slickfab:review`) uses a mutation probe to check every behaviour in the diff, not just the criteria. That is why the same rule applies to you: Every behaviour that your diff introduces or changes needs a test, even if the ticket does not mention it. You close a known gap from an earlier review comment on the ticket or on the pull request with a red and a green run, or you explicitly justify in the pull request under “Nicht angefasst” why it stays open.
 
+If the ticket creates or changes an interface, write the interface first and the implementation behind it second; the tests reach the module only through that interface.
+
 Do not write all tests up front and do not build anything in advance.
 <!-- /regel:implement/kriterien-in-tests-uebersetzen -->
 
@@ -1523,6 +1515,8 @@ argument-hint: "<PR> [ticket] | Re-Review <PR>"
 [vertrag:config-slickrails]
 ### Tracker: marker
 [vertrag:marker]
+### Architecture: vocabulary
+[vertrag:architektur]
 ## Ergebnis
 [regel:ergebnis]
 ## Nächster Schritt
@@ -1606,6 +1600,17 @@ What the spec does not mention is not automatically allowed: If a reasonable use
 Check against the repo's documented rules (name the rule with its file), for example: tests for error cases, tests through the public interface instead of internals, mocks only at system boundaries, timeout and error handling for external calls, no secrets, input validated, feature dossier maintained, entries from `.slickrails/review-learnings.md`.
 
 On top of that, judgement calls, explicitly marked as “possible” and at most `Optional`: duplicated code, unclear names, functions that are too long, too many parameters, data that always travels together, a change that scatters across many files, comments that explain bad code instead of improving it. What linters, the type check or hooks already enforce is not a finding. Style questions without a rule in the repo are not a finding.
+
+#### Architecture
+
+Findings of the category `Architektur`; the terms mean what the block `architektur` under `Vertrag` says:
+
+- **Boundary violation:** code reaches into the inside of another module or bypasses its interface.
+- **New coupling:** a new dependency between modules that neither the spec nor an ADR justifies.
+- **Shallow module:** a new module or layer that fails the deletion test, a mere pass-through.
+- **Test on the inside:** a test reaches past the interface instead of through it.
+
+If the repo has switched on a boundary check (`CHECK_ARCH` in `.slickrails/config.sh` is not empty), a finding at a boundary it covers is `Required`. Otherwise it is `Optional` (a suggestion), unless it clearly breaks a boundary that `ARCHITECTURE.md` states; then it is `Required`. A finding that also breaks another documented rule of the repo (a rule file from step 1, the spec) keeps the severity of that rule. As evidence, quote `ARCHITECTURE.md`, the spec, an ADR or a line of the block `architektur`.
 
 ### 7. Mutation probe: do the tests test anything?
 
@@ -2059,6 +2064,7 @@ Find where the spec touches the repo: modules, interfaces, tests, `GLOSSARY.md`,
 ### 3. Cut
 
 - **Tracer first:** The first ticket is the thinnest path through all layers that wires the spec's critical connections for real once and makes them checkable from outside. It blocks all other tickets.
+- **One module per ticket:** Cut so that each ticket touches only the module it owns, with the module names from the spec's section `Architektur` or `ARCHITECTURE.md`. Only the tracer cuts across on purpose. Without a module map, this rule is not binding.
 - **Continuous slices:** Every further ticket delivers a behavior that is checkable from outside, across the layers, is demonstrable on its own and fits into a fresh session. You separate frontend and backend only if the ticket fixes the interface between the two verbatim.
 - A **preparatory refactoring** that several tickets need is a ticket of its own, directly after the tracer.
 - **Broad mechanical refactorings** (renaming a column, changing a shared type) you cut as Expand–Migrate–Contract: first the new next to the old (expand), then move the callers over in batches, one ticket per batch, blocked by the expand, with the checks staying green in between (migrate), finally remove the old, blocked by all batches (contract).
@@ -2077,6 +2083,7 @@ Every ticket in this form:
 
 ## Schnittstellen
 
+- Modul: <the one module this ticket owns; for the tracer “quer”>
 - Verbraucht: <names, data shapes, routes that this ticket uses from others, with ticket no.>
 - Liefert: <names, data shapes, routes that other tickets use from this one>
 
@@ -2113,6 +2120,7 @@ If `lane:fast` or `lane:mech` is missing in the team, you create it when you set
 - The tracer blocks all other tickets.
 - Real dependencies (one ticket consumes what another delivers) become blocked-by relations.
 - **File overlap:** Make a table file → tickets from the Agent notes. If two tickets name the same file, the later one gets a blocked-by relation on the earlier one, even if they need nothing from each other in content; built in parallel, they would overwrite each other.
+- Before you block, check whether a different cut gives the file to one ticket only; then both can run in parallel.
 - No cycles. Whatever then has no blockers other than the tracer can run in parallel.
 <!-- /regel:tickets/abhaengigkeiten-setzen -->
 
@@ -2136,10 +2144,11 @@ Read every title, every description and every criterion for phrases that defer w
 
 ```
 1. <title> — <size>, <door:one-way if applicable> — blocked by: — (tracer)
-   delivers: <one sentence> · files: <short>
+   delivers: <one sentence> · module: <module> · files: <short>
 2. <title> — <size>, <lane if proposed> — blocked by: 1
    delivers: … · files: …
 …
+Overlaps: none | <file>: <ticket numbers> → blocked by <no.> | cut differently
 Split check: passed in round <n> | open: <findings>
 Duplicates: none | <matches>
 ```

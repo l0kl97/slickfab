@@ -17,9 +17,8 @@ Answer in the user's language. The terms are below in the section `Vertrag`.
 ## Wann
 
 <!-- regel:wann -->
-- Only when the human calls it, for example when a retro keeps finding rework caused by coupling between modules.
+- Only when the human calls it, for example when a retro keeps finding rework caused by coupling between modules. Runs in the main session with the human, on Opus: it ends in an interview that only the human can answer.
 - Not for a single bug (`/slickfab:debug`) and not for a new feature (`/slickfab:grill`).
-- Runs in the main session with the human, on Opus: it ends in an interview that only the human can answer.
 <!-- /regel:wann -->
 
 ## Ablauf
@@ -51,17 +50,9 @@ Rate each candidate `stark` (strong: all three with evidence from the history), 
 <!-- regel:bericht -->
 ### 4. Write the report outside the repo
 
-Write the report as Markdown with the Write tool into the temp folder, not into the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names. Per candidate:
+Write the report as Markdown with the Write tool into the temp folder, not into the repo: `<temp>/slickfab-architecture-<repo>-<date>.md`, where `<temp>` is the system temp folder (`$TMPDIR`, else `/tmp`) or the one your environment names.
 
-```markdown
-### <n>. <module or files>
-
-- **Files:** <paths>
-- **Friction:** <what goes wrong today, with commits or findings>
-- **Proposal:** <the deeper module: what moves inside, the interface callers keep>
-- **Expected gain:** <locality or leverage, concretely>
-- **Rating:** `stark` | `prüfenswert` | `spekulativ`
-```
+Per candidate, under a heading with the module or files: **Files** (paths), **Friction** (what goes wrong today, with commits or findings), **Proposal** (the deeper module: what moves inside, the interface callers keep), **Expected gain** (locality or leverage, concretely) and **Rating** (`stark`, `prüfenswert` or `spekulativ`).
 
 At the top: the module map and a **Top recommendation**, the one candidate you would start with and why. Show the human the path, the top recommendation and the list of candidates, and ask which one to pursue. Then wait.
 <!-- /regel:bericht -->
@@ -74,8 +65,6 @@ For the candidate the human chooses, run `/slickfab:grill` on it in this convers
 - a draft of `ARCHITECTURE.md` if the repo has none, otherwise an update of it, shown to the human before you write it;
 - an ADR in `docs/adr/` for every decision made or rejected, as `grill` describes;
 - a spec through `/slickfab:spec`. Preparatory refactorings that the change needs first become tickets of their own, before the change itself.
-
-If the human chooses none, the report is the result.
 <!-- /regel:danach -->
 
 ## Vertrag

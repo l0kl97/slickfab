@@ -39,6 +39,7 @@ Find where the spec touches the repo: modules, interfaces, tests, `GLOSSARY.md`,
 ### 3. Cut
 
 - **Tracer first:** The first ticket is the thinnest path through all layers that wires the spec's critical connections for real once and makes them checkable from outside. It blocks all other tickets.
+- **One module per ticket:** Cut so that each ticket touches only the module it owns, with the module names from the spec's section `Architektur` or `ARCHITECTURE.md`. Only the tracer cuts across on purpose. Without a module map, this rule is not binding.
 - **Continuous slices:** Every further ticket delivers a behavior that is checkable from outside, across the layers, is demonstrable on its own and fits into a fresh session. You separate frontend and backend only if the ticket fixes the interface between the two verbatim.
 - A **preparatory refactoring** that several tickets need is a ticket of its own, directly after the tracer.
 - **Broad mechanical refactorings** (renaming a column, changing a shared type) you cut as Expand–Migrate–Contract: first the new next to the old (expand), then move the callers over in batches, one ticket per batch, blocked by the expand, with the checks staying green in between (migrate), finally remove the old, blocked by all batches (contract).
@@ -57,6 +58,7 @@ Every ticket in this form:
 
 ## Schnittstellen
 
+- Modul: <the one module this ticket owns; for the tracer “quer”>
 - Verbraucht: <names, data shapes, routes that this ticket uses from others, with ticket no.>
 - Liefert: <names, data shapes, routes that other tickets use from this one>
 
@@ -93,6 +95,7 @@ If `lane:fast` or `lane:mech` is missing in the team, you create it when you set
 - The tracer blocks all other tickets.
 - Real dependencies (one ticket consumes what another delivers) become blocked-by relations.
 - **File overlap:** Make a table file → tickets from the Agent notes. If two tickets name the same file, the later one gets a blocked-by relation on the earlier one, even if they need nothing from each other in content; built in parallel, they would overwrite each other.
+- Before you block, check whether a different cut gives the file to one ticket only; then both can run in parallel.
 - No cycles. Whatever then has no blockers other than the tracer can run in parallel.
 <!-- /regel:abhaengigkeiten-setzen -->
 
@@ -116,10 +119,11 @@ Read every title, every description and every criterion for phrases that defer w
 
 ```
 1. <title> — <size>, <door:one-way if applicable> — blocked by: — (tracer)
-   delivers: <one sentence> · files: <short>
+   delivers: <one sentence> · module: <module> · files: <short>
 2. <title> — <size>, <lane if proposed> — blocked by: 1
    delivers: … · files: …
 …
+Overlaps: none | <file>: <ticket numbers> → blocked by <no.> | cut differently
 Split check: passed in round <n> | open: <findings>
 Duplicates: none | <matches>
 ```

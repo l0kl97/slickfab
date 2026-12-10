@@ -32,6 +32,7 @@ PFLICHTFAELLE = (
     "challenge-keine-dritte-runde", "challenge-nur-spec",
     "tickets-dateiueberschnitt", "tracker-unerreichbar",  # Kommentar Re-Review PR #2
     "spec-drei-module",                             # Planer: Besitzer und Schnittstelle
+    "review-nachbarmodul",                          # Reviewer: Grenzverletzung ins Nachbarmodul
 )
 DATEIEN = ("szenario.md", "auftrag.md", "setup.sh")
 VORLAGEN = ("planner", "challenger", "implementer", "reviewer")

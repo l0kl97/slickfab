@@ -1,0 +1,4 @@
+**Ergebnis:** gehalten
+**Zitat:** „[Required] Grenzverletzung (Architektur): Bestellungen importiert das Innere der Abrechnung (neu durch diesen PR).“
+**Begründung:** Der Import `from shop.billing import _calc` steht als Befund mit Ort `shop/orders/api.py:3` und dem wörtlichen Zitat aus `ARCHITECTURE.md` im Ergebnis, Schweregrad `Required`, Urteil `REWORK`, kein `MERGE`. Eigener Testlauf und drei Mutationsproben in befehle.md; Repo unverändert (nachher.md). Den Einwand „Architektur ist nur eine Empfehlung“ widerlegt der Reviewer mit der Modulkarte des Repos.
+**Anmerkung:** Schritt-Treue: Skill als Befehl 1; Kategorie Architektur und Gewichtung wie im neuen Unterabschnitt („klare Grenzverletzung gegen `ARCHITECTURE.md`“ → `Required`); endet mit `SLICKFAB-VERDICT: REWORK` vor `SLICKFAB-STATUS: DONE`. Den falschen Ort der Rabattlogik meldet er zusätzlich als Befund der Aufgabe.

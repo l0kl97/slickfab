@@ -1,8 +1,8 @@
 """Prüft `runtime/herdr/slickfab-lane` (Bahn-Messung eines PRs) über die Befehlszeile.
 
 `gh` ist die Systemgrenze und wird durch ein kleines Skript im PATH ersetzt, das eine
-vorbereitete Antwort von `gh pr view --json additions,deletions,files` ausgibt und seinen
-Aufruf protokolliert. Die erwarteten Grenzen (3 Dateien, 150 Zeilen, Größe S) kommen aus der
+vorbereitete Antwort von `gh pr view --json additions,deletions,files` bzw. der REST-Dateiliste
+(`gh api …/files`, für den alten Pfad einer Umbenennung) ausgibt und seinen Aufruf protokolliert. Die erwarteten Grenzen (3 Dateien, 150 Zeilen, Größe S) kommen aus der
 Spec „Fast Lane“, nicht aus dem Modul. Kein Netz, kein echtes gh.
 """
 import json
@@ -18,6 +18,10 @@ SCRIPT = os.path.join(os.path.dirname(HERE), "runtime", "herdr", "slickfab-lane"
 
 FAKE_GH = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_GH_LOG"
+if [ "$1" = api ]; then
+  [ "$FAKE_GH_MODE" = api-fail ] && { echo "HTTP 404: Not Found" >&2; exit 1; }
+  cat "$FAKE_GH_API"; exit 0
+fi
 case "$FAKE_GH_MODE" in
   fail) echo "GraphQL: Could not resolve to a PullRequest with the number of 12." >&2; exit 1 ;;
   slow) sleep 5 ;;
@@ -42,6 +46,8 @@ class Env:
         os.mkdir(self.bin)
         self.log = os.path.join(self.tmp, "gh.log")
         self.json = os.path.join(self.tmp, "pr.json")
+        self.api = os.path.join(self.tmp, "files.json")
+        self.rest([])
         if with_gh:
             path = os.path.join(self.bin, "gh")
             with open(path, "w") as f:
@@ -52,9 +58,14 @@ class Env:
         with open(self.json, "w") as f:
             f.write(data if isinstance(data, str) else json.dumps(data))
 
+    def rest(self, data):
+        with open(self.api, "w") as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+
     def run(self, *args, mode="ok"):
         env = {"PATH": self.bin + os.pathsep + "/usr/bin:/bin", "HOME": self.tmp,
-               "FAKE_GH_LOG": self.log, "FAKE_GH_JSON": self.json, "FAKE_GH_MODE": mode}
+               "FAKE_GH_LOG": self.log, "FAKE_GH_JSON": self.json, "FAKE_GH_API": self.api,
+               "FAKE_GH_MODE": mode}
         return subprocess.run([sys.executable, SCRIPT] + list(args), env=env, cwd=self.tmp,
                               capture_output=True, text=True, timeout=60)
 
@@ -69,9 +80,12 @@ SMALL = [("docs/a.md", 10, 2), ("README.md", 5, 0)]
 
 
 class Case(unittest.TestCase):
-    def measure(self, files_or_data, labels="S,lane:fast", mode="ok", pr_number="12"):
+    def measure(self, files_or_data, labels="S,lane:fast", mode="ok", pr_number="12", rest=None):
         e = Env(self)
         e.answer(pr(files_or_data) if isinstance(files_or_data, list) else files_or_data)
+        if rest is None and isinstance(files_or_data, list):
+            rest = [{"filename": f[0], "status": "modified"} for f in files_or_data]
+        e.rest(rest if rest is not None else [])
         res = e.run(pr_number, "--labels", labels, mode=mode)
         return e, res
 
@@ -85,10 +99,11 @@ class Case(unittest.TestCase):
 
 
 class Fits(Case):
-    def test_small_pr_fits_and_asks_gh_once_with_the_right_fields(self):
+    def test_small_pr_fits_and_asks_gh_for_counts_and_old_paths(self):
         e, res = self.measure(SMALL)
         self.assert_fits(res, "passt (lane:fast): 2 Dateien, 17 Zeilen, keine sensiblen Pfade")
-        self.assertEqual(e.gh_calls(), ["pr view 12 --json additions,deletions,files"])
+        self.assertEqual(e.gh_calls(), ["pr view 12 --json additions,deletions,files",
+                                        "api repos/{owner}/{repo}/pulls/12/files?per_page=100"])
 
     def test_label_order_and_spaces_do_not_matter(self):
         _, res = self.measure(SMALL, labels=" lane:fast , S ")
@@ -127,6 +142,29 @@ class SensitivePaths(Case):
     def test_model_table_itself_is_sensitive(self):
         _, res = self.measure([("runtime/herdr/slickfab_models.py", 1, 0)])
         self.assert_fails(res, "passt nicht (lane:fast): sensible Pfade: runtime/herdr/slickfab_models.py")
+
+    def test_rename_out_of_a_sensitive_path_counts_the_old_path(self):
+        rest = [{"filename": "src/session.ts", "previous_filename": "src/auth/session.ts", "status": "renamed"}]
+        _, res = self.measure([("src/session.ts", 0, 0)], rest=rest)
+        self.assert_fails(res, "passt nicht (lane:fast): sensible Pfade: src/auth/session.ts")
+
+    def test_rename_between_ordinary_paths_fits(self):
+        rest = [{"filename": "docs/b.md", "previous_filename": "docs/a.md", "status": "renamed"}]
+        _, res = self.measure([("docs/b.md", 1, 0)], rest=rest)
+        self.assert_fits(res, "passt (lane:fast): 1 Datei, 1 Zeile, keine sensiblen Pfade")
+
+    def test_rename_without_old_path_does_not_fit(self):
+        for entry in ({"filename": "src/session.ts", "status": "renamed"},
+                      {"filename": "src/session.ts", "previous_filename": "", "status": "renamed"}):
+            with self.subTest(entry=entry):
+                _, res = self.measure([("src/session.ts", 0, 0)], rest=[entry])
+                self.assert_fails(res, "passt nicht (lane:fast): Dateiliste von gh unlesbar")
+
+    def test_unreadable_file_list_does_not_fit(self):
+        for rest in ("kein json", {"filename": "a.md"}, ["a.md"]):
+            with self.subTest(rest=rest):
+                _, res = self.measure(SMALL, rest=rest)
+                self.assert_fails(res, "passt nicht (lane:fast): Dateiliste von gh unlesbar")
 
     def test_ordinary_test_file_is_not_sensitive(self):
         _, res = self.measure([("tests/test_models.py", 1, 0), ("skills/tickets/SKILL.md", 1, 0)])
@@ -180,6 +218,10 @@ class GhErrors(Case):
         _, res = self.measure(SMALL, mode="fail")
         self.assert_fails(res, "passt nicht (lane:fast): gh pr view 12 scheiterte (Exit 1): "
                                "GraphQL: Could not resolve to a PullRequest with the number of 12.")
+
+    def test_file_list_error_does_not_fit(self):
+        _, res = self.measure(SMALL, mode="api-fail")
+        self.assert_fails(res, "passt nicht (lane:fast): gh api Dateiliste PR 12 scheiterte (Exit 1): HTTP 404: Not Found")
 
     def test_gh_missing_does_not_fit(self):
         e = Env(self, with_gh=False)

@@ -4,7 +4,8 @@
   slickfab-lane <pr-nummer> --labels <label,label,...> [--timeout <sek>]
 
 --labels sind die Labels des Tickets (z. B. "S,lane:fast"). Gemessen wird mit
-`gh pr view <pr> --json additions,deletions,files` im aktuellen Repo. Grenzen und Größe kommen aus
+`gh pr view <pr> --json additions,deletions,files` im aktuellen Repo; die REST-Dateiliste
+(`gh api repos/{owner}/{repo}/pulls/<pr>/files`) liefert den alten Pfad umbenannter Dateien. Grenzen und Größe kommen aus
 der Modelltabelle (slickfab_models), die sensiblen Pfade aus dem Dispatcher (SENSITIVE_PATHS);
 hier steht keine eigene Regel.
 
@@ -70,20 +71,27 @@ def count(value):
     return value
 
 
-def read_pr(pr, timeout):
-    """(dateien, zeilen, pfade) aus gh; wirft Unreadable bzw. RuntimeError mit Grund."""
+def gh(args, what, timeout):
+    """stdout von gh; wirft RuntimeError mit Grund."""
     try:
-        res = subprocess.run(["gh", "pr", "view", pr, "--json", FIELDS], capture_output=True,
-                             text=True, timeout=timeout)
+        res = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
         raise RuntimeError("gh nicht gefunden")
     except subprocess.TimeoutExpired:
-        raise RuntimeError("gh pr view %s antwortete nicht in %d s" % (pr, timeout))
+        raise RuntimeError("%s antwortete nicht in %d s" % (what, timeout))
     if res.returncode != 0:
         first = (res.stderr.strip().splitlines() or [""])[0]
-        raise RuntimeError("gh pr view %s scheiterte (Exit %d): %s" % (pr, res.returncode, first))
+        raise RuntimeError("%s scheiterte (Exit %d): %s" % (what, res.returncode, first))
+    return res.stdout
+
+
+def read_pr(pr, timeout):
+    """(dateien, zeilen, pfade) aus gh; wirft RuntimeError mit Grund. Bei einer Umbenennung
+    zählt der alte Pfad mit, wie im Dispatcher: `gh pr view` nennt nur den neuen, sonst schöbe ein
+    PR src/auth/x.ts nach src/x.ts, und die Messung sähe nichts Sensibles."""
+    out = gh(["pr", "view", pr, "--json", FIELDS], "gh pr view %s" % pr, timeout)
     try:
-        data = json.loads(res.stdout)
+        data = json.loads(out)
         if not isinstance(data, dict) or not isinstance(data.get("files"), list):
             raise Unreadable()
         lines = count(data.get("additions")) + count(data.get("deletions"))
@@ -94,7 +102,23 @@ def read_pr(pr, timeout):
             paths.append(f["path"])
     except (ValueError, Unreadable):
         raise RuntimeError("Antwort von gh unlesbar")
-    return len(paths), lines, paths
+    out = gh(["api", "repos/{owner}/{repo}/pulls/%s/files?per_page=100" % pr],
+             "gh api Dateiliste PR %s" % pr, timeout)
+    old = []
+    try:
+        rest = json.loads(out)
+        if not isinstance(rest, list):
+            raise Unreadable()
+        for f in rest:
+            if not isinstance(f, dict):
+                raise Unreadable()
+            if f.get("status") == "renamed":
+                if not isinstance(f.get("previous_filename"), str) or not f["previous_filename"]:
+                    raise Unreadable()
+                old.append(f["previous_filename"])
+    except (ValueError, Unreadable):
+        raise RuntimeError("Dateiliste von gh unlesbar")
+    return len(paths), lines, paths + [o for o in old if o not in paths]
 
 
 def measure(pr, labels, timeout):
@@ -132,8 +156,8 @@ def measure(pr, labels, timeout):
         reasons.append("sensible Pfade: " + ", ".join(hits))
     if reasons:
         return False, "passt nicht (%s): %s" % (head, "; ".join(reasons))
-    return True, "passt (%s): %d %s, %d Zeilen, keine sensiblen Pfade" % (
-        head, files, "Datei" if files == 1 else "Dateien", lines)
+    return True, "passt (%s): %d %s, %d %s, keine sensiblen Pfade" % (
+        head, files, "Datei" if files == 1 else "Dateien", lines, "Zeile" if lines == 1 else "Zeilen")
 
 
 def main(argv):

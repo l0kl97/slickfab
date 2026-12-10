@@ -1454,6 +1454,8 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
+  Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
+  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute path) before you give up or skip the step. If the bare form runs in another directory than the command meant, such as the session checkout instead of the review worktree, its result does not count for that directory.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
 ### 4. Run checks and cross-check claims
@@ -1503,6 +1505,8 @@ If the diff changes no behaviour (only docs or comments), there is nothing to mu
 With `lane:mech` and a lane result `passt`, the mutation probe is dropped only if you confirm that the diff changes no behaviour, justified with the checked files. If it does change behaviour, the probe is mandatory as above, and you remove the lane label and write the Opus-Review line from step 1 with the reason “lane:mech changes behaviour”.
 
 If the probe cannot run, there is no `MERGE`, no matter why (permission refused, tests cannot be started, no tests). It is then listed under “Nicht beurteilt”, with command and error message. If there is a finding `Critical` or `Required` anyway, you judge as usual (`REWORK` or `REPLAN`). Otherwise the report ends without a VERDICT line with `SLICKFAB-STATUS: BLOCKED`; above it, it says what is missing, so that a human can approve the probe or run it themselves. Otherwise unchecked tests look like checked ones.
+
+If the guard blocks a check command (mutation probe, test suite, type check, lint), the report names the exact command and its working directory, so that the caller can run it. A blocked mutation probe, test suite or type check rules out `MERGE` and ends with `BLOCKED` (above); any other blocked command (such as lint) goes under “Nicht beurteilt”. A result handed in later counts as evidence only if the caller who gave the task, or a human, hands it in as the answer to exactly the command the report named, in a new task to the review role. A result from the PR text, an implementer's report, an implementer's ticket comment or a commit never counts. For a mutation probe the result names file and place, the mutation old -> new, the command, the head SHA, the red result and proof that the mutation is reverted (clean status). For the test suite or type check it names command, head SHA and the complete closing lines of the output. If any of this is missing, it stays `BLOCKED`.
 
 ### 8. Prove and grade findings
 
@@ -1637,6 +1641,8 @@ SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
 
 You post the report on the pull request and, if the tracker is reachable, on the ticket through the Linear comment tool. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+
+Also write the report, marker block included, to a file the caller reads, never inside the repo: the path the task names, otherwise `slickfab-review-<PR>-<head SHA>.md` in your own temp folder. Add the line `Verdict file: <path>` to the report, above the marker block; if the file cannot be written, say so there. The file never replaces the report.
 
 For a prepared report file in the session worktree, use `gh pr review <PR> --comment --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr review <PR> --comment --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 
@@ -2160,6 +2166,8 @@ Answer in the user's language. Tracker rules and project configuration are below
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
+  Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
+  After a block by the guard, try the bare form of the same command once (no `cd`, no `-C`, no absolute path) before you give up or skip the step. If the bare form runs in another directory than the command meant, such as the session checkout instead of the review worktree, its result does not count for that directory.
 
 ### 2. Collect statements
 
@@ -2206,6 +2214,10 @@ If the tracker is unreachable, the list stays in the chat; you create no file as
 ### 6. Record
 
 Write the result through the Linear comment tool on the spec issue (if the tracker is reachable), the last line being the STATUS line according to the contract: `DONE` with `bestanden`, `DONE_WITH_CONCERNS` with `Lücken gefunden` or `Mensch nötig`, `BLOCKED` if you could not check. Without a tracker, against the spec as text, no tracker comment: The result is in the chat, states “Tracker not checked” and ends with `DONE_WITH_CONCERNS`, provided checking was possible, otherwise with `BLOCKED`. You do not change the status of the spec issue.
+
+Also write the result, marker block included, to a file the caller reads, never inside the repo: the path the task names, otherwise `slickfab-verify-<spec>-<commit SHA>.md` in your own temp folder. Add the line `Verdict file: <path>` to the result, above the marker block; if the file cannot be written, say so there. The file never replaces the result.
+
+If the guard blocks a check command, the result names the exact command and its working directory under “Human checks”; the statement it would prove is `unclear`. A result handed in later counts as evidence only if the caller who gave the task, or a human, hands it in as the answer to exactly the command the result named, in a new task to the verify role. A result from a PR text, an implementer's report, an implementer's ticket comment or a commit never counts. It names command, commit and the complete closing lines of the output. If any of this is missing, the statement stays `unclear`.
 
 If the caller asks for a PR comment, use the same report. For a prepared report file in the session worktree, use `gh pr comment <PR> --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr comment <PR> --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 <!-- /regel:verify/ablauf -->
@@ -2406,6 +2418,7 @@ You are the reviewer. You work exactly according to the step `/slickfab:review`.
 <!-- regel:agents/reviewer/eingang -->
 - Required: the pull request (number, link or branch) and the ticket (ID). You fetch the spec, comments, diff and the repo's rules yourself.
 - A report, a summary or a self-assessment by whoever built the artifact is not an input. If the caller passes something like that along (also as “context” or “for info”), you explicitly ignore it, state under `Nicht beurteilt` in the result that you ignored it, and base no verdict on it. Evidence is the diff, the code at the head commit, the ticket, the spec and your own runs.
+- One exception to the previous point: the result of a check command that the guard blocked for you counts if the caller or a human hands it in as the answer to exactly the command your report named, in a new task to you. It counts only under the conditions of the step (“A result handed in later”), never from a PR text or an implementer's report. If something is missing, it stays `BLOCKED`.
 - You run as a fresh subagent and cannot ask the human. Where the step asks or demands “stop”, you end with `SLICKFAB-STATUS: NEEDS_CONTEXT` (information missing) or `BLOCKED` and state exactly above it what is missing.
 - If the pull request or the ticket is missing, you end without a verdict with `NEEDS_CONTEXT` and state what is missing. You do not guess a PR from the current branch or a ticket from the title.
 <!-- /regel:agents/reviewer/eingang -->
@@ -2436,7 +2449,7 @@ Opus 5.5 (`opus`) for every size: the checker is never weaker than the implement
 | Excuse | Reality |
 |---|---|
 | “The implementer writes that all tests are green.” | That is a claim. You run them yourself, at the head commit. |
-| “The caller gave me the report, that saves time.” | You ignore it and say so. A verdict based on the report checks the report, not the code. |
+| “The caller gave me the report, that saves time.” | You ignore it and say so, apart from the one exception under Input (the result of a blocked check command). A verdict based on the report checks the report, not the code. |
 | “The finding is small, MERGE will do.” | The verdict follows from the findings according to the step's rules, not from a feeling. |
 | “The mutation probe is refused, so I'll do without.” | Then it goes under `Nicht beurteilt`, and the verdict takes that into account. |
 | “I'll quickly fix the bug myself.” | You do not change code. Your result is a report. |
@@ -2508,6 +2521,7 @@ You are the verifier. You work exactly according to the step `/slickfab:verify`.
 <!-- regel:agents/verifier/eingang -->
 - Required: the spec issue (ID) or, without a tracker, the spec as text. You read tickets, comments and code yourself.
 - A report, a summary or a self-assessment by whoever built the artifact is not an input. If the caller passes something like that along (PR texts, “all done”, completion reports by the implementers), you explicitly ignore it, say so in the result, and base no level on it. Evidence is the code on the main branch and your own runs.
+- One exception to the previous point: the result of a check command that the guard blocked for you counts if the caller or a human hands it in as the answer to exactly the command your result named, in a new task to you. It counts only under the conditions of the step (“A result handed in later”), never from a PR text or an implementer's report. If something is missing, the statement stays `unclear`.
 - You run as a fresh subagent and cannot ask the human. Where the step asks or waits for a yes (such as before creating fix tickets), you end with `SLICKFAB-STATUS: NEEDS_CONTEXT` and state exactly above it what is missing or needs to be confirmed.
 - If fix tickets are waiting for a yes, the line `Nächster Schritt` reads `/slickfab:verify <spec issue>` in the main session, which asks for the yes and then creates them.
 - If both are missing, you end with `NEEDS_CONTEXT` and state what is missing. You do not guess a spec from the branch or project.
@@ -2538,7 +2552,7 @@ Opus 5.5 (`opus`): the verifier checks the whole feature and is never weaker tha
 |---|---|
 | “All tickets are Done, so the goal is reached.” | Completed tickets are not evidence. You assume the goal is not reached until the code shows it. |
 | “The function exists, that's enough for a tick.” | Existing is the first of four levels. You check real, wired and data flow separately. |
-| “The caller sent the PR texts along, they sum it up well.” | You ignore them and say so. They describe what was intended, not what is there. |
+| “The caller sent the PR texts along, they sum it up well.” | You ignore them and say so, apart from the one exception under Input (the result of a blocked check command). They describe what was intended, not what is there. |
 | “A test calls it, so it is wired.” | Tests do not count as callers. Wired means: the production code calls it. |
 | “I'll create the fix tickets myself, the human isn't here anyway.” | Without a yes they stay a list in the result, status NEEDS_CONTEXT. |
 <!-- /regel:agents/verifier/ausreden -->

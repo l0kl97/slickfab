@@ -587,6 +587,11 @@ class MergeRule(unittest.TestCase):
         for path in ("runtime/herdr/slickfab_models.py", "sub/runtime/herdr/slickfab_models.py"):
             self.assert_ready(reviewed("MERGE", pr_=pr(paths=[path])), "sensibl")
 
+    def test_lane_script_is_never_auto_merged(self):
+        # Das Mess-Skript entscheidet über Bahn, Opus-Review und den Wegfall der Mutationsprobe
+        for path in ("runtime/herdr/slickfab-lane", "sub/runtime/herdr/slickfab-lane"):
+            self.assert_ready(reviewed("MERGE", pr_=pr(paths=[path])), "sensibl")
+
     def test_merge_condition_and_checks_are_never_auto_merged(self):
         # Entscheidung des Masters (Review PR #18): wann der Reviewer MERGE schreibt, der Prüfbefehl
         # und seine Prüfskripte sowie die Projektkonfiguration der Fabrik

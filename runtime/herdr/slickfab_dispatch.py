@@ -48,7 +48,8 @@ MERGED_OPEN = "PR gemergt, Ticket noch offen: Linear-GitHub-Automatik prüfen (d
 # ausführender Teil slickfab-dispatch mit slickfab-run, slickfab-worktree mit Baseline und Vergleich
 # und die Werkzeuggrenzen: Rollen in agents/ mit disallowedTools, deren Übersetzung in
 # slickfab_templates.py/gen-templates und die erzeugten Vorlagen in runtime/herdr/templates/, dazu die
-# Modelltabelle slickfab_models.py, die festlegt, welches Modell baut und prüft).
+# Modelltabelle slickfab_models.py, die festlegt, welches Modell baut und prüft, und das
+# Mess-Skript slickfab-lane, das entscheidet, ob ein PR seine Bahn behält).
 # agents/ nur auf Repo-Ebene: ein src/agents/ in einem App-Projekt ist keine Bremse. Dazu die
 # Merge-Bedingung des Reviewers (skills/review/), der Prüfbefehl tests/run.sh mit seinen
 # Prüfskripten tests/check_*.py und die Fabrik-Konfiguration .slickfab/; normale Testdateien
@@ -59,7 +60,8 @@ SENSITIVE_PATHS = tuple(re.compile(p, re.I) for p in (
     r"(^|/)\.codex/", r"(^|/)runtime/herdr/slickfab_dispatch\.py$",
     r"(^|/)runtime/herdr/slickfab-dispatch$", r"(^|/)runtime/herdr/slickfab-run$",
     r"(^|/)runtime/herdr/slickfab-worktree$", r"(^|/)runtime/herdr/slickfab_templates\.py$",
-    r"(^|/)runtime/herdr/gen-templates$", r"(^|/)runtime/herdr/slickfab_models\.py$", r"^agents/", r"(^|/)runtime/herdr/templates/",
+    r"(^|/)runtime/herdr/gen-templates$", r"(^|/)runtime/herdr/slickfab_models\.py$",
+    r"(^|/)runtime/herdr/slickfab-lane$", r"^agents/", r"(^|/)runtime/herdr/templates/",
     r"^skills/review/", r"^tests/run\.sh$", r"^tests/check_[^/]*\.py$", r"(^|/)\.slickfab/",
 ))
 STATUS_RE = re.compile(r"^SLICKFAB-STATUS: ([A-Z_]+)$")

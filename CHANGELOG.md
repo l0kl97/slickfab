@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Review and verify show the blocked `cd "<repo>" && git -c … …` form and try the bare form once after a guard block. Both roles also write their report to a file outside the repo and name the path (`Verdict file:`). A check command the guard blocks is named with its exact command and directory so the caller can run it and hand in the result; such a result counts as evidence with command, SHA and output. The guard is unchanged.
 - fab explains the next step in plain words and reports `DONE` when the only gaps are missing setup (no config, no GitHub remote, no logged-in `gh`).
 - Both READMEs show what each mode needs and give the slickfab installation commands before the slickrails example. The operating-modes guide uses the same marketplace commands.
 - fab fills `.slickfab/config` proposals only with values it saw in the repository or tracker and uses angle-bracket placeholders for every other value.

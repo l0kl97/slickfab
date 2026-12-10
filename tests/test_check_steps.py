@@ -909,5 +909,48 @@ class ReportStdinQuotingTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(d, "pwned")))
 
 
+class GuardBlockRecoveryTest(unittest.TestCase):
+    """Review und Verify: Beispiel für den geblockten cd-Aufruf, ein Versuch mit der nackten Form,
+    das Urteil zusätzlich in einer Datei außerhalb des Repos, Prüfbefehle, die der Wächter sperrt."""
+
+    EXAMPLE = (
+        "  Example: `cd \"<repo>\" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git "
+        "command with the override, and a path with spaces never fits the bare form. Run "
+        "`git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.\n"
+        "  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you "
+        "give up or skip the step."
+    )
+
+    def test_review_and_verify_show_the_blocked_cd_form_and_retry_bare(self):
+        for step in ("review", "verify"):
+            with self.subTest(step=step):
+                self.assertIn(self.EXAMPLE, read("skills/%s/SKILL.md" % step))
+
+    def test_verdict_file_outside_the_repo_with_pr_and_sha_in_the_name(self):
+        tail = (" to a file the caller reads, never inside the repo: the path the task names, otherwise `%s` in "
+                "your own temp folder. Add the line `Verdict file: <path>` to the %s, above the marker block; if "
+                "the file cannot be written, say so there. The file never replaces the %s.")
+        for step, lead, name, noun in (
+                ("review", "Also write the report, marker block included,", "slickfab-review-<PR>-<head SHA>.md", "report"),
+                ("verify", "Also write the result, marker block included,", "slickfab-verify-<spec>-<commit SHA>.md", "result")):
+            with self.subTest(step=step):
+                self.assertIn(lead + tail % (name, noun, noun), read("skills/%s/SKILL.md" % step))
+
+    def test_review_names_blocked_check_commands_and_accepts_late_results(self):
+        self.assertIn(
+            "If the guard blocks a check command (mutation probe, lint), the report names the exact command and "
+            "its working directory, so that the caller can run it and hand in the result. Only a missing mutation "
+            "probe ends with `BLOCKED` (above); any other blocked command goes under “Nicht beurteilt”. A result "
+            "handed in later counts as evidence if it names command, head SHA and output.",
+            read("skills/review/SKILL.md"))
+
+    def test_verify_names_blocked_check_commands_and_accepts_late_results(self):
+        self.assertIn(
+            "If the guard blocks a check command, the result names the exact command and its working directory "
+            "under “Human checks”; the statement it would prove is `unclear`. A result handed in later counts as "
+            "evidence if it names command, commit and output.",
+            read("skills/verify/SKILL.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

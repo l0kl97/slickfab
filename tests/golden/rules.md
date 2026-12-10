@@ -1446,6 +1446,8 @@ Allowed are restrictions that set the scope without hiding findings: A re-review
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
+  Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
+  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you give up or skip the step.
 - You read code outside the diff only to check a concrete risk that you can name (for example the callers of a changed function).
 
 ### 4. Run checks and cross-check claims
@@ -1493,6 +1495,8 @@ At least one mutation per PR that changes behaviour; with several error-case rul
 If the diff changes no behaviour (only docs or comments), there is nothing to mutate: You justify that in the report and list the files you checked for it. That is not a failed probe. A changed constant, a factor, a return value or a formula is behaviour too and needs a mutation (such as `* 0.1` to `* 0.5`). If the diff changes behaviour, only a probe that has run counts; “no behaviour” without justification and file list does not count.
 
 If the probe cannot run, there is no `MERGE`, no matter why (permission refused, tests cannot be started, no tests). It is then listed under “Nicht beurteilt”, with command and error message. If there is a finding `Critical` or `Required` anyway, you judge as usual (`REWORK` or `REPLAN`). Otherwise the report ends without a VERDICT line with `SLICKFAB-STATUS: BLOCKED`; above it, it says what is missing, so that a human can approve the probe or run it themselves. Otherwise unchecked tests look like checked ones.
+
+If the guard blocks a check command (mutation probe, lint), the report names the exact command and its working directory, so that the caller can run it and hand in the result. Only a missing mutation probe ends with `BLOCKED` (above); any other blocked command goes under “Nicht beurteilt”. A result handed in later counts as evidence if it names command, head SHA and output.
 
 ### 8. Prove and grade findings
 
@@ -1623,6 +1627,8 @@ SLICKFAB-STATUS: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT
 ```
 
 You post the report on the pull request and, if the tracker is reachable, on the ticket through the Linear comment tool. Use the same marker block at the end of both reports. Keep the “Risiko” heading and chosen label as shown. For `MERGE`, put `SLICKFAB-RISK: LOW` for `harmlos` or `SLICKFAB-RISK: HIGH` for `braucht Engineer` directly above VERDICT. Omit the risk marker for `REWORK` and `REPLAN` and when there is no verdict.
+
+Also write the report, marker block included, to a file the caller reads, never inside the repo: the path the task names, otherwise `slickfab-review-<PR>-<head SHA>.md` in your own temp folder. Add the line `Verdict file: <path>` to the report, above the marker block; if the file cannot be written, say so there. The file never replaces the report.
 
 For a prepared report file in the session worktree, use `gh pr review <PR> --comment --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr review <PR> --comment --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 
@@ -2127,6 +2133,8 @@ Answer in the user's language. Tracker rules and project configuration are below
   If the worktree path contains spaces, change into the worktree first and run git without `-C`.
   Run worktree commands without `-C`. The guard blocks `git -c core.hooksPath=/dev/null -C <path> worktree …`.
   Run `git -c core.hooksPath=/dev/null …` in its own Bash call. To combine several such git commands, join them only with ` && `. Keep semicolons, pipes and other programs out of that call.
+  Example: `cd "<repo>" && git -c core.hooksPath=/dev/null …` is blocked, because `cd` is not a git command with the override, and a path with spaces never fits the bare form. Run `git -c core.hooksPath=/dev/null …` from the repo root, without `cd` and without an absolute path.
+  After a block by the guard, try the bare form once (no `cd`, no `-C`, no absolute path) before you give up or skip the step.
 
 ### 2. Collect statements
 
@@ -2173,6 +2181,10 @@ If the tracker is unreachable, the list stays in the chat; you create no file as
 ### 6. Record
 
 Write the result through the Linear comment tool on the spec issue (if the tracker is reachable), the last line being the STATUS line according to the contract: `DONE` with `bestanden`, `DONE_WITH_CONCERNS` with `Lücken gefunden` or `Mensch nötig`, `BLOCKED` if you could not check. Without a tracker, against the spec as text, no tracker comment: The result is in the chat, states “Tracker not checked” and ends with `DONE_WITH_CONCERNS`, provided checking was possible, otherwise with `BLOCKED`. You do not change the status of the spec issue.
+
+Also write the result, marker block included, to a file the caller reads, never inside the repo: the path the task names, otherwise `slickfab-verify-<spec>-<commit SHA>.md` in your own temp folder. Add the line `Verdict file: <path>` to the result, above the marker block; if the file cannot be written, say so there. The file never replaces the result.
+
+If the guard blocks a check command, the result names the exact command and its working directory under “Human checks”; the statement it would prove is `unclear`. A result handed in later counts as evidence if it names command, commit and output.
 
 If the caller asks for a PR comment, use the same report. For a prepared report file in the session worktree, use `gh pr comment <PR> --body-file <file>`. With no file, send the report on stdin with `printf '%s' '<report>' | gh pr comment <PR> --body-file -`. Inside the single quotes, write each `'` of the report as `'\''`; everything else, including `$`, `*`, `%`, `\` and line breaks, stays as it is. Keep report text out of `--body`. The Bash guards read the whole command, report text included. If one blocks the posting because the text quotes a blocked form literally (for example the git hooks override), describe that form in words in the PR text and post again; the tracker comment through the Linear tool keeps the literal text. If posting still fails, the status stays as decided: add the line `PR comment not posted: <guard message>` to the report for the caller, above the marker block.
 <!-- /regel:verify/ablauf -->

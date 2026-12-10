@@ -30,7 +30,7 @@ Die Bahn (`lane:fast`, `lane:mech`) entscheidet, welches Modell ein Ticket baut 
 - `runtime/herdr/slickfab_models.py`: `LANE_MAX_FILES`, `LANE_MAX_LINES`, `LANE_SIZE`.
 - `runtime/herdr/slickfab_dispatch.py`: `SENSITIVE_PATHS`, `ONE_WAY` (nur gelesen).
 - `skills/tickets/SKILL.md` (Schritt 3), `skills/challenge/SKILL.md` (Schritt 4), `skills/review/SKILL.md` (Schritte 1, 7, 9 und Vorlage „Risiko“).
-- Tests: `tests/test_lane_check.py` (jede Grenze von beiden Seiten, jede Meldung im Wortlaut, `gh` als Ersatz im PATH), `tests/golden/rules.md` (Wortlaut der Skill-Zeilen).
+- Tests: `tests/test_lane_check.py` (jede Grenze von beiden Seiten, jede Meldung im Wortlaut, `gh` als Ersatz im PATH; die Klasse `MechLane` startet das Skript mit eingeschaltetem Schalter `lane_mech`), `tests/golden/rules.md` (Wortlaut der Skill-Zeilen).
 
 ## So testet man es
 
@@ -55,3 +55,8 @@ Nicht nötig. `slickfab_models.py` bekommt nur neue Konstanten, und kein bestehe
   - Eine Umbenennung aus einem sensiblen Pfad (`src/auth/session.ts` → `src/session.ts`) ergab „passt“: `gh pr view` nennt nur den neuen Pfad. Fix: REST-Dateiliste mit `previous_filename`, wie im Dispatcher. Tests `SensitivePaths.test_rename_out_of_a_sensitive_path_counts_the_old_path`, `test_rename_without_old_path_does_not_fit`, `test_unreadable_file_list_does_not_fit`, `GhErrors.test_file_list_error_does_not_fit`, vorher rot.
   - Review-Skill: Die Mutationsprobe entfiel bei `lane:mech` mit „passt“ auch dann, wenn der Diff doch Verhalten änderte, und die Bahn-Zeile durfte aus dem PR-Text kommen, den der Umsetzer schreibt. Fix: Die Probe entfällt nur bei bestätigt fehlendem Verhalten, sonst bleibt sie Pflicht und das Label kommt ab; die Zeile gilt nur aus dem Auftrag des Aufrufers. Den Wortlaut hält `tests/golden/rules.md` fest.
   - Zweite Runde: Die Zerlegungsprüfung verwies nur auf die Bahn-Regeln von `tickets`. Der Challenger läuft aber frisch und liest Dateien des Plugins nicht. Fix: Kriterien direkt im Schritt `challenge`, Wortlaut in `tests/golden/rules.md`.
+- 2026-12-10 (Review PR #46, Nachbesserung):
+  - Das Mess-Skript selbst war kein sensibler Pfad. Ein Ticket, das nur `runtime/herdr/slickfab-lane` ändert, hätte in die Fast Lane gepasst. Fix: Eintrag in `SENSITIVE_PATHS`. Tests `SensitivePaths.test_lane_script_itself_is_sensitive` und `MergeRule.test_lane_script_is_never_auto_merged`, vorher rot.
+  - Die Grenzen von `lane:mech` liefen in keinem Test, weil der Schalter aus ist und jeder mech-Test vor der Messung endete; `LANE_SIZE` mit `"mech": "S"` blieb grün. Fix: Klasse `MechLane` startet das Skript mit eingeschaltetem `lane_mech` (Tabelle laden, Schalter setzen, Skript per `runpy` als `__main__`). Die Mutation macht jetzt 8 Tests rot, Grenzen nur bei fast 2.
+  - `GhErrors.test_gh_missing_does_not_fit` war in der CI rot: Der Test ließ `/usr/bin` im PATH, und dort liegt auf den GitHub-Runnern ein echtes `gh` (Exit 4 ohne Login). Fix: Ohne falsches gh steht im PATH nur das leere Fake-Verzeichnis. Lokal nachgestellt mit einem gh-Ersatz vor `/usr/bin`, vorher rot.
+  - Die Zerlegungsprüfung nannte die sensiblen Pfade nur verkürzt. Sie nennt jetzt `SENSITIVE_PATHS` als vollständige Liste und mehr Gruppen (`.env`, `agents/`, `.slickfab/`, `tests/run.sh`, die Skripte unter `runtime/herdr/`).

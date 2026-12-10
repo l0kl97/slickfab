@@ -30,6 +30,18 @@ cat "$FAKE_GH_JSON"
 """
 
 
+# Startet das Skript mit eingeschaltetem Schalter lane_mech: Modelltabelle laden, Schalter setzen,
+# dann das Skript als __main__ ausführen. Es importiert dieselbe, schon geladene Tabelle.
+MECH_ON = """import os, runpy, sys
+script = sys.argv[1]
+sys.path.insert(0, os.path.dirname(script))
+import slickfab_models
+slickfab_models.SWITCHES["lane_mech"] = True
+sys.argv = sys.argv[1:]
+runpy.run_path(script, run_name="__main__")
+"""
+
+
 def pr(files, extra=None):
     """files: Liste (Pfad, Zugänge, Abgänge); Summen wie bei gh."""
     data = {"additions": sum(f[1] for f in files), "deletions": sum(f[2] for f in files),
@@ -62,11 +74,15 @@ class Env:
         with open(self.api, "w") as f:
             f.write(data if isinstance(data, str) else json.dumps(data))
 
-    def run(self, *args, mode="ok"):
-        env = {"PATH": self.bin + os.pathsep + "/usr/bin:/bin", "HOME": self.tmp,
+    def run(self, *args, mode="ok", mech=False, only_fake_bin=False):
+        # Das falsche gh braucht cat und sleep aus /usr/bin:/bin. Ohne falsches gh (only_fake_bin)
+        # bleibt PATH beim leeren Fake-Verzeichnis: auf CI-Runnern liegt ein echtes gh in /usr/bin.
+        path = self.bin if only_fake_bin else self.bin + os.pathsep + "/usr/bin:/bin"
+        env = {"PATH": path, "HOME": self.tmp,
                "FAKE_GH_LOG": self.log, "FAKE_GH_JSON": self.json, "FAKE_GH_API": self.api,
                "FAKE_GH_MODE": mode}
-        return subprocess.run([sys.executable, SCRIPT] + list(args), env=env, cwd=self.tmp,
+        cmd = [sys.executable, "-c", MECH_ON, SCRIPT] if mech else [sys.executable, SCRIPT]
+        return subprocess.run(cmd + list(args), env=env, cwd=self.tmp,
                               capture_output=True, text=True, timeout=60)
 
     def gh_calls(self):
@@ -80,13 +96,13 @@ SMALL = [("docs/a.md", 10, 2), ("README.md", 5, 0)]
 
 
 class Case(unittest.TestCase):
-    def measure(self, files_or_data, labels="S,lane:fast", mode="ok", pr_number="12", rest=None):
+    def measure(self, files_or_data, labels="S,lane:fast", mode="ok", pr_number="12", rest=None, mech=False):
         e = Env(self)
         e.answer(pr(files_or_data) if isinstance(files_or_data, list) else files_or_data)
         if rest is None and isinstance(files_or_data, list):
             rest = [{"filename": f[0], "status": "modified"} for f in files_or_data]
         e.rest(rest if rest is not None else [])
-        res = e.run(pr_number, "--labels", labels, mode=mode)
+        res = e.run(pr_number, "--labels", labels, mode=mode, mech=mech)
         return e, res
 
     def assert_fits(self, res, line):
@@ -142,6 +158,11 @@ class SensitivePaths(Case):
     def test_model_table_itself_is_sensitive(self):
         _, res = self.measure([("runtime/herdr/slickfab_models.py", 1, 0)])
         self.assert_fails(res, "passt nicht (lane:fast): sensible Pfade: runtime/herdr/slickfab_models.py")
+
+    def test_lane_script_itself_is_sensitive(self):
+        # Das Mess-Skript entscheidet, ob ein PR seine Bahn behält: ein PR daran darf nie in die Fast Lane
+        _, res = self.measure([("runtime/herdr/slickfab-lane", 1, 0)])
+        self.assert_fails(res, "passt nicht (lane:fast): sensible Pfade: runtime/herdr/slickfab-lane")
 
     def test_rename_out_of_a_sensitive_path_counts_the_old_path(self):
         rest = [{"filename": "src/session.ts", "previous_filename": "src/auth/session.ts", "status": "renamed"}]
@@ -213,6 +234,50 @@ class NoLane(Case):
         self.assertEqual(e.gh_calls(), [])
 
 
+class MechLane(Case):
+    """lane:mech mit eingeschaltetem Schalter: gleiche Grenzen wie fast (Ruling), aber keine Größe."""
+
+    def measure_mech(self, files, labels="lane:mech"):
+        return self.measure(files, labels=labels, mech=True)
+
+    def test_switch_on_mech_fits_without_size(self):
+        e, res = self.measure_mech(SMALL)
+        self.assert_fits(res, "passt (lane:mech): 2 Dateien, 17 Zeilen, keine sensiblen Pfade")
+        self.assertEqual(e.gh_calls(), ["pr view 12 --json additions,deletions,files",
+                                        "api repos/{owner}/{repo}/pulls/12/files?per_page=100"])
+
+    def test_mech_fits_with_any_size(self):
+        for size in ("S", "M", "L"):
+            with self.subTest(size=size):
+                _, res = self.measure_mech(SMALL, labels=size + ",lane:mech")
+                self.assert_fits(res, "passt (lane:mech): 2 Dateien, 17 Zeilen, keine sensiblen Pfade")
+
+    def test_mech_three_files_and_150_lines_fit(self):
+        _, res = self.measure_mech([("a.md", 50, 0), ("b.md", 50, 0), ("c.md", 0, 50)])
+        self.assert_fits(res, "passt (lane:mech): 3 Dateien, 150 Zeilen, keine sensiblen Pfade")
+
+    def test_mech_four_files_do_not_fit(self):
+        _, res = self.measure_mech([("a.md", 1, 0), ("b.md", 1, 0), ("c.md", 1, 0), ("d.md", 1, 0)])
+        self.assert_fails(res, "passt nicht (lane:mech): 4 Dateien (höchstens 3)")
+
+    def test_mech_151_lines_do_not_fit(self):
+        _, res = self.measure_mech([("a.md", 100, 51)])
+        self.assert_fails(res, "passt nicht (lane:mech): 151 Zeilen (höchstens 150)")
+
+    def test_mech_sensitive_path_does_not_fit(self):
+        _, res = self.measure_mech([("skills/review/SKILL.md", 1, 1)])
+        self.assert_fails(res, "passt nicht (lane:mech): sensible Pfade: skills/review/SKILL.md")
+
+    def test_mech_one_way_door_does_not_fit(self):
+        _, res = self.measure_mech(SMALL, labels="lane:mech,door:one-way")
+        self.assert_fails(res, "passt nicht (lane:mech): door:one-way")
+
+    def test_mech_and_fast_together_still_do_not_fit(self):
+        e, res = self.measure_mech(SMALL, labels="S,lane:mech,lane:fast")
+        self.assert_fails(res, "passt nicht: mehrere Bahn-Labels: lane:fast, lane:mech")
+        self.assertEqual(e.gh_calls(), [])
+
+
 class GhErrors(Case):
     def test_gh_exit_code_does_not_fit(self):
         _, res = self.measure(SMALL, mode="fail")
@@ -225,7 +290,7 @@ class GhErrors(Case):
 
     def test_gh_missing_does_not_fit(self):
         e = Env(self, with_gh=False)
-        res = e.run("12", "--labels", "S,lane:fast")
+        res = e.run("12", "--labels", "S,lane:fast", only_fake_bin=True)
         self.assert_fails(res, "passt nicht (lane:fast): gh nicht gefunden")
 
     def test_gh_too_slow_does_not_fit(self):

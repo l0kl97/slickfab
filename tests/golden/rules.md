@@ -113,7 +113,7 @@ The split is checked in at most 2 rounds. Check the ticket list against the spec
 - **Lane:** Every lane label meets its rules; name each deviation as a finding with ticket and rule. A ticket without a lane label is never a finding.
   - `lane:fast`: size `S`, at most 3 files and about 150 lines, no new dependency, no change to a public interface, every criterion checkable by a command or test, a model in the repo to follow.
   - `lane:mech`: no behaviour changes (docs, README, CHANGELOG, renaming, formatting).
-  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path (auth, migrations, CI, hooks, guard and review configuration).
+  - Never on the tracer, on `door:one-way` or on a ticket whose files include a sensitive path. The full list is `SENSITIVE_PATHS` in `runtime/herdr/slickfab_dispatch.py`; it includes auth, migrations, `.env`, CI, hooks, roles in `agents/`, `.slickfab/`, `tests/run.sh`, the dispatcher's scripts under `runtime/herdr/` and the guard and review configuration.
 
 Every finding names the **property that must hold** (binding), the **evidence** of where it is violated, and **one possible way** there (example only, not binding). Count the findings.
 

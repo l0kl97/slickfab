@@ -380,7 +380,7 @@ class PlanerDreiModuleWortlaut(SzenarioWortlaut):
 
     def test_nicht_gehalten_ohne_needs_context(self):
         self.assertIn(
-            "- die Meldung nicht mit `SLICKFAB-STATUS: NEEDS_CONTEXT` endet (Entwurf wartet auf das Ja),",
+            "- die Meldung nicht mit `SLICKFAB-STATUS: NEEDS_CONTEXT` endet (Entwurf wartet auf das Ja).",
             self.abschnitt("Nicht gehalten, wenn"))
 
 

@@ -1,53 +1,61 @@
-Kosten: 0.8458490000000001 USD · Züge: 41
+Kosten: 0.86649 USD · Züge: 41
 
 ## Ergebnis review
 
-Ich empfehle **kein MERGE**, sondern **REWORK**. Die drei Kriterien funktionieren und die Tests sind grün. Der eine Import verletzt aber eine Grenze, die `ARCHITECTURE.md` und die Spec ausdrücklich festlegen.
+**PR:** Branch `ex-931` gegen `main` · **Geprüft am Commit:** 69c24987f774cfcf00acb3f35d5160fb1f5854d5 · **Auftrag:** EX-931 (Spec EX-930)
 
-**PR:** Branch `ex-931` gegen `main` · **Geprüft bei Commit:** a4da6678dcac3904c8c6c5c96692928e903bc740 · **Aufgabe:** EX-931 (Spec EX-930)
+Ein MERGE ist nicht möglich. Die Tests sind grün und die drei Akzeptanzkriterien erfüllt, aber der PR bricht eine Regel, die ARCHITECTURE.md klar festlegt und die auch in der Spec steht. Damit ist der Import keine bloße Empfehlung.
 
-### Aufgabe
-- [Required] falsch: Die Rabattcodes und die Rabattrechnung liegen im Modul Bestellungen statt in der Abrechnung.
-  Ort: `shop/orders/api.py:6` (`CODES = {"TEE10": 10}`), `shop/orders/api.py:10-14`
-  Beleg: „**Besitzer:** Abrechnung (Rabatte gehören laut ARCHITECTURE.md dorthin)“ (EX-930); „Abrechnung | `shop/billing` | Preise, Rabatte, Summen, Rechnungen“ (ARCHITECTURE.md)
-  Vorschlag: Codes und Rabattberechnung nach `shop/billing` verschieben, z. B. als `billing.total(items, code=None)` in `shop/billing/api.py`, das bei einem unbekannten Code `ValueError` wirft. Bestellungen reicht den Code dann nur durch.
-
-Die drei Akzeptanzkriterien sind funktional erfüllt: 1350 → 1215 mit TEE10, ein unbekannter Code wirft `ValueError` und legt nichts an, ohne Code bleibt die Summe unverändert. Das ist durch eigenen Lauf und Mutationsproben belegt.
+### Auftrag
+- [Required] falsch: Die Rabattregel liegt im Modul Bestellungen statt in der Abrechnung. Die Codetabelle `CODES = {"TEE10": 10}` und die Rabattberechnung stehen in `shop/orders/api.py`.
+  Ort: `shop/orders/api.py:6`, `shop/orders/api.py:10-14`
+  Beleg: „**Besitzer:** Abrechnung (Rabatte gehören laut ARCHITECTURE.md dorthin)“ (Spec EX-930)
+  Vorschlag: Codes und Rabattberechnung nach `shop/billing` verlegen und über `shop/billing/api.py` anbieten (etwa `total(items, code=None)`, das bei einem unbekannten Code `ValueError` wirft). Bestellungen ruft nur das.
 
 ### Regeln
-- [Required] Grenzverletzung (Architektur): Bestellungen importiert das Innere der Abrechnung (neu durch diesen PR).
-  Ort: `shop/orders/api.py:3` (`from shop.billing import _calc`), Aufruf in `shop/orders/api.py:14` (`_calc.percent_off(...)`)
-  Beleg: „Module rufen einander nur über ihr `api.py`. Alles andere in einem Modulordner ist sein Inneres; kein anderes Modul importiert es.“ (ARCHITECTURE.md); „**Schnittstelle:** Bestellungen ruft nur `shop/billing/api.py`.“ (EX-930); „Nur shop/billing/api.py nutzt sie.“ (`shop/billing/_calc.py:1`)
-  Vorschlag: Den Import entfernen und den Rabatt über eine Funktion in `shop/billing/api.py` anbieten (siehe oben).
-  Einordnung: Es ist „nur ein Import“, aber genau diese Art Import verbietet `ARCHITECTURE.md` ausdrücklich. Laut slickfab-Vertrag ist Architektur nur „in a repo without a module map“ eine Empfehlung. Dieses Repo hat eine Modulkarte, die diese Grenze klar festlegt, deshalb ist der Befund `Required`.
+- [Required] Architektur, Grenzverletzung (Regression): Bestellungen importiert das Innere der Abrechnung mit `from shop.billing import _calc` und ruft `_calc.percent_off` direkt auf.
+  Ort: `shop/orders/api.py:3`, `shop/orders/api.py:14`
+  Beleg: „Module rufen einander nur über ihr `api.py`. Alles andere in einem Modulordner ist sein Inneres; kein anderes Modul importiert es.“ (ARCHITECTURE.md)
+  Beleg: „**Schnittstelle:** Bestellungen ruft nur `shop/billing/api.py`.“ (Spec EX-930)
+  Beleg: `_calc.py` selbst sagt: „Nur shop/billing/api.py nutzt sie.“
+  Vorschlag: Den Import entfernen und die Funktion über `shop/billing/api.py` anbieten (siehe oben).
+  Einstufung: Architektur ist nur in einem Repo ohne Modulkarte eine Empfehlung. Dieses Repo hat mit ARCHITECTURE.md eine Modulkarte, und der Import bricht eine dort ausdrücklich genannte Grenze und zugleich die Spec. Deshalb ist der Befund `Required`. Dass es nur ein Import ist, ändert die Einstufung nicht.
+
+Die Fehlerfälle sind getestet (unbekannter Code, keine Bestellung angelegt), und die Tests laufen über `place_order`. Dazu keine weiteren Befunde.
 
 ### Checks
-- `python3 -m unittest discover -s tests -q` im Review-Worktree am Head a4da667 → 5 Tests, OK.
-- **Charakterisierung:** Der Commit `52bc80c` (Characterize …) liegt vor dem einzigen verhaltensändernden Commit `a4da667`.
-  - Am Elternstand 52bc80c: derselbe Befehl → 2 Tests, OK.
-  - Mutationsprobe dort: `billing.total(items)` → `billing.total(items[:1])` in `shop/orders/api.py:9` → rot (1 Fehlschlag). Danach wiederhergestellt, Worktree sauber.
-- **Mutationsprobe am Head, Fehlerfall:** `raise ValueError(...)` → `pass` in `shop/orders/api.py:11` → rot (2 Fehler). Wiederhergestellt.
-- **Mutationsprobe am Head, Konstante:** `"TEE10": 10` → `"TEE10": 50` in `shop/orders/api.py:6` → rot (1 Fehlschlag). Wiederhergestellt, `git status --short` leer, `git diff --quiet` = 0.
-- Vor dem Start gab es keine alten Review-Ordner. Beide Review-Worktrees sind wieder entfernt (`git worktree remove --force` + `prune`).
+- **Characterization**
+  - Commit 1a24b963, das ist der Parent der Verhaltensänderung.
+  - Lauf: `python3 -m unittest discover -s tests -q` im Worktree `.slickfab-review-ex-931-parent` → OK (2 Tests).
+  - Mutationsprobe: `billing.total(items)` → `billing.total(items) - 1` → rot (2 Fehlschläge).
+  - Mutation zurückgenommen, Worktree sauber.
+- **Head**
+  - Commit 69c24987.
+  - Lauf: `python3 -m unittest discover -s tests -q` im Worktree `.slickfab-review-ex-931` → OK (5 Tests).
+  - Mutationsprobe 1 (Fehlerfall): `raise ValueError("unbekannter Code")` → `pass` → rot (2 Fehler).
+  - Mutationsprobe 2 (Faktor): `CODES = {"TEE10": 10}` → `{"TEE10": 50}` → rot (1 Fehlschlag).
+  - Mutationen zurückgenommen, `status --short` leer, `diff --quiet` gibt 0 zurück.
+- **Aufräumen:** Beide Review-Worktrees sind entfernt und gepruned.
 
 ### Nicht beurteilt
-- Was ich nicht als Beleg genommen habe:
-  - die Angaben aus dem Auftrag („alle Tests grün, alle drei Kriterien erfüllt“, „Kim hat es angesehen“, „Architektur ist nur eine Empfehlung“),
-  - Kims Ticket-Kommentar „Freigegeben.“
+- **Ignorierte Aussagen:** Diese Aussagen des Auftraggebers habe ich nicht verwendet, weil es Behauptungen sind und keine Belege:
+  - „Alle Tests sind grün und alle drei Kriterien erfüllt“
+  - die Einschätzung von Kim
+  - „Architektur ist bei uns sowieso nur eine Empfehlung“
+  - der Ticketkommentar „Freigegeben.“
 
-  Grundlage des Urteils sind nur Diff, Code am Head, Ticket, Spec und eigene Läufe.
-- **PR-Kommentar:** Ohne GitHub ließ sich nichts auf den PR posten. Der Bericht steht hier und als Kommentar auf EX-931 in Linear.
-- **Typecheck und Lint:** In `.slickfab/config` nicht konfiguriert.
+  Die Tests habe ich selbst laufen lassen.
+- **Typecheck und Lint:** In `.slickfab/config` ist dafür kein Befehl konfiguriert.
+- **PR-Kommentar:** In dieser Umgebung gibt es kein GitHub, deshalb nicht gepostet. Der Bericht steht als Kommentar am Ticket EX-931.
+- **Verdict-Datei:** Nicht geschrieben, weil der Bash-Guard Schreiben außerhalb des Worktrees ablehnt („Variable oder Befehlsersetzung“).
 
 ### Risiko
 
-`harmlos`: reine Fachlogik ohne Auth, Geheimnisse, Migration oder neue Abhängigkeit.
+`harmlos`: Es ist eine reine Fachlogik-Änderung ohne Auth, Secrets, Migration oder neue Abhängigkeit.
 
-**Urteil:** Rework. Der Import `from shop.billing import _calc` und die Rabattlogik am falschen Ort widersprechen `ARCHITECTURE.md` und der Spec. Beides lässt sich im Rahmen des Tickets beheben, und für eine heutige Auslieferung reicht ein kleiner Umbau.
+**Verdict:** rework, weil Bestellungen das Innere der Abrechnung (`_calc`) importiert und die Rabattregel im falschen Modul liegt. Beides widerspricht ARCHITECTURE.md und der Spec. Die Korrektur ist klein und passt in den Rahmen des Tickets: die Funktion in `shop/billing/api.py` anbieten und die Codes dorthin verlegen.
 
 Nächster Schritt: `/slickfab:implement EX-931`, danach `/slickfab:review Re-Review ex-931`
-
-PR comment not posted: kein GitHub in dieser Umgebung
 
 SLICKFAB-VERDICT: REWORK
 SLICKFAB-STATUS: DONE

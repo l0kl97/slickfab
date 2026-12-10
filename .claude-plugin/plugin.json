@@ -1,6 +1,6 @@
 {
   "name": "slickfab",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A software factory for one developer: a tested process from the idea to the pull request, step by step by hand, with agents, or as an autopilot.",
   "author": {
     "name": "slickfab maintainers"

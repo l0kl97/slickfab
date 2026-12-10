@@ -46,7 +46,7 @@ One line per mistake: what happened, where (PR, commit, `file:line`), who or wha
 
 For every recurring mistake exactly one classification:
 
-- **mechanical:** a fixed pattern that a machine can recognize (forbidden call, import form, file location, missing test for a file, new `.skip`, lowered threshold). This becomes a proposal for a check: a rule in the repo's linter, a step in an existing hook or a CI job, whichever is cheapest in the repo. If the check already exists but is not wired in or silently broken, exactly that is the proposal. If the repo has no automatic check at all (no hook, no CI job with tests), that is a finding in itself. A proposed check has to go red on the earlier real mistake; say how you tried it.
+- **mechanical:** a fixed pattern that a machine can recognize (forbidden call, import form, file location, missing test for a file, new `.skip`, lowered threshold). This becomes a proposal for a check: a rule in the repo's linter, a step in an existing hook or a CI job, whichever is cheapest in the repo. If the check already exists but is not wired in or silently broken, exactly that is the proposal. If the repo has no automatic check at all (no hook, no CI job with tests), that is a finding in itself. A proposed check has to go red on the earlier real mistake; say how you tried it. Try it without changing a file, for example with `git grep -n '<pattern>' <commit>` on the commit of the mistake. If it cannot be tried that way (a hook step, a CI job), say so; the proposal is then untried.
 - **judgement:** needs judgement (consistency across files, the right abstraction, whether a test checks the right thing). This becomes a proposal for an entry in `.slickrails/review-learnings.md` (one dated line, short and concrete, as the file prescribes) or, without slickrails, in the repo's review rules.
 
 When in doubt, mechanical: A check that always runs beats a rule that someone has to remember. `CLAUDE.md` and `AGENTS.md` get at most a reference, no new rules; they sit in every agent's context and get more expensive with every line.
@@ -150,6 +150,7 @@ Answer in the user's language.
 1. <mistake> — <n>× (<evidence: PR, commit, file:line>)
    Classification: mechanical → proposal for a check in <hook, linter, CI job> | judgement → proposal for an entry in `.slickrails/review-learnings.md`
    Proposal: <code or finished line>
+   Tried on the earlier mistake: <command and result> | untried: <why>
 
 **For slickrails:** <text for an issue> (or “none”)
 **Changed files:** none

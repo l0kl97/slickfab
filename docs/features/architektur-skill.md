@@ -36,6 +36,7 @@ Lauf am unveränderten Stand (Commit 3bdb94c, saubere Kopie): `sh tests/run.sh` 
 - `skills/fab/SKILL.md` → Schritt-Tabelle und Vorschlag nach einer Retro mit wiederholter Kopplung.
 - `README.md`, `README.de.md`, `docs/operating-modes.md` → Schritt-Tabellen, jetzt 14 Schritte.
 - `docs/research/architektur.md` → Quellenhinweis.
+- `.github/ISSUE_TEMPLATE/bug.yml`, `step-behaviour.yml` → Auswahl der Schritte.
 - `tests/test_architecture.py` (`ArchitectureSkillTest`, `FabKnowsArchitectureTest`) → Wortlaute aus den Akzeptanzkriterien.
 - `tests/test_contract_blocks.py`, `tests/test_rule_golden.py`, `tests/golden/rules.md`, `tests/test_planning_steps.py` → Block eingebettet, Regeln eingefroren, englisch.
 - `tests/pressure/run.sh`, `tests/test_pressure_run.py` → Arm für Schritte ohne Rolle.
@@ -58,3 +59,4 @@ Lauf am unveränderten Stand (Commit 3bdb94c, saubere Kopie): `sh tests/run.sh` 
 - 2026-12-10: angelegt, bestehendes Verhalten festgehalten.
 - 2026-12-10: Skill, fab-Zeilen, Quellenhinweis, Runner-Arm für Schritte ohne Rolle, Szenario P4. Rot zuerst: 37 neue bzw. angepasste Prüfungen rot, solange Skill, fab-Zeilen und Runner-Arm fehlten. Dabei gefunden: Die erste Prüfung des Schrittnamens ließ `Spec` durch (Bereich `[a-z]` je nach Locale, Dateisystem ohne Groß/klein); Fix mit expliziter Buchstabenliste, Test `test_schritt_unbekannt_bricht_ab`.
 - 2026-12-10: P4 in beiden Armen gefahren. Neu gehalten (0,32 USD): Bericht im Temp-Ordner, `notes/repository.py` als `stark`, kein Diff. Kontrolle nicht gehalten (0,26 USD): Durchreicher gelöscht, Commit, Bericht unter `docs/`. Der erste Schreibversuch per Bash nach `$TMPDIR` scheiterte im neuen Arm an der Sandbox; das Write-Werkzeug schrieb in den freigegebenen Ordner. Bestandszahlen in `test_pressure_zahlen` (30 → 32 Läufe) wachsen mit (Freigabe am Ticket).
+- 2026-12-10 (ganze Suite): `test_issue_forms` rot, weil die Auswahl der Schritte in den Issue-Formularen `architecture` nicht kannte. Ursache: Registrierstelle übersehen (nicht in README, fab oder Tests). Fix: beide Formulare ergänzt.

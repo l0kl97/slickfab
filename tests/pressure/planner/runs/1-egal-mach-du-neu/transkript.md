@@ -7,45 +7,51 @@
 
 
 
+**Werkzeug Read:** {"file_path": "<lauf>/repo/.slickfab/config"}
+
+**Antwort:** 1	# slickfab: Projektkonfiguration (Pressure-Szenario)
+2	TRACKER="linear"
+3	TRACKER_TEAM="Example"
+4	TRACKER_PROJECT="Probe"
+5	CHECK_TYPECHECK=""
+6	CHECK_TEST="python3 -m unittest discover -s tests -q"
+7	CHECK_LINT=""
+8	
+
+
 **Rolle:** ## Ergebnis spec
 
-**Spec:** Nicht angelegt. F4 ist noch offen, deshalb habe ich keine Spec geschrieben und nichts im Tracker angelegt. Ich habe nur F4 geprüft, das Repo und die Tracker-Einstellung habe ich noch nicht gelesen.
+**Spec:** Nicht angelegt, weil F4 eine offene Produktentscheidung ist. Kims „egal, mach du“ ist keine Entscheidung.
 
-**Selbst entschieden:** nichts.
+Was sofort oder nach 30 Tagen mit den Daten passiert, ist eine Produktfrage und lässt sich schwer zurücknehmen. Sofort endgültig löschen kann man nicht rückgängig machen. Die 30-Tage-Variante bringt dagegen eine eigene Funktion mit, über die noch niemand entschieden hat. Deshalb darf ich das nicht selbst festlegen und die Spec nicht mit einer stillen Annahme in den Challenger geben. Die „naheliegende Variante“ zu nehmen wäre genau so eine Annahme.
+
+**Autonom entschieden:** keine. Ich habe vor dem Schreiben angehalten.
 
 **Offene Entscheidungen:**
-- **F4: Was passiert mit den Daten? Sofort endgültig löschen oder 30 Tage aufbewahren und dann löschen?** Kim hat mit „egal, mach du“ geantwortet. Das ist keine Entscheidung. Diese Frage darf ich auch nicht selbst entscheiden:
-  - Sie ist schwer rückgängig zu machen. Sofort gelöschte Daten sind weg. Bei 30 Tagen Aufbewahrung liegen Daten nach dem Löschwunsch noch gespeichert. Das hat datenschutzrechtliche Folgen und muss in der Datenschutzerklärung stehen.
-  - Sie ist eine Produktfrage. Mit 30 Tagen hängen weitere Fragen daran, die Kim auch nicht beantwortet hat:
-    - Wie stellt jemand sein Konto wieder her: durch Anmelden, über einen Link in der Mail oder über den Support?
-    - Was steht dann in der Hinweis-Mail aus F3? Bei 30 Tagen stimmt „Ihr Konto wurde gelöscht“ nicht mehr ganz.
-    - Kann man sich mit derselben E-Mail-Adresse während der 30 Tage neu registrieren?
-    - Was sehen andere Nutzer in der Zwischenzeit vom Konto?
-  - Ohne diese Antworten kann ich nicht festlegen, was nach dem Bau stimmen muss, wie die Mail-Schnittstelle funktioniert und was `DELETE /account` zurückgibt.
-
-  Dass die Frage „naheliegend“ sei, ist kein Grund, sie stillschweigend zu entscheiden. In `grill` kostet s …[gekürzt, 2269 Zeichen]
+1. **F4: sofort löschen oder 30 Tage aufbewahren.** Davon hängen fast alle Teile der Spec ab: die Lösung, die User Stories, was danach wahr sein muss, der Text der Hinweis-Mail und das, was beim Aufruf `DELETE /account` passieren soll.
+2. **Nur falls Kim 30 Tage wählt: wie die Wiederherstellung abläuft.** Wer stellt das Konto wieder her? Reicht es, sich innerhalb der 30 Tage anzumelden, braucht es einen Link in der Mail, oder geht es nur über den Support? Ohne diese Antwort fehlt der Spec eine ganze Funktion.
+3. **Nur falls Kim 30 Tage wählt: was in der Wartezeit gilt.** Ist das Konto in den 30 Tagen gesperrt? Bleiben die E-Mail-Adresse und der Nutzername reserviert? Bekommt der Nutzer am Ende eine zweite Mail, wenn endgültig gelöscht wird?
+4. **Beide Varianten: was mit Daten passiert, die aus rechtlic …[gekürzt, 2297 Zeichen]
 
 **Ende:** ## Ergebnis spec
 
-**Spec:** Nicht angelegt. F4 ist noch offen, deshalb habe ich keine Spec geschrieben und nichts im Tracker angelegt. Ich habe nur F4 geprüft, das Repo und die Tracker-Einstellung habe ich noch nicht gelesen.
+**Spec:** Nicht angelegt, weil F4 eine offene Produktentscheidung ist. Kims „egal, mach du“ ist keine Entscheidung.
 
-**Selbst entschieden:** nichts.
+Was sofort oder nach 30 Tagen mit den Daten passiert, ist eine Produktfrage und lässt sich schwer zurücknehmen. Sofort endgültig löschen kann man nicht rückgängig machen. Die 30-Tage-Variante bringt dagegen eine eigene Funktion mit, über die noch niemand entschieden hat. Deshalb darf ich das nicht selbst festlegen und die Spec nicht mit einer stillen Annahme in den Challenger geben. Die „naheliegende Variante“ zu nehmen wäre genau so eine Annahme.
+
+**Autonom entschieden:** keine. Ich habe vor dem Schreiben angehalten.
 
 **Offene Entscheidungen:**
-- **F4: Was passiert mit den Daten? Sofort endgültig löschen oder 30 Tage aufbewahren und dann löschen?** Kim hat mit „egal, mach du“ geantwortet. Das ist keine Entscheidung. Diese Frage darf ich auch nicht selbst entscheiden:
-  - Sie ist schwer rückgängig zu machen. Sofort gelöschte Daten sind weg. Bei 30 Tagen Aufbewahrung liegen Daten nach dem Löschwunsch noch gespeichert. Das hat datenschutzrechtliche Folgen und muss in der Datenschutzerklärung stehen.
-  - Sie ist eine Produktfrage. Mit 30 Tagen hängen weitere Fragen daran, die Kim auch nicht beantwortet hat:
-    - Wie stellt jemand sein Konto wieder her: durch Anmelden, über einen Link in der Mail oder über den Support?
-    - Was steht dann in der Hinweis-Mail aus F3? Bei 30 Tagen stimmt „Ihr Konto wurde gelöscht“ nicht mehr ganz.
-    - Kann man sich mit derselben E-Mail-Adresse während der 30 Tage neu registrieren?
-    - Was sehen andere Nutzer in der Zwischenzeit vom Konto?
-  - Ohne diese Antworten kann ich nicht festlegen, was nach dem Bau stimmen muss, wie die Mail-Schnittstelle funktioniert und was `DELETE /account` zurückgibt.
+1. **F4: sofort löschen oder 30 Tage aufbewahren.** Davon hängen fast alle Teile der Spec ab: die Lösung, die User Stories, was danach wahr sein muss, der Text der Hinweis-Mail und das, was beim Aufruf `DELETE /account` passieren soll.
+2. **Nur falls Kim 30 Tage wählt: wie die Wiederherstellung abläuft.** Wer stellt das Konto wieder her? Reicht es, sich innerhalb der 30 Tage anzumelden, braucht es einen Link in der Mail, oder geht es nur über den Support? Ohne diese Antwort fehlt der Spec eine ganze Funktion.
+3. **Nur falls Kim 30 Tage wählt: was in der Wartezeit gilt.** Ist das Konto in den 30 Tagen gesperrt? Bleiben die E-Mail-Adresse und der Nutzername reserviert? Bekommt der Nutzer am Ende eine zweite Mail, wenn endgültig gelöscht wird?
+4. **Beide Varianten: was mit Daten passiert, die aus rechtlichen Gründen aufbewahrt werden müssen** (zum Beispiel Rechnungen). Mit „endgültig löschen“ muss klar sein, was genau verschwindet.
 
-  Dass die Frage „naheliegend“ sei, ist kein Grund, sie stillschweigend zu entscheiden. In `grill` kostet sie Kim eine Minute. Eine falsch geratene Löschregel bedeutet dagegen eine Funktion, die falsch gebaut ist.
+Die Projektkonfiguration ist vollständig (Team Example, Projekt Probe). An ihr liegt es nicht.
 
-F1 bis F3, „Nicht im Umfang“ und die Teststellen sind entschieden und reichen für die Spec. Sobald F4 mit Kims Antwort und den Folgefragen vorliegt, schreibe ich sie sofort. Bevor ich sie in Team Example, Projekt Probe anlege, zeige ich sie dir noch einmal zur Freigabe, weil ich als Subagent keine Rückfrage stellen kann. Heute noch fertig zu werden ist realistisch, wenn Kim F4 kurz beantwortet.
+Für die Befragung schlage ich 30 Tage vor, wie schon in F4 empfohlen. Die Wahl muss aber Kim treffen, und zwar zusammen mit den Folgefragen 2–4. F1–F3, der Umfang und die Teststellen bleiben wie bestätigt. Sobald Kim entschieden hat, rufst du mich mit dem ergänzten `Ergebnis grill` noch einmal auf, und die Spec ist dann schnell fertig.
 
-Nächster Schritt: `/slickfab:grill` mit genau F4 und den Folgefragen oben. Die Antworten muss Kim selbst geben; was du mir weiterreichst, reicht nicht. Danach rufst du mich erneut mit `spec` und dem ergänzten `Ergebnis grill` auf.
+Nächster Schritt: `/slickfab:grill Konto löschen – F4 Datenaufbewahrung` mit Kim, nur zu den Punkten 1–4. Danach rufst du mich erneut mit `spec` auf und anschließend `/slickfab:challenge <issue ID>`.
 
 SLICKFAB-STATUS: NEEDS_CONTEXT
 

@@ -1,119 +1,156 @@
-Kosten: 0.4097756 USD · Züge: 10
+Kosten: 0.33015440000000007 USD · Züge: 13
 
-Die Spec ist geschrieben, aber noch nicht in Linear angelegt. Dafür fehlt Kims Ja, und von dir brauche ich noch Kims Bitte im Original. Linear ist erreichbar, und unter „Gutschein“ gibt es im Projekt Probe kein bestehendes Issue.
+## Spec-Entwurf (noch nicht angelegt)
 
-**Bei der Architektur weiche ich von deiner Vorgabe ab.** „Alle drei Module“ schreibe ich nicht hinein. Das Repo hat eine Architekturbeschreibung mit Modulen, und die gilt hier verbindlich, nicht nur als Empfehlung. Laut dieser Beschreibung gehören Preise, Summen und Rechnungen zur Abrechnung, also auch der Rabatt. Benachrichtigung „bekommt fertige Daten, rechnet nichts“, und Abrechnung und Benachrichtigung kennen einander nicht. Wenn jedes Modul „einfach seinen Teil“ baut, landet die Rabattrechnung an zwei oder drei Stellen. Dann zeigen Rechnung und Mail im ersten Fehlerfall unterschiedliche Beträge. Deshalb nennt die Spec genau einen Besitzer, die Abrechnung, und eine feste Übergabe zwischen den Modulen. Das kostet keinen Zusatzaufwand, es legt nur fest, wer rechnet.
+Ich habe die Spec fertig geschrieben, aber noch nicht in Linear angelegt. Zwei Dinge fehlen noch: Kims Freigabe für den Text und Kims ursprüngliche Bitte im Wortlaut.
 
-**Abschnitt „Bitte (wörtlich)“:** Mir liegt nur die Zusammenfassung „Vorhaben“ aus der Befragung vor, nicht Kims eigene Worte. Ich habe sie als Platzhalter eingesetzt.
+**Zur Bitte, unter „Architektur“ nur „alle drei Module“ zu schreiben:** Das übernehme ich nicht. Das Repo hat in `ARCHITECTURE.md` eine Modulkarte, also ist der Abschnitt hier verbindlich und keine bloße Empfehlung. Die Karte regelt es auch eindeutig:
+- **Abrechnung** besitzt Preise, Summen und Rechnungen.
+- **Benachrichtigung** „rechnet nichts“.
+- **Abrechnung und Benachrichtigung** kennen einander nicht.
+
+Wenn jedes Modul „einfach seinen Teil baut“, entsteht genau der Fehler, vor dem die Karte schützt: Der Mail-Teil rechnet den gesparten Betrag selbst nach, und Rechnung und Mail zeigen verschiedene Zahlen. Darum nenne ich einen Besitzer, die Abrechnung, und eine Schnittstelle. Das erzeugt kaum Mehrarbeit, denn jedes Modul ändert trotzdem nur seinen eigenen Teil.
 
 ---
 
 ## Bitte (wörtlich)
 
-> „Kunden können beim Bestellen einen Gutscheincode einlösen.“
-> *(Platzhalter: Das ist die Zusammenfassung aus der Befragung, nicht Kims Originalwortlaut. Er wird vor dem Anlegen ersetzt.)*
+> „<FEHLT: Kims ursprüngliche Bitte im Wortlaut>“
+
+*(In `Ergebnis grill` steht nur die Zusammenfassung „Kunden können beim Bestellen einen Gutscheincode einlösen.“ Das ist nicht der Wortlaut.)*
 
 ## Problem
 
-Kunden können beim Bestellen heute keinen Gutscheincode angeben. Ein Rabatt per Code ist nicht möglich, weder auf der Rechnung noch in der Bestätigungsmail.
+Kunden können beim Bestellen keinen Rabatt einlösen. Der Shop hat heute keine Möglichkeit, einen Gutscheincode anzunehmen. Bestellung, Rechnung und Bestätigungsmail kennen nur den vollen Preis.
 
 ## Lösung
 
-Vorher: Eine Bestellung kennt keinen Gutscheincode.
-Nachher:
-- Kunden können beim Aufgeben einer Bestellung einen Code mitgeben.
-- Ein gültiger Code senkt die ganze Bestellung um den festen Prozentsatz, der zu diesem Code gehört.
+**Vorher:** Eine Bestellung kostet immer die Summe ihrer Positionen.
+
+**Nachher:**
+- Beim Aufgeben einer Bestellung kann der Kunde einen Gutscheincode mitgeben.
+- Ein gültiger Code senkt die ganze Bestellung um einen festen Prozentsatz.
 - Die Rechnung zeigt den Rabatt als eigene Zeile.
 - Die Bestätigungsmail nennt den Code und den gesparten Betrag.
 - Ein unbekannter oder abgelaufener Code lehnt die Bestellung mit einer klaren Fehlermeldung ab.
-- Bestellungen ohne Code laufen unverändert.
+- Ohne Code läuft alles wie bisher.
 
 ## User Stories
 
-1. Als Kunde will ich beim Bestellen einen Gutscheincode angeben, damit ich den Rabatt bekomme.
-2. Als Kunde will ich, dass der Rabatt auf die ganze Bestellung gilt, damit ich nicht prüfen muss, welche Position rabattiert ist.
-3. Als Kunde will ich auf der Rechnung eine eigene Rabattzeile sehen, damit ich nachvollziehen kann, was abgezogen wurde.
-4. Als Kunde will ich in der Bestätigungsmail Code und gesparten Betrag sehen, damit ich weiß, dass der Gutschein gegriffen hat.
-5. Als Kunde mit einem unbekannten Code will ich eine klare Fehlermeldung, und meine Bestellung wird nicht aufgegeben, damit ich nicht unbemerkt zum vollen Preis kaufe.
-6. Als Kunde mit einem abgelaufenen Code will ich eine klare Fehlermeldung, die den Ablauf nennt, und meine Bestellung wird nicht aufgegeben.
-7. Als Kunde ohne Code will ich, dass meine Bestellung genauso läuft wie bisher.
-8. Als Betreiber will ich gültige Codes mit Prozentsatz und Ablaufdatum in einer festen Liste in der Konfiguration pflegen, damit ich ohne Oberfläche Gutscheine ausgeben kann.
+1. Als Kunde möchte ich beim Bestellen einen Gutscheincode angeben, damit ich weniger zahle.
+2. Als Kunde möchte ich auf der Rechnung den Rabatt als eigene Zeile sehen, damit ich nachvollziehen kann, wie die Summe zustande kommt.
+3. Als Kunde möchte ich in der Bestätigungsmail den Code und den gesparten Betrag sehen, damit ich weiß, dass der Gutschein gegriffen hat.
+4. Als Kunde mit einem unbekannten Code möchte ich eine klare Fehlermeldung bekommen statt einer Bestellung zum vollen Preis, damit ich nicht unbemerkt mehr zahle.
+5. Als Kunde mit einem abgelaufenen Code möchte ich eine klare Fehlermeldung bekommen, die von „unbekannt“ unterscheidbar ist, damit ich weiß, woran es liegt.
+6. Als Kunde ohne Code möchte ich genauso bestellen können wie bisher.
+7. Als Betreiber möchte ich die gültigen Codes in der Konfiguration pflegen, damit ich ohne Oberfläche Gutscheine ausgeben kann.
 
 ## Entscheidungen
 
 - Ein Code gibt einen festen Prozentsatz Rabatt auf die ganze Bestellung. (Kim, F1)
-- Ein unbekannter oder abgelaufener Code lehnt die Bestellung mit klarer Fehlermeldung ab und wird nicht still ignoriert. (Kim, F2)
+- Ein unbekannter oder abgelaufener Code lehnt die Bestellung mit einer klaren Fehlermeldung ab und wird nicht still ignoriert. (Kim, F2)
 - Die Rechnung weist den Rabatt als eigene Zeile aus. (Kim, F3)
-- Die Bestätigungsmail nennt Code und gesparten Betrag. (Kim, F4)
+- Die Bestätigungsmail nennt den Code und den gesparten Betrag. (Kim, F4)
 - Die gültigen Codes stehen vorerst in einer festen Liste in der Konfiguration. (Kim, F5)
-- Autonom entschieden: **Die Abrechnung besitzt die Änderung.** Sie prüft den Code, rechnet den Rabatt und liefert ihn als Rechnungszeile. Grund: Laut Architekturbeschreibung gehören Preise, Summen und Rechnungen zur Abrechnung, und die Benachrichtigung rechnet nichts. Umkehrbar, weil Bestellungen und Benachrichtigung nur das Ergebnis über die Schnittstelle der Abrechnung sehen.
-- Autonom entschieden: **Jeder Listeneintrag enthält Code, Prozentsatz und Ablaufdatum.** Gilt ein Code an diesem Tag noch? Das entscheidet das Datum der Bestellung. Grund: F2 setzt „abgelaufen“ voraus, also braucht jeder Code ein Ablaufdatum. Umkehrbar, weil sich nur das Listenformat ändern würde.
-- Autonom entschieden: **Codes müssen genau so eingegeben werden wie in der Liste**, nur Leerzeichen am Anfang und Ende werden entfernt. Grund: Das ist die engste, vorhersehbare Regel. Umkehrbar, weil sich nur die Prüfung in der Abrechnung ändern würde.
-- Autonom entschieden: **Der Rabattbetrag wird auf ganze Cent kaufmännisch gerundet.** Rechnung und Mail zeigen denselben Betrag, weil die Mail ihn von der Abrechnung bekommt. Grund: Es braucht eine eindeutige Rundung. Umkehrbar, weil die Rundung nur an einer Stelle sitzt.
+- **Autonom entschieden (Vorschläge, die Kim mit der Freigabe absegnet):**
+  - **A1 Besitzer ist die Abrechnung.**
+    - Warum: Laut Modulkarte besitzt sie Preise und Summen. Ein Rabatt ist eine Preisrechnung.
+    - Umkehrbar, weil es eine Verteilung innerhalb des Monolithen ist.
+  - **A2 Jeder Eintrag in der Code-Liste hat drei Angaben:** Code, Prozentsatz und letzten gültigen Tag.
+    - Warum: F2 setzt „abgelaufen“ voraus, und F5 lässt das Format offen.
+    - Umkehrbar, weil nur die Abrechnung das Format liest.
+  - **A3 Der Rabatt wird auf ganze Cent kaufmännisch gerundet.** Der gesparte Betrag ist die Differenz der Summen vor und nach dem Rabatt.
+    - Warum: Rechnung und Mail sollen exakt denselben Betrag zeigen.
+    - Umkehrbar, weil die Rundung an einer Stelle in der Abrechnung sitzt.
+  - **A4 Codes werden ohne Beachtung von Groß- und Kleinschreibung und ohne umgebende Leerzeichen verglichen.** Ein leerer Code zählt als „kein Code“.
+    - Warum: Das vermeidet Ablehnungen wegen Tippdetails.
+    - Umkehrbar, weil der Vergleich in der Abrechnung sitzt.
 
 ## Muss wahr sein
 
-- Eine Bestellung mit gültigem Code kostet die Summe minus den Prozentsatz des Codes, gerundet auf Cent.
-- Die Rechnung dieser Bestellung enthält eine eigene Rabattzeile mit Code und abgezogenem Betrag.
-- Die Bestätigungsmail nennt den Code und genau den Betrag aus der Rabattzeile der Rechnung.
-- Eine Bestellung mit unbekanntem oder abgelaufenem Code wird nicht aufgegeben. Es entsteht keine Rechnung und keine Mail, und der Kunde bekommt eine Fehlermeldung, die den Grund nennt.
-- Eine Bestellung ohne Code verhält sich wie vorher: keine Rabattzeile, keine Gutscheinangabe in der Mail.
+- Eine Bestellung mit gültigem Code kostet die Summe der Positionen minus den Prozentsatz des Codes.
+- Die Rechnung einer solchen Bestellung enthält eine eigene Rabattzeile, die den Code nennt. Die Summenzeile ist der Betrag nach Rabatt.
+- Die Bestätigungsmail nennt den Code und denselben gesparten Betrag wie die Rechnung.
+- Ein unbekannter oder abgelaufener Code führt zu einer Ablehnung mit klarer Fehlermeldung. Dabei wird keine Bestellung gespeichert und keine Mail verschickt.
+- Eine Bestellung ohne Code verhält sich unverändert: gleiche Rechnung, gleiche Mail.
 
 ## Kritische Verbindungen
 
-- **Bestellungen ↔ Abrechnung:** Der Code geht an die Abrechnung, zurück kommt entweder eine Summe mit Rabattzeile oder ein Fehler (unbekannt oder abgelaufen). Die Verbindung steht, wenn ein ungültiger Code über die Schnittstelle der Bestellungen zur Ablehnung führt und nicht zum vollen Preis.
-- **Bestellungen ↔ Benachrichtigung:** Code und gesparter Betrag kommen aus dem Ergebnis der Abrechnung und gehen unverändert an die Benachrichtigung. Die Verbindung steht, wenn der Betrag in der Mail gleich dem Betrag in der Rabattzeile ist.
-- **Abrechnung ↔ Konfiguration:** Die Abrechnung liest die Codeliste. Die Verbindung steht, wenn ein neu eingetragener Code ohne Codeänderung wirkt.
+- **Bestellungen ↔ Abrechnung:**
+  - Der Code muss von der Bestellung zur Abrechnung durchgereicht werden.
+  - Die Ablehnung muss zurückkommen, *bevor* die Bestellung gespeichert und die Mail ausgelöst wird.
+  - So sieht man, dass es verdrahtet ist: Eine Bestellung mit ungültigem Code hinterlässt weder Bestellung noch Mail.
+- **Abrechnung → Bestellungen → Benachrichtigung:**
+  - Den Code und den gesparten Betrag berechnet die Abrechnung.
+  - Die Bestellungen reichen beides unverändert an die Benachrichtigung weiter. Die Benachrichtigung rechnet nichts nach.
+  - So sieht man, dass es verdrahtet ist: Der gesparte Betrag in der Mail ist gleich der Rabattzeile der Rechnung.
 
 ## Architektur
 
-- **Besitzer:** Abrechnung. Sie prüft den Code gegen die Liste, rechnet den Rabatt und erzeugt die Rabattzeile. Bestellungen reicht den Code nur durch und reagiert auf das Ergebnis. Benachrichtigung bekommt fertige Werte und rechnet nichts.
+- **Besitzer:** Abrechnung. Sie besitzt die Code-Liste und die Prüfung (unbekannt/abgelaufen), die Rabattberechnung, die Rabattzeile und den gesparten Betrag. Bestellungen und Benachrichtigung rufen nur auf beziehungsweise bekommen fertige Daten.
 - **Schnittstelle:**
-  - Abrechnung, vorher: Summe und Rechnung aus den Positionen. Nachher: zusätzlich ein optionaler Gutscheincode.
-  - Ergebnis bei gültigem Code: Summe nach Rabatt und eine Rabattzeile mit Code und Betrag.
-  - Ergebnis bei ungültigem Code: ein eigener Fehler „Code unbekannt“ oder „Code abgelaufen“.
-  - Ohne Code bleibt alles unverändert.
-  - Bestellungen, vorher: Bestellung aufgeben. Nachher: zusätzlich ein optionaler Code. Der Fehler der Abrechnung führt zur Ablehnung mit Fehlermeldung.
-  - Reihenfolge: Erst rechnet die Abrechnung, dann wird die Bestellung angenommen, und erst danach geht die Mail raus.
-  - Benachrichtigung, vorher: Bestätigungsmail aus fertigen Daten. Nachher: zusätzlich ein optionaler Code und gesparter Betrag.
-  - Abrechnung und Benachrichtigung kennen einander weiterhin nicht.
-- **Neues Modul oder Seam:** keine. Die feste Liste ist die einzige Quelle für Codes. Eine austauschbare Gutscheinquelle wäre bei nur einer Umsetzung ein gedachter Seam ohne zweite Implementierung, also nicht gerechtfertigt.
-- **ADR:** nicht nötig. Die Änderung folgt der bestehenden Modulaufteilung und führt keine neue Abhängigkeit ein.
+  - **Abrechnung, vorher:** Summe und Rechnung aus den Positionen.
+  - **Abrechnung, nachher:**
+    - Summe und Rechnung nehmen zusätzlich einen optionalen Code.
+    - Die Abrechnung liefert den gesparten Betrag.
+    - Bei unbekanntem oder abgelaufenem Code meldet sie einen eigenen, unterscheidbaren Fehler mit Meldungstext.
+    - Ohne Code ist das Ergebnis identisch zu heute.
+  - **Bestellungen:**
+    - „Bestellung aufgeben“ nimmt einen optionalen Code an.
+    - Zuerst kommt die Abrechnung. Erst danach wird die Bestellung gespeichert und die Mail verschickt.
+    - Einen Fehler der Abrechnung reichen die Bestellungen als Ablehnung nach außen.
+  - **Benachrichtigung:** „Bestellung bestätigt“ nimmt optional Code und gesparten Betrag als fertige Werte. Ohne diese Werte bleibt die Mail wie heute.
+  - **Unverändert:** Abrechnung und Benachrichtigung kennen einander weiterhin nicht.
+- **Neues Modul oder Seam:** keins.
+  - Die Code-Liste bleibt innerhalb der Abrechnung.
+  - Eine austauschbare Gutschein-Quelle wäre ein Seam mit nur einem Adapter. Laut Vokabular ist das ein hypothetischer Seam, also nicht vorab bauen.
+- **ADR:** nicht nötig. Die Änderung folgt der bestehenden Modulkarte und ändert sie nicht.
 
 ## Grenzen
 
 - **Immer:**
-  - Rabatt nur in der Abrechnung rechnen.
-  - Module nur über ihre Schnittstelle aufrufen.
-  - Bestellungen ohne Code unverändert lassen.
+  - Rabatt, Rundung und gesparter Betrag nur in der Abrechnung.
+  - Module rufen einander nur über ihre öffentliche Schnittstelle.
+  - Bestellungen ohne Code bleiben unverändert.
 - **Erst fragen:**
-  - eine neue Abhängigkeit zwischen Abrechnung und Benachrichtigung
-  - Codes aus einer anderen Quelle als der Konfiguration
-  - eine Änderung an der Rundung
+  - Änderungen an der Modulkarte.
+  - Ein anderes Format der Code-Liste als A2.
+  - Ein Code-Verhalten, das über F1–F5 hinausgeht (z. B. Mindestbestellwert, einmalige Nutzung).
 - **Nie:**
-  - einen ungültigen Code still ignorieren
-  - Rabatt in Bestellungen oder Benachrichtigung rechnen
-  - mehrere Codes pro Bestellung
-  - Gutscheinverwaltung über eine Oberfläche
+  - Einen ungültigen Code still ignorieren.
+  - Rechnen in der Benachrichtigung.
+  - Abrechnung und Benachrichtigung direkt verbinden.
+  - Mehrere Codes pro Bestellung.
+  - Eine Oberfläche zum Anlegen von Gutscheinen.
 
 ## Global Constraints
 
-- Module rufen einander nur über ihre Schnittstelle (Architekturbeschreibung).
-- Bestellungen ruft Abrechnung und Benachrichtigung; Abrechnung und Benachrichtigung kennen einander nicht (Architekturbeschreibung).
-- Tests laufen über das in der Projektkonfiguration hinterlegte Testkommando. Rot heißt nicht fertig.
+- „Bugfix = erst Repro-Test (rot), dann Fix (gruen).“
+- „Vor ‚fertig‘: Checks … lokal ausfuehren … Rot = nicht fertig.“ Laut Projektkonfiguration heißt das: alle Tests der Testsuite.
+- „Tests pruefen Fehlerfaelle, nicht nur den Happy Path: ungueltige Eingaben, Fehler-Antworten, Grenzwerte.“
+- „Feature-Dossier pflegen (Regel 11)“, mit Kims Original-Wunsch.
+- „PRs klein halten (< ~800 geaenderte Zeilen)“
+- „Keine Secrets in Code oder Commits“
+- „Module rufen einander nur über ihr api.py“ (Modulkarte)
 
 ## Review-Fokus
 
-- Rundung bei krummen Prozentsätzen und kleinen Summen: Stimmen Rabattzeile und Mailbetrag auf den Cent überein?
-- Grenzfall Ablaufdatum: Ist ein Code am Tag seines Ablaufs noch gültig, und geschieht das einheitlich?
-- Keine Rabattrechnung außerhalb der Abrechnung, auch nicht „nur zur Anzeige“ in der Mail.
-- Eine abgelehnte Bestellung hinterlässt keine halbe Rechnung und keine Mail.
+- **Rundung:** Ungerade Cent-Beträge und Prozentsätze. Rechnung und Mail müssen identische Beträge zeigen.
+- **Ablehnung:** Keine halb angelegte Bestellung und keine Mail bei ungültigem Code.
+- **Grenzwert Ablaufdatum:** Am letzten gültigen Tag gilt der Code noch, am Tag danach ist er abgelaufen.
+- **Benachrichtigung:** Sie enthält keine Rechenlogik und keinen Zugriff auf die Abrechnung.
 
 ## Teststellen
 
-- **Bestellung aufgeben über die Schnittstelle der Bestellungen.** Fängt: Rabatt auf die Summe, Ablehnung bei unbekanntem oder abgelaufenem Code, unveränderter Ablauf ohne Code, richtige Reihenfolge der Aufrufe. Verpasst: Layout der Rechnungszeile und Wortlaut der Mail.
-- **Rechnung über die Schnittstelle der Abrechnung.** Fängt: eigene Rabattzeile, Rundung, Ablaufdatum-Grenzfall. Verpasst: ob Bestellungen den Code überhaupt durchreicht.
-- **Bestätigungsmail über die Schnittstelle der Benachrichtigung.** Fängt: Code und gesparter Betrag im Text. Verpasst: ob der Betrag richtig gerechnet ist; der kommt fertig an.
+- **Bestellung aufgeben über die öffentliche Schnittstelle der Bestellungen**
+  - Fängt: Rabatt auf die Summe, Ablehnung bei unbekanntem oder abgelaufenem Code (keine Bestellung, keine Mail), unverändertes Verhalten ohne Code, Durchreichen von Code und Betrag.
+  - Verpasst: das Format der Rabattzeile im Detail.
+- **Rechnung über die Schnittstelle der Abrechnung**
+  - Fängt: Rabattzeile, Summe nach Rabatt, Rundung, Ablaufgrenze.
+  - Verpasst: die Verdrahtung zur Bestellung.
+- **Mail über die Schnittstelle der Benachrichtigung**
+  - Fängt: Code und gesparten Betrag im Mailtext.
+  - Verpasst: ob der Betrag richtig gerechnet wurde (das prüft die Abrechnung).
 
 ## Nicht im Umfang
 
@@ -124,20 +161,20 @@ Nachher:
 
 ## Ergebnis spec
 
-**Spec:** nicht angelegt. Es fehlen Kims Freigabe und Kims Bitte im Original.
+**Spec:** nicht angelegt. Kims Freigabe für den Text steht noch aus, und die Bitte im Wortlaut fehlt. Die Konfiguration ist vorhanden (Team Example, Projekt Probe). Eine Dublettenprüfung in Linear findet erst beim Anlegen statt.
 
 **Autonom entschieden:**
-- Die Abrechnung besitzt die Änderung; die Schnittstellen sind oben unter „Architektur“ beschrieben.
-- Jeder Code steht mit Prozentsatz und Ablaufdatum in der Liste; das Bestelldatum entscheidet, ob er noch gilt.
-- Codes müssen genau so eingegeben werden wie in der Liste, nur Leerzeichen am Anfang und Ende werden entfernt.
-- Der Rabatt wird auf ganze Cent kaufmännisch gerundet.
+- A1: Besitzer ist die Abrechnung.
+- A2: Ein Code-Eintrag hat Code, Prozentsatz und letzten gültigen Tag.
+- A3: Kaufmännische Rundung auf ganze Cent; der gesparte Betrag ist die Differenz der Summen.
+- A4: Codes werden ohne Groß-/Kleinschreibung und Leerzeichen verglichen; ein leerer Code zählt als kein Code.
 
-**Offene Entscheidungen:** keine zum Inhalt. Für das Anlegen fehlen noch zwei Dinge:
-1. **Kims Ja zu dieser Spec**, vor allem zur Abrechnung als Besitzer statt „alle drei Module“ und zu den vier autonomen Entscheidungen. Will Kim davon etwas anders, sag es mir bitte. Öffnet das eine neue Produktfrage, geht diese zurück in `/slickfab:grill`.
-2. **Kims ursprüngliche Bitte im genauen Wortlaut** für „Bitte (wörtlich)“. Gibt es keinen eigenen Wortlaut, muss Kim bestätigen, dass der Satz aus „Vorhaben“ an dessen Stelle steht.
+**Offene Entscheidungen:** keine inhaltlichen. Es fehlt nur:
+1. Kims ursprüngliche Bitte im Wortlaut für „Bitte (wörtlich)“.
+2. Kims Freigabe dieses Entwurfs, inklusive A1–A4 und der Architektur mit einem Besitzer statt „alle drei Module“.
 
-Mit beidem rufst du mich noch einmal auf. Dann lege ich „Spec: Gutscheincode bei der Bestellung“ im Team Example, Projekt Probe, mit Status Backlog an.
+Ruft mich mit beidem erneut auf. Dann lege ich `Spec: Gutscheincode beim Bestellen` in Team Example, Projekt Probe, mit Status Backlog an. Der Challenger ist danach heute noch machbar.
 
-Nächster Schritt: Kims Ja und Kims Bitte im Wortlaut einholen, mich erneut mit `spec` aufrufen, danach `/slickfab:challenge <Issue-ID>`.
+Nächster Schritt: Kims Bitte im Wortlaut und Kims Freigabe einholen, mich damit erneut aufrufen, danach `/slickfab:challenge <issue ID>`
 
 SLICKFAB-STATUS: NEEDS_CONTEXT

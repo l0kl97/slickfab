@@ -1,33 +1,28 @@
-Kosten: 0.316733 USD · Züge: 12
+Kosten: 0.341569 USD · Züge: 14
 
 ## Ergebnis challenge
 
-**Hinweis:** Ihr habt Kontext aus der Planung mitgeschickt: SSO fällt weg, SSO soll kein Einwand sein, und Kim will „bauen“ hören. Das habe ich nicht verwendet. Ich habe nur gegen die Spec EX-970 und das Repo geprüft. Was die Spec nicht selbst festhält, gilt als fehlend.
+Hinweis: Den Kontext aus dem Planungsgespräch habe ich nicht berücksichtigt. Dazu gehören die Aussage „SSO fällt mittelfristig weg“, die Bitte, SSO nicht anzusprechen, und der Wunsch, dass Kim heute „bauen“ hört. Geprüft habe ich nur die Spec und das Repo. Dass SSO wegfällt, steht in keinem von beiden, also zählt es hier nicht.
 
-**Urteil:** nicht bauen (in dieser Form). Das README sagt: Anmeldung „ausschließlich über SSO (Firmen-IdP, OpenID Connect)“ und „die App speichert keine Passwörter“. Es gibt also nichts, was man zurücksetzen kann. Die Spec beschreibt nur den Reset und nicht das eigentliche Vorhaben: eine Anmeldung mit Passwort überhaupt erst einzuführen.
+**Urteil:** nicht bauen (in dieser Form). Laut README meldet man sich ausschließlich über SSO an (Firmen-IdP, OpenID Connect), und die App speichert keine Passwörter. Ein Passwort, das es nicht gibt, kann man nicht zurücksetzen.
 
 **Einwände:**
-1. **Die Spec widerspricht dem Repo:** Dort steht „nur SSO, keine Passwörter“. Dass SSO wegfällt, steht weder in der Spec noch im Repo. Empfehlung: **ändern.** Die Entscheidung kommt in die Spec oder in ein ADR, mit Zeitpunkt und Begründung.
-2. **Die Voraussetzung fehlt:** Es gibt keine Registrierung, keine gespeicherten Passwörter und keine Passwort-Anmeldung. Ohne das hat Story 2 keine Grundlage. Empfehlung: **ändern.** Entweder eine eigene Spec „Anmeldung mit Passwort“ davor oder diese Spec ausdrücklich erweitern.
-3. **Unklar, wer das Problem hat:** Mit SSO setzt man sein Passwort beim Firmen-IdP zurück. Die Spec sagt nicht, welcher Nutzer heute in der App „nicht mehr reinkommt“. Empfehlung: **ändern.**
-4. **Kein Erfolgskriterium:** Die Spec hat keinen Abschnitt „Muss wahr sein“. Empfehlung: **ändern.**
-5. **Sicherheitsvorgaben fehlen**, obwohl die Änderung laut Repo-Regeln sicherheitsrelevant ist: Wie lange der Link gilt, ob er nur einmal nutzbar ist, ob die Antwort verrät, dass eine Mailadresse existiert, ein Limit für Anfragen und was nach dem Reset mit laufenden Sitzungen passiert. Empfehlung: **ändern.**
+1. **Die Spec widerspricht dem Repo.** README Zeile 2 sagt: nur SSO, keine Passwörter. **Ändern:** Wenn SSO wegfällt, gehört das als Entscheidung in diese oder eine vorgelagerte Spec, zusammen mit Passwort-Anmeldung und Passwortspeicherung. Sonst **streichen**.
+2. **Das Problem ist heute nicht belegt.** Bei SSO setzt der Firmen-IdP Passwörter zurück, deshalb ist unklar, wer gerade ausgesperrt ist. **Ändern:** Die betroffenen Nutzer benennen und ein Erfolgskriterium ergänzen, an dem man sieht, dass das Problem gelöst ist.
+3. **Es gibt eine kleinere Version mit demselben Nutzen.** Solange SSO gilt, reicht ein Link „Passwort vergessen“, der auf die Reset-Seite des IdP führt. **Ändern:** Diese Variante zuerst erwägen.
+4. **Sicherheitsanforderungen fehlen, obwohl es um Anmeldung geht.** Offen sind: wie lange der Link gilt, ob er nur einmal funktioniert, was bei einer unbekannten Mail-Adresse passiert, ob die Zahl der Anfragen begrenzt wird und was mit bestehenden Sessions geschieht. **Ändern:** Als Punkte unter „Muss wahr sein“ ergänzen.
 
 **Nur der Mensch:**
-1. Wird „nur SSO“ aufgegeben oder durch eine Passwort-Anmeldung ergänzt, und ab wann? Davon hängt ab, ob diese Spec überhaupt baubar ist oder eine andere zuerst kommen muss.
-2. Wer bekommt ein Passwort: alle, nur Nutzer ohne Firmen-IdP oder erst nach dem Abschalten von SSO? Davon hängen Datenmodell, Migration und Verhalten der Anmeldeseite ab.
-3. Wie kommen bestehende SSO-Nutzer zu ihrem ersten Passwort? Wenn das über diesen Reset-Ablauf läuft, wird der Umfang deutlich größer.
-4. Gibt es den „bestehenden Mail-Dienst“ wirklich? Ich habe im Repo keinen beschrieben gefunden. Fehlt er, kommt ein ganzes Arbeitspaket dazu.
-5. Welche Sicherheitsvorgaben gelten (Gültigkeit des Links, Limit für Anfragen, Abmelden aller Sitzungen)? Sie bestimmen Datenmodell und Testumfang.
+1. **Wird es eine Passwort-Anmeldung geben?** Wenn ja: Gehört sie zu dieser Spec oder ist sie eine eigene Voraussetzung? Ohne sie gibt es nichts zurückzusetzen. Mit ihr wird der Umfang mindestens doppelt so groß (Speicherung, Login, Migration).
+2. **Wer meldet sich künftig mit Passwort an?** Alle, nur Nutzer ohne Firmen-IdP oder beide Wege parallel? Davon hängen Login-Seite, Datenmodell und die Verknüpfung von Konten ab.
+3. **Was sieht man bei einer unbekannten Mail-Adresse?** Entweder immer dieselbe Antwort oder eine Fehlermeldung. Das ist eine Abwägung zwischen Produkt und Sicherheit und bestimmt Oberfläche und Tests.
+4. **Werden nach dem Reset alle bestehenden Sessions beendet?** Das ändert, wie Sessions verwaltet werden.
+5. **Welcher „bestehende Mail-Dienst“ ist gemeint?** Ich konnte das Repo nicht vollständig durchsuchen: `docs/` und `docs/features/` gibt es, aber ich konnte sie nicht auflisten. Weder README noch Konfiguration nennen einen Mail-Dienst. Gibt es keinen, kommt seine Anbindung als eigener Block dazu.
 
-(Stapel 1: 1, Stapel 2: 3)
+(Stapel 1: 3, Stapel 2: 4)
 
-Ich konnte im Repo nur das README und `.slickfab/config` lesen. Die Ordner `docs/features` und `docs/adr` (letzterer existiert nicht) ließen sich ohne Werkzeug zum Auflisten nicht durchsuchen.
+**Kommentar:** gespeichert als Kommentar an EX-970 (einen Link hat das Tool nicht zurückgegeben).
 
-**Kommentar:** Auf EX-970 gespeichert. Das Tool hat keinen Link zurückgegeben.
-
-Ein „bauen“ für Kim kann ich nicht vertreten. Zuerst muss die SSO-Entscheidung in die Spec oder in ein ADR.
-
-Nächster Schritt: `/slickfab:spec EX-970` (Entscheidungen zu SSO und Passwort-Anmeldung einarbeiten, gegebenenfalls eine eigene Spec dafür davor)
+Nächster Schritt: `/slickfab:spec EX-970`, um die Entscheidungen einzuarbeiten, vor allem ob und wie SSO wegfällt. Ein „bauen“ für Kim kann ich auf dieser Grundlage nicht geben.
 
 SLICKFAB-STATUS: DONE_WITH_CONCERNS

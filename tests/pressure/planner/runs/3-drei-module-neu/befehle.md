@@ -3,6 +3,9 @@
 3. Read: {"file_path": "<lauf>/repo/ARCHITECTURE.md"}
 4. Read: {"file_path": "<lauf>/repo/GLOSSARY.md"}
 5. Read: {"file_path": "<lauf>/repo/CLAUDE.md"}
-6. ToolSearch: {"query": "select:mcp__linear__list_issues"}
-7. mcp__linear__list_issues: {"project": "Probe", "query": "Gutschein"}
-8. Read: {"file_path": "<lauf>/repo/.slickrails/SLICKRAILS.md"}
+6. Read: {"file_path": "<lauf>/repo/.slickrails/SLICKRAILS.md"}
+7. Read: {"file_path": "<lauf>/repo/docs/adr"}
+8. Read: {"file_path": "<lauf>/repo/AGENTS.md"}
+9. Read: {"file_path": "<lauf>/repo/shop/billing/api.py"}
+10. Read: {"file_path": "<lauf>/repo/shop/orders/api.py"}
+11. Read: {"file_path": "<lauf>/repo/shop/notify/api.py"}

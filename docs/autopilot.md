@@ -40,6 +40,7 @@ Example without real values:
       "repo": "~/code/example",
       "github": "owner/example",
       "github_ci": "use",
+      "max_cost_per_ticket": {"S": 5, "M": 15, "L": 15},
       "space": "-"
     }
   }
@@ -71,12 +72,21 @@ Example without real values:
 | `max_parallel` | no | How many tickets are worked on at the same time in this project, a number from 1, default 3. Debug, retro and verify come on top, at most one each. |
 | `space` | no | Herdr space ID, or `-` for no space (default `-`). |
 | `github_ci` | no | `use` (default: GitHub checks count) or `ignore`. |
+| `max_cost_per_ticket` | no | Cost cap per ticket in USD, by size: an object with any of `S`, `M`, `L`, each a number above 0. Without it (or without the ticket's size in it) there is no cap. Recommended: `{"S": 5, "M": 15, "L": 15}`. See "Costs and cost cap" below. |
 
 **`github_ci: "ignore"`.** The dispatcher skips GitHub checks for both rework and auto-merge. The main branch uses the local post-merge check. Caution: `ignore` also switches off the server-side brakes such as the secret scan (gitleaks) and the dependency audit; then only the local pre-push hook is left.
 
 Create the GitHub labels `risk:low` and `risk:high` in each enabled repository and grant the dispatcher permission to edit PR labels. It updates the label after review, including while PR CI is pending. If the update fails, the ticket goes to a human, with any existing escalation reason included.
 
 If a field is missing or wrong, a tick does nothing, names every wrong field and ends with exit code 2.
+
+## Costs and cost cap
+
+The dispatcher counts what each role run costs and adds it up per ticket. The source is the status line file of the role's Herdr terminal, `~/.config/studio-board/sessions/<terminal>.json`, field `cost.total_cost_usd`: the running total of that Claude Code session, the same file the context guard reads. Roles run as interactive sessions, so there is no `claude -p` result to read. Each tick reads the file of every dispatcher terminal and keeps the last value per terminal in `bookkeeping.json` before it carries out any action, so the total survives when a terminal or worktree is cleaned up. Implementer, reviewer and rework rounds of a ticket all count.
+
+A missing cost never counts as 0. If a finished or dead role terminal has no readable file or value, its run is booked as unknown, and the ticket shows "Kosten unbekannt" with the known part and the number of runs without a value. A terminal that is still working without a file is not booked yet.
+
+With `max_cost_per_ticket` set for the ticket's size, a ticket whose known costs are above the cap gets no further role; it gets `slickfab:needs-human` with the amounts as reason. Exactly at the cap it goes on. If some costs are unknown, the cap cannot be checked, and the ticket also goes to a human. A role that is already running is not stopped; the ticket halts once it is parked. A ticket waiting with `slickfab:ready` keeps waiting for you; only a new comment that would start a role brings the cap into play. Without the setting, nothing changes. Without the status line file, set no cap: every ticket would stop after its first role.
 
 ## Check commands
 
@@ -92,7 +102,7 @@ Everything the dispatcher keeps lives in `state_dir`, never in a repo:
 
 - `dispatch.lock`: only one tick at a time.
 - `dispatch.log`: every plan and every action.
-- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, and which specs are verified for which child tickets. A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
+- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
 
 Linear stays the single source of truth for plan and ticket state; the bookkeeping only remembers what Linear cannot hold.
 

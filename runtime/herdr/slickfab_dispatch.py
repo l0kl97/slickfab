@@ -177,6 +177,39 @@ def _opt(x, kind):
     return x is None or isinstance(x, kind)
 
 
+def is_usd(x):
+    """Betrag in USD: Zahl ab 0, endlich, kein true/false."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x < float("inf")
+
+
+def ticket_cost(costs):
+    """(Summe der bekannten Kosten in USD, Zahl der Läufe ohne Angabe). Fehlt eine Angabe, ist sie nicht 0."""
+    known = [v for v in (costs or {}).values() if v is not None]
+    return sum(known), len(costs or {}) - len(known)
+
+
+def cost_text(costs):
+    """Kosten eines Tickets zum Anzeigen: `3.20 USD` oder `Kosten unbekannt (…)`."""
+    total, unknown = ticket_cost(costs)
+    if unknown:
+        return "Kosten unbekannt (bekannt: %.2f USD, Läufe ohne Angabe: %d)" % (total, unknown)
+    return "%.2f USD" % total
+
+
+def _over_cap(t, proj):
+    """Grund für needs_human, wenn das Ticket über dem Deckel seiner Größe liegt; ohne Deckel None."""
+    size = _size(t["labels"])
+    cap = (proj.get("max_cost_per_ticket") or {}).get(size)
+    if cap is None:
+        return None
+    total, unknown = ticket_cost(t.get("costs"))
+    if total > cap:
+        return "Kostendeckel überschritten: %.2f USD über %.2f USD (Größe %s)" % (total, cap, size)
+    if unknown:   # nie als 0 zählen: lieber anhalten als raten
+        return "%s; Kostendeckel %.2f USD (Größe %s) nicht prüfbar" % (cost_text(t.get("costs")), cap, size)
+    return None
+
+
 def _ticket_error(t):
     """Grund, warum ein Ticket nicht lesbar ist, sonst None. Kein Raten bei falschen Typen."""
     if not _is_str_list(t.get("labels")):
@@ -196,6 +229,10 @@ def _ticket_error(t):
         return "rework_rounds ist keine Zahl"
     if not _opt(t.get("spec"), str):
         return "spec ist kein Text"
+    costs = t.get("costs", {})
+    if not isinstance(costs, dict) or not all(isinstance(k, str) and (v is None or is_usd(v))
+                                              for k, v in costs.items()):
+        return "costs ist kein Objekt aus Terminal -> USD (Zahl ab 0) oder None"
     if "human_gate" in t and not isinstance(t["human_gate"], bool):
         return "human_gate ist nicht true/false"
     pr = t.get("pr")
@@ -232,6 +269,9 @@ def _project_error(proj):
     if not (_is_int(proj.get("max_parallel", DEFAULT_MAX_PARALLEL)) and _is_int(proj.get("merges", 0))
             and _is_int(proj.get("retro_at", 0))):
         return "max_parallel, merges oder retro_at ist keine Zahl"
+    cap = proj.get("max_cost_per_ticket", {})
+    if not isinstance(cap, dict) or not all(k in SIZES and is_usd(v) and v > 0 for k, v in cap.items()):
+        return "max_cost_per_ticket ist kein Objekt aus Größe (S, M, L) -> USD über 0"
     if proj.get("github_ci", "use") not in GITHUB_CI_VALUES:
         return "github_ci %r liegt außerhalb des Vertrags (use, ignore)" % (proj.get("github_ci"),)
     if not _is_str_list(proj.get("comment_authors", [])):
@@ -352,6 +392,10 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
         if _size(labels) is None:
             actions.append(_needs_human(t, "Größe unbekannt: genau eines von S, M, L erwartet"))
             continue
+        over = _over_cap(t, proj)
+        if over:   # über dem Kostendeckel: keine neue Rolle, das Ticket geht an den Menschen
+            actions.append(_needs_human(t, over))
+            continue
         mine.append(t)
     # Mit eigenem Terminal läuft ein Ticket, auch wenn Linear noch Todo zeigt. Für Obergrenze
     # und Dateischutz zählen auch angehaltene (ready/needs-human/replan) und unlesbare Tickets.
@@ -397,6 +441,9 @@ def _ready_comments(t, terms, proj):
     fresh = _fresh_comments(t, terms, proj)
     if not fresh:
         return []
+    over = _over_cap(t, proj)   # ready wartet auch über dem Deckel; erst eine neue Rolle hält an
+    if over:
+        return [_needs_human(t, over)]
     acts = _on_comments(t, terms, "implementer", None, fresh)
     for a in acts:
         if a["action"] in ("send_rework", "start_implementer"):

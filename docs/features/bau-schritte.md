@@ -37,6 +37,13 @@ Nachtrag 2026-12-11: In einem anderen Projekt hielten zwei Umsetzer trotzdem nac
 - `tests/test_rule_golden.py`, `tests/rules_golden.py`, `tests/golden/rules.md`: eingefrorene Regelabschnitte. Das Skript prüft ohne Argument und schreibt die Referenz mit `--update` neu. Der Test prüft Marker (paarig, nicht verschachtelt, nicht doppelt, am Zeilenanfang; in Codeblöcken nur Beispiele), die Pflichtabschnitte je Schritt und die Gleichheit mit der Referenz.
 - `tests/test_contract_blocks.py` (unverändert): Gleichheit der eingebetteten Blöcke.
 
+## Charakterisierung vor der Änderung an Schritt 6 (2026-12-11)
+
+Das Verhalten, das die Änderung an Schritt 6 berührt (der Satz zum Pflicht-Review), ist schon durch vorhandene Tests abgedeckt; es gibt keinen neuen. Nachweis am unveränderten Parent `e8743eb` (eigener Worktree), vor der Änderung:
+
+- `python3 tests/rules_golden.py` → `Regelabschnitte gleich der Referenz (224)`, Exit 0.
+- `python3 -m unittest discover -s tests -p test_build_steps.py -k ImplementFinishesTest` → `Ran 3 tests`, `OK` (darunter `test_mandatory_review_is_intermediate`, der den geänderten Satz prüft).
+
 ## So testet man es
 
 1. `sh tests/run.sh` → `slickfab tests: ok`.

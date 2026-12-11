@@ -82,6 +82,14 @@ class CostCap(unittest.TestCase):
         acts = decide(state([t], [done_impl(), rev], projects=capped()))
         self.assertEqual(kinds(acts), ["needs_human"])
 
+    def test_merge_verdict_over_cap_goes_to_human_not_ready(self):
+        merge = "Bericht.\n\nSLICKFAB-RISK: HIGH\nSLICKFAB-VERDICT: MERGE\nSLICKFAB-STATUS: DONE"
+        rev = terminal("t2", "EX-1", "reviewer", status="done", seq=2, report=merge)
+        t = ticket("EX-1", status="In Review", labels=["M"], pr=state_pr(), costs={"t1": 10.0, "t2": 6.0})
+        acts = decide(state([t], [done_impl(), rev], projects=capped()))
+        self.assertEqual(kinds(acts), ["needs_human"])
+        self.assertEqual(reasons(acts), ["Kostendeckel überschritten: 16.00 USD über 15.00 USD (Größe M)"])
+
     def test_ready_ticket_over_cap_waits_for_the_human_until_a_comment_would_start_a_role(self):
         p = dict(state_pr(), comments=[{"author": "lokl97", "at": 5, "url": "u#c1", "body": "Bitte anders."}])
         merge = "Bericht.\n\nSLICKFAB-RISK: LOW\nSLICKFAB-VERDICT: MERGE\nSLICKFAB-STATUS: DONE"
@@ -250,6 +258,61 @@ class TickCosts(unittest.TestCase):
                               "Ticket: Kosten unbekannt (bekannt: 0.00 USD, Läufe ohne Angabe: 1)", e.log())
                 self.assertIn(("uuid-EX-3", "L-needs-human"), e.linear.labels_set())
                 self.assertIn(UNKNOWN % "0.00", e.linear.comments("EX-3")[-1])
+
+    def _assert_unknown_booked(self, e):
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e).get("costs"), {"EX-3": {"t1": None}})
+        self.assertIn("Kosten EX-3: t1 (implementer) Kosten unbekannt (keine lesbare Statuszeilen-Datei); "
+                      "Ticket: Kosten unbekannt (bekannt: 0.00 USD, Läufe ohne Angabe: 1)", e.log())
+
+    def test_dead_terminal_without_readable_cost_is_unknown_not_zero(self):
+        e = cost_env(self, cap=CAP)
+        e.hc["terminals"][0].update(state="finished", status=None)   # Prozess weg: term_status "dead"
+        self._assert_unknown_booked(e)
+
+    def test_idle_terminal_without_readable_cost_is_unknown_not_zero(self):
+        e = cost_env(self, cap=CAP, status="idle")
+        self._assert_unknown_booked(e)
+
+    def test_smaller_read_value_never_lowers_a_booked_cost(self):
+        e = cost_env(self, cap=CAP, statusline={"cost": {"total_cost_usd": 1.0}})
+        booked(e, {"EX-3": {"t1": 16.0}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e)["costs"], {"EX-3": {"t1": 16.0}})
+        self.assertNotIn("Kosten EX-3: t1", e.log())
+        self.assertIn(OVER % "16.00", e.linear.comments("EX-3")[-1])
+
+    def test_larger_read_value_replaces_a_booked_cost(self):
+        e = cost_env(self, statusline={"cost": {"total_cost_usd": 2.5}})
+        booked(e, {"EX-3": {"t1": 1.0}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e)["costs"], {"EX-3": {"t1": 2.5}})
+        self.assertIn("Kosten EX-3: t1 (implementer) 2.50 USD; Ticket: 2.50 USD", e.log())
+
+    def test_readable_value_replaces_a_booked_unknown(self):
+        e = cost_env(self, statusline={"cost": {"total_cost_usd": 2.5}})
+        booked(e, {"EX-3": {"t1": None}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e)["costs"], {"EX-3": {"t1": 2.5}})
+
+    def test_same_value_again_is_not_booked_or_logged_again(self):
+        e = cost_env(self, statusline={"cost": {"total_cost_usd": 1.5}})
+        booked(e, {"EX-3": {"t1": 1.5}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e)["costs"], {"EX-3": {"t1": 1.5}})
+        self.assertNotIn("Kosten EX-3: t1", e.log())
+
+    def test_booked_value_of_wrong_type_is_replaced_not_compared(self):
+        e = cost_env(self, statusline={"cost": {"total_cost_usd": 2.5}})
+        booked(e, {"EX-3": {"t1": "x"}})
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(book_of(e)["costs"], {"EX-3": {"t1": 2.5}})
 
     def test_working_terminal_without_file_is_not_booked_yet(self):
         e = cost_env(self, cap=CAP, status="working")

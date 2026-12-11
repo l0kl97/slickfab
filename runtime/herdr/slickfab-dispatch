@@ -472,9 +472,9 @@ def read_cost(address):
 
 def book_costs(b, ids, raw_terms, notes):
     """Kosten je Rollen-Terminal in der Buchführung sichern, bevor irgendetwas ausgeführt oder aufgeräumt
-    wird: letzter lesbarer Wert je Terminal. Ein beendetes oder totes Terminal ohne Wert wird als
-    unbekannt (None) gebucht; ein arbeitendes ohne Wert noch gar nicht. Ein gebuchter Wert bleibt,
-    wenn die Datei später fehlt. Gibt die Buchung {Ticket: {Terminal: USD oder None}} zurück."""
+    wird: höchster lesbarer Wert je Terminal; ein kleinerer überschreibt den gebuchten nie. Ein beendetes
+    oder totes Terminal ohne Wert wird als unbekannt (None) gebucht; ein arbeitendes ohne Wert noch gar
+    nicht. Ein gebuchter Wert bleibt, wenn die Datei später fehlt. Gibt die Buchung {Ticket: {Terminal: USD oder None}} zurück."""
     costs = b.get("costs", {})
     if not isinstance(costs, dict) or not all(isinstance(v, dict) for v in costs.values()):
         raise ReadError("Buchführung unlesbar: costs ist kein Objekt aus Ticket -> {Terminal: USD}")
@@ -487,8 +487,8 @@ def book_costs(b, ids, raw_terms, notes):
         live = read_cost(addr)
         if live is None and (addr in per or term_status(t) not in ("done", "idle", "dead")):
             continue
-        if addr in per and per[addr] == live:
-            continue
+        if is_usd(per.get(addr)) and live <= per[addr]:
+            continue   # Kosten eines Terminals fallen nie: ein kleinerer Wert überschreibt den gebuchten nicht
         per[addr] = live
         costs[issue] = per
         notes.append("Kosten %s: %s (%s) %s; Ticket: %s" % (

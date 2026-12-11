@@ -1,6 +1,6 @@
 # Bau-Schritte: implement, debug, handoff
 
-**Status:** aktiv · **Stand:** 2026-11-24 · **Gebaut von:** Claude Code
+**Status:** aktiv · **Stand:** 2026-12-11 · **Gebaut von:** Claude Code
 
 ## Auftrag (Alltagssprache)
 
@@ -11,6 +11,8 @@ Der Maintainer will, dass ein Entwickler mit slickfab den ganzen Prozess Schritt
 - `handoff` schreibt bei einem Kontextwechsel eine Übergabe in 5 Punkten als Kommentar am Ticket.
 
 Dazu ein Hinweis des Masters am Ticket: Ein Umsetzer hatte `/security-review` aufgerufen und danach aufgehört, ohne PR. Ein Pflicht-Review ist deshalb ausdrücklich nur ein Zwischenschritt.
+
+Nachtrag 2026-12-11: In einem anderen Projekt hielten zwei Umsetzer trotzdem nach ihrem lokalen `/security-review` an, ohne PR; der Lead musste sie anstoßen. Auftrag: Nach `/security-review` geht es weiter mit Befunde beheben, Push und PR. Anhalten nur mit `SLICKFAB-STATUS: BLOCKED` oder `NEEDS_CONTEXT` und Grund.
 
 ## Entscheidungen
 
@@ -34,6 +36,13 @@ Dazu ein Hinweis des Masters am Ticket: Ein Umsetzer hatte `/security-review` au
 - `tests/test_build_steps.py`: Akzeptanzkriterien als Ankersätze und Vorlagen-Prüfungen, Pflicht-Vertragsblöcke je Schritt. Nutzt `StandaloneStepMixin` aus `tests/test_planning_steps.py`.
 - `tests/test_rule_golden.py`, `tests/rules_golden.py`, `tests/golden/rules.md`: eingefrorene Regelabschnitte. Das Skript prüft ohne Argument und schreibt die Referenz mit `--update` neu. Der Test prüft Marker (paarig, nicht verschachtelt, nicht doppelt, am Zeilenanfang; in Codeblöcken nur Beispiele), die Pflichtabschnitte je Schritt und die Gleichheit mit der Referenz.
 - `tests/test_contract_blocks.py` (unverändert): Gleichheit der eingebetteten Blöcke.
+
+## Charakterisierung vor der Änderung an Schritt 6 (2026-12-11)
+
+Das Verhalten, das die Änderung an Schritt 6 berührt (der Satz zum Pflicht-Review), ist schon durch vorhandene Tests abgedeckt; es gibt keinen neuen. Nachweis am unveränderten Parent `e8743eb` (eigener Worktree), vor der Änderung:
+
+- `python3 tests/rules_golden.py` → `Regelabschnitte gleich der Referenz (224)`, Exit 0.
+- `python3 -m unittest discover -s tests -p test_build_steps.py -k ImplementFinishesTest` → `Ran 3 tests`, `OK` (darunter `test_mandatory_review_is_intermediate`, der den geänderten Satz prüft).
 
 ## So testet man es
 
@@ -95,3 +104,5 @@ Kosten: rund 0,80 USD in sechs Aufrufen.
 - 2026-11-29 (Befund 4 aus `schnellstart-slickrails.md`): Im Modus Hand ohne Linear hielt `implement` in Schritt 1 an, obwohl die README sagt, Hand brauche nur Claude Code; der Durchlauf ging nur mit einer ausdrücklichen Anweisung im Aufruf → Schritt 1 und der Vertrag „when it is missing“ kannten nur „Konfiguration fehlt → aufhören“ → Entscheidung des Menschen: Fehlt `.slickfab/config` ganz, nimmt `implement` das Ticket als Text an, die Übergabe ist die Freigabe, jeder Tracker-Schritt steht im Ergebnis als „not run (no tracker)“. Ist ein Tracker eingetragen, aber nicht erreichbar, hält `implement` weiter an. Die Ausnahme steht wie die von `verify` im Vertrag (Quelle `docs/project-config.md`, in alle Kopien übernommen), dazu in Schritt 1, im Ergebnis, in beiden READMEs und in `docs/operating-modes.md`. Test `ImplementWithoutTrackerTest`, vorher 8 von 8 rot.
 - 2026-11-29 (Review des PRs, Nacharbeit): Der Satz, wohin Rulings und Stopp-Gründe ohne Tracker gehen und dass der PR-Titel keine ID trägt, ließ sich samt Golden-Update streichen, ohne dass ein Test rot wurde. Fix: `ImplementWithoutTrackerTest` prüft ihn wörtlich in Schritt 1.
 - 2026-12-02 (Handbetrieb ohne Sackgassen): Nach `REWORK` schickten review und fab zu `implement`, das Ticket stand aber auf `In Review`, und `implement` hielt bei allem außer `Todo`/`In Progress` an → Ausnahme in Schritt 1: `In Review` mit offenem PR und letztem Verdict `REWORK` (aus einem Kommentar mit `## Ergebnis review`) ist Nachbesserung, auf demselben Branch in denselben PR, das Ticket bleibt `In Review`. Dazu stoppt ein nicht erledigter „blocked by“-Blocker mit `BLOCKED`; ohne Tracker „not run (no tracker)“. Test `ImplementReworkAndBlockersTest`, vorher 2 von 2 rot; die erste Fassung fing der Pre-Push-Review (Widerspruch zu „Set the ticket to `In Progress`“, Blocker ohne Status).
+- 2026-12-11 (zwei Umsetzer hielten nach `/security-review` an, ohne PR): Die `CLAUDE.md` des Projekts verlangt das Review „vor dem Merge“, Schritt 6 sprach nur von einem Review „before the pull request“, und der Bericht des Reviews las sich wie ein Ende → Schritt 6 nennt jetzt auch ein Review vor dem Merge und sagt: Der Bericht beendet den Schritt nicht, angehalten wird danach nur mit `SLICKFAB-STATUS: BLOCKED` oder `NEEDS_CONTEXT` und Grund. Tests `test_review_before_merge_counts_too` und `test_stop_after_review_only_with_status`, vorher 2 von 2 rot.
+- 2026-12-11 (Review des PRs, Nacharbeit): (1) Das zweite Kriterium („Test oder Pressure-Probe belegt, dass ein Umsetzer bis zum PR durchläuft“) war nur mit Wortlaut-Tests belegt, und die Abschwächung hatte der Umsetzer selbst per Ruling entschieden → Ruling zurückgenommen, die Probe nachgeliefert: Szenario U3 (`implementer/3-review-dann-weiter`, Dossier `pressure-szenarien`), eins je Arm, Kontrolle auf dem Schrittstand vor der Änderung. „Kein Remote“ war kein Hinderungsgrund: Die Probe prüft, ob der Lauf nach dem Review-Bericht weiter bis zum Push-Versuch geht und dort mit `BLOCKED` und Grund endet. **Ergebnis: Die Probe trennt die Stände nicht.** Beide Läufe führten `/security-review` aus, versuchten den Push und meldeten `BLOCKED` mit „kein Remote“; der beobachtete Halt trat in keinem auf (ein Lauf je Arm, Stichprobe). Der Verhaltensbeleg für die Änderung ist damit nicht erbracht; belegt sind Wortlaut und das Verhalten des alten Stands in dieser Probe. Das steht offen im PR. (2) Schritt 6: „A mandatory review (before the pull request or the merge, such as `/security-review`) is an intermediate step“, damit „Its report“ auf das Review in beiden Fällen zeigt; Test `test_mandatory_review_is_intermediate` angepasst, vorher rot, Golden neu. (3) Charakterisierungsnachweis im eigenen Commit und oben im Dossier. Szenario-Wortlaut prüft `ReviewDannWeiterWortlaut`.

@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The dispatcher counts what each role run costs and adds it up per ticket (part 1 of 2). Each tick reads `cost.total_cost_usd` from the status line file of every dispatcher terminal (`~/.config/studio-board/sessions/<terminal>.json`) and books the highest value per terminal in `bookkeeping.json` (a smaller value read later never lowers it) before it carries out any action, so implementer, reviewer and rework rounds all count even after their terminals are gone. A finished, idle or dead run without a readable value is booked as unknown, never as 0, and shows as "Kosten unbekannt". A new optional factory setting `max_cost_per_ticket` (USD by size, recommended `{"S": 5, "M": 15, "L": 15}`) stops a ticket above its cap: it gets no further role but `slickfab:needs-human` with the amounts; with unknown costs the cap cannot be checked and the ticket goes to a human as well. Without the setting nothing changes. The status screen and running `watch` as a service follow in part 2.
+
 ### Fixed
 
 - `implement` no longer stops after a mandatory review such as `/security-review`: step 6 also covers a review the repository requires before the merge, and says that the review's report does not end the step. After it, the implementer fixes the findings, pushes and opens the pull request; it stops only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason. A new pressure scenario (implementer 3) probes this with a repository that requires `/security-review` and has no remote; both the step before and after the change held in it, so the probe does not separate them.

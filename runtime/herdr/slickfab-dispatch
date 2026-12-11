@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """slickfab-dispatch: der Autopilot. Liest den Zustand, fragt decide(), führt die Aktionen aus.
 
-  slickfab-dispatch tick  [--dry-run] [--config <factory.json>]
-  slickfab-dispatch watch [--dry-run] [--interval <sek>] [--config <factory.json>]
+  slickfab-dispatch tick   [--dry-run] [--config <factory.json>]
+  slickfab-dispatch watch  [--dry-run] [--interval <sek>] [--config <factory.json>]
+  slickfab-dispatch status [--config <factory.json>]
 
 tick:  liest Tickets (Linear), Terminals (Herdr, `hc ls`), PRs und CI (GitHub, `gh api graphql`)
        und die Projekt-Schalter (Factory-Konfiguration), ruft decide() und führt jede Aktion aus.
        --dry-run zeigt nur die Pläne (`PLAN {json}`) und schreibt nirgends hin.
 watch: tick beim Start, bei jedem Ereignis aus `hc events` und spätestens alle --interval Sekunden.
+status: ein Bildschirm je freigeschaltetem Projekt (laufende und hängende Rollen, Tickets mit
+       needs-human und rework, Kosten je offenem Ticket, letzte gescheiterte Aktion). Liest nur.
 
 Exit: 0 = ok, 1 = Lesefehler (nichts ausgeführt), 2 = Aufruf oder Konfiguration falsch,
 3 = einzelne Aktionen gescheitert (Ticket hat needs-human), 75 = ein anderer tick läuft (Lockdatei).
@@ -28,7 +31,8 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from slickfab_dispatch import SIZES, cost_text, decide, is_report, is_usd, parse_marker  # noqa: E402
+from slickfab_dispatch import (CLOSED_STATUSES, SIZES, _num, cost_text, decide, is_report, is_usd,  # noqa: E402
+                               parse_marker)
 
 RUN = os.path.join(HERE, "slickfab-run")
 WORKTREE = os.path.join(HERE, "slickfab-worktree")
@@ -1305,12 +1309,133 @@ def _wait(events, interval, log):
         return events
 
 
-USAGE = "usage: slickfab-dispatch tick [--dry-run] [--config <datei>] | watch [--dry-run] [--interval <sek>] [--config <datei>]"
+# --- status --------------------------------------------------------------------------------------
+
+LOG_TAIL_BYTES = 1024 * 1024   # status liest nur das Ende von dispatch.log
+FAILED_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) gescheitert: ")
+NONE_YET = "noch keine Kosten gebucht"
+
+
+def status(config_path):
+    """Zeigt den Betrieb je freigeschaltetem Projekt. Liest nur: keine Lockdatei (läuft neben watch),
+    keine Buchführung, kein Log, keine Aktion. Exit 0 = angezeigt, 1 = Lesefehler, 2 = Konfiguration."""
+    log = Log()
+    try:
+        cfg = load_config(config_path)
+        cfg["_key"] = read_key(cfg)
+        log.secrets.append(cfg["_key"])
+    except ConfigError as e:
+        log(str(e) + "; nichts angezeigt")
+        return 2
+    try:
+        book = read_bookkeeping(cfg)
+        state, raw_terms = read_state(cfg, book)   # bucht nur im Speicher; geschrieben wird nichts
+    except ReadError as e:
+        log("status: Zustand nicht lesbar, nichts angezeigt: %s" % e)
+        return 1
+    sys.stdout.write(render_status(state, raw_terms, read_log_tail(cfg), now_ms()))
+    return 0
+
+
+def read_log_tail(cfg):
+    path = os.path.join(cfg["state_dir"], "dispatch.log")
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - LOG_TAIL_BYTES))
+            raw = f.read(LOG_TAIL_BYTES)
+    except OSError:
+        return []
+    lines = raw.decode("utf-8", "replace").splitlines()
+    return lines[1:] if size > LOG_TAIL_BYTES else lines   # erste Zeile ist angeschnitten
+
+
+def last_failure(lines, project):
+    """Letzte gescheiterte Aktion des Projekts aus dispatch.log, als Text; None, wenn keine."""
+    for line in reversed(lines):
+        m = FAILED_RE.match(line)
+        if not m:
+            continue
+        try:
+            a, end = json.JSONDecoder().raw_decode(line, m.end())
+        except ValueError:
+            continue
+        if not isinstance(a, dict) or a.get("project") != project or line[end:end + 2] != ": ":
+            continue
+        what = " ".join(str(x) for x in (a.get("action"), a.get("ticket")) if x)
+        return "%s · %s · %s" % (m.group(1), what, line[end + 2:])
+    return None
+
+
+def since(created, now):
+    if not isinstance(created, int) or isinstance(created, bool) or created > now:
+        return "Laufzeit unbekannt"
+    m = (now - created) // 60000
+    if m < 60:
+        return "seit %d min" % m
+    h, m = divmod(m, 60)
+    if h < 24:
+        return "seit %d h %d min" % (h, m)
+    d, h = divmod(h, 24)
+    return "seit %d d %d h" % (d, h)
+
+
+def ticket_costs(t):
+    return cost_text(t["costs"]) if t.get("costs") else NONE_YET
+
+
+def render_status(state, raw_terms, log_lines, now):
+    created = {t["address"]: t.get("created_ms") for t in raw_terms}
+    out = []
+    for name in sorted(state["projects"]):
+        if state["projects"][name].get("enabled") is not True:
+            continue
+        tickets = {t["id"]: t for t in state["tickets"] if t["project"] == name}
+        open_ = sorted((t for t in tickets.values() if t["status"] not in CLOSED_STATUSES), key=lambda t: _num(t["id"]))
+        mine = set(tickets) | {s for s, sp in state["specs"].items() if sp.get("project") == name} | {name}
+        current = {}   # jüngstes eigenes Terminal je (Issue, Rolle): der aktuelle Schritt, wie in decide()
+        for x in state["terminals"]:
+            issue, role = x["labels"].get("studio.issue"), x["labels"].get("studio.role")
+            if x["labels"].get("slickfab.dispatch") == "1" and issue in mine:
+                if (issue, role) not in current or (x["seq"], x["id"]) > (current[issue, role]["seq"], current[issue, role]["id"]):
+                    current[issue, role] = x
+        running, hanging = [], []
+        for (issue, role), x in sorted(current.items(), key=lambda kv: (_num(kv[0][0]), str(kv[0][1]))):
+            cost = [ticket_costs(tickets[issue])] if issue in tickets else []
+            head = [issue, str(role), x["id"]]
+            if x["status"] == "working":
+                running.append(head + [since(created.get(x["id"]), now)] + cost)
+            elif x["status"] == "blocked":
+                hanging.append(head + ["wartet auf eine Berechtigung", since(created.get(x["id"]), now)] + cost)
+            elif x["status"] == "dead" and x["report"] is None and (
+                    issue not in tickets or tickets[issue]["status"] not in CLOSED_STATUSES):
+                hanging.append(head + ["Agent-Prozess weg, kein Bericht"] + cost)
+        failure = last_failure(log_lines, name)
+        sections = (
+            ("Laufend", running),
+            ("Hängt", hanging),
+            ("Beim Menschen (needs-human)", [[t["id"], t["status"], ticket_costs(t)] for t in open_
+                                             if "slickfab:needs-human" in t["labels"]]),
+            ("Nachbesserung (rework)", [[t["id"], t["status"], ticket_costs(t)] for t in open_
+                                        if "slickfab:rework" in t["labels"]]),
+            ("Kosten je offenem Ticket", [[t["id"], cost_text(t["costs"])] for t in open_ if t.get("costs")]),
+            ("Letzte Aktion mit Fehler", [[failure]] if failure else []),
+        )
+        out.append("Projekt %s" % name)
+        for title, rows in sections:
+            out.append("  %s:" % title)
+            out.extend("    " + " · ".join(r) for r in rows) if rows else out.append("    keine")
+    return "".join(l + "\n" for l in out)
+
+
+USAGE = ("usage: slickfab-dispatch tick [--dry-run] [--config <datei>] | watch [--dry-run] [--interval <sek>] "
+         "[--config <datei>] | status [--config <datei>]")
 
 
 def parse(argv):
-    if not argv or argv[0] not in ("tick", "watch"):
-        raise ValueError("tick oder watch erwartet")
+    if not argv or argv[0] not in ("tick", "watch", "status"):
+        raise ValueError("tick, watch oder status erwartet")
     opts = {"cmd": argv[0], "dry": False, "config": os.environ.get("SLICKFAB_FACTORY", DEFAULT_CONFIG),
             "interval": 300.0}
     rest = argv[1:]
@@ -1322,8 +1447,10 @@ def parse(argv):
             opts[a[2:]] = rest.pop(0)
         else:
             raise ValueError("unbekanntes Argument %r" % a)
-    if opts["cmd"] == "tick" and argv.count("--interval"):
+    if opts["cmd"] != "watch" and argv.count("--interval"):
         raise ValueError("--interval nur bei watch")
+    if opts["cmd"] == "status" and opts["dry"]:
+        raise ValueError("--dry-run nur bei tick und watch (status liest ohnehin nur)")
     try:
         opts["interval"] = float(opts["interval"])
     except ValueError:
@@ -1342,6 +1469,8 @@ def main(argv):
     try:
         if opts["cmd"] == "watch":
             return watch(opts)
+        if opts["cmd"] == "status":
+            return status(opts["config"])
         return tick(opts["config"], opts["dry"])
     except KeyboardInterrupt:
         print("slickfab-dispatch: abgebrochen", file=sys.stderr)

@@ -9,10 +9,12 @@ It also needs the Linear GitHub integration with its automation that moves an is
 ```
 runtime/herdr/slickfab-dispatch tick  [--dry-run] [--config <factory.json>]
 runtime/herdr/slickfab-dispatch watch [--dry-run] [--interval <sec>] [--config <factory.json>]
+runtime/herdr/slickfab-dispatch status [--config <factory.json>]
 ```
 
 - **tick:** takes the lock file, reads everything (Herdr terminals, the Linear issues of each enabled project, GitHub), asks `decide()` and carries out every action. Every planned action appears as `PLAN {json}` on stdout and in the log. `--dry-run` stops after the plans: no call that changes Linear, Herdr, Git or GitHub, no bookkeeping.
 - **watch:** a tick at start, after every Herdr event of the dispatcher's terminals (events within 2 s are merged) and at the latest every `--interval` seconds (default 300).
+- **status:** one screen per enabled project, see "Status screen" below. It only reads: no lock file, no bookkeeping, no log line, no action, so it can run next to `watch`.
 - **Exit codes:** 0 ok · 1 read error, nothing carried out · 2 wrong call or configuration, nothing done · 3 single actions failed (their ticket gets `slickfab:needs-human`) · 75 another tick holds the lock file.
 
 Try it with `--dry-run` first and read the plans before you let it act.
@@ -88,6 +90,96 @@ A missing cost never counts as 0. If a finished or dead role terminal has no rea
 
 With `max_cost_per_ticket` set for the ticket's size, a ticket whose known costs are above the cap gets no further role; it gets `slickfab:needs-human` with the amounts as reason. Exactly at the cap it goes on. If some costs are unknown, the cap cannot be checked, and the ticket also goes to a human. A role that is already running is not stopped; the ticket halts once it is parked. This also holds while a reviewer is still working or after its `MERGE` verdict: a ticket over the cap is not marked `slickfab:ready`. A ticket that already waits with `slickfab:ready` keeps waiting for you; only a new comment that would start a role brings the cap into play. To let a parked ticket go on, raise `max_cost_per_ticket` for its size in the factory configuration, or take the ticket on by hand; removing `slickfab:needs-human` alone is not enough, because the next tick parks it again. Without the setting, nothing changes. Without the status line file, set no cap: every ticket would stop after its first role.
 
+## Status screen
+
+`slickfab-dispatch status` reads the same state as a tick (Linear, Herdr, GitHub, bookkeeping) and prints one block per enabled project. Example (the labels are German, like the log):
+
+```
+Projekt example
+  Laufend:
+    EX-1 · implementer · t1 · seit 1 h 30 min · 1.50 USD
+  Hängt:
+    EX-2 · implementer · t2 · wartet auf eine Berechtigung · seit 5 min · Kosten unbekannt (bekannt: 0.00 USD, Läufe ohne Angabe: 1)
+    EX-5 · reviewer · t5 · Agent-Prozess weg, kein Bericht · 3.10 USD
+  Beim Menschen (needs-human):
+    EX-3 · In Review · 2.00 USD
+  Nachbesserung (rework):
+    keine
+  Kosten je offenem Ticket:
+    EX-1 · 1.50 USD
+    EX-2 · Kosten unbekannt (bekannt: 0.00 USD, Läufe ohne Angabe: 1)
+    EX-3 · 2.00 USD
+    EX-5 · 3.10 USD
+  Letzte Aktion mit Fehler:
+    2026-12-11 17:00:00 · label EX-9 · Linear: keine Rechte
+```
+
+- `Laufend` (running): the current dispatcher terminal of a ticket, spec or project role that is working, with the time since it started and the cost of its ticket. Only the youngest terminal per ticket and role counts, as in the tick; finished terminals (`done`, `idle`) are not listed, the next tick takes them up.
+- `Hängt` (stuck): a terminal that waits for a permission (the dispatcher never answers one), or whose agent is gone without a report (the next tick restarts it once, then hands it to a human). A gone agent of a closed ticket is not listed.
+- `Beim Menschen` and `Nachbesserung`: every open ticket with `slickfab:needs-human` or `slickfab:rework`, with its Linear status and cost.
+- `Kosten je offenem Ticket`: every open ticket with a booked cost; the costs of running roles are read live and added, but not booked. A missing cost is shown as `Kosten unbekannt`, never as 0. A ticket without any booking says `noch keine Kosten gebucht`.
+- `Letzte Aktion mit Fehler`: the newest `gescheitert:` line of this project in the last 1 MiB of `dispatch.log`. After a log rotation, older failures are in the rotated file.
+
+Exit codes: 0 shown · 1 read error, nothing shown · 2 wrong call or configuration.
+
+## Running watch as a service
+
+`watch` is meant to run all the time. On macOS, launchd starts it at login and starts it again after a crash. Run it as a LaunchAgent of your own user, not as a system daemon: the dispatcher needs your Herdr session, `gh` sign-in and home folder.
+
+Before you load it, run `slickfab-dispatch tick --dry-run` and `slickfab-dispatch status` by hand once; both must work without errors.
+
+Save this as `~/Library/LaunchAgents/dev.slickfab.dispatch.plist` and replace `/Users/you` and the paths with your own (launchd does not expand `~`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.slickfab.dispatch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/you/code/slickfab/runtime/herdr/slickfab-dispatch</string>
+    <string>watch</string>
+    <string>--config</string>
+    <string>/Users/you/.config/slickfab/factory.json</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/you/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>/dev/null</string>
+  <key>StandardErrorPath</key>
+  <string>/dev/null</string>
+</dict>
+</plist>
+```
+
+- **PATH:** launchd starts with a minimal `PATH`. It must contain `hc`, `gh`, `git` and `claude`; check with `command -v hc gh git claude` in your shell.
+- **Start, stop, look:** `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.slickfab.dispatch.plist` starts it; `launchctl bootout gui/$(id -u)/dev.slickfab.dispatch` stops it; `launchctl print gui/$(id -u)/dev.slickfab.dispatch` shows whether it runs and its last exit code.
+- **Restart after a crash:** `KeepAlive` makes launchd start `watch` again whenever it ends, at most once per `ThrottleInterval` (60 seconds). A tick that fails does not end `watch`; it is logged and the next tick follows. If `watch` is killed in the middle of a tick, the system frees the lock file, and the next tick reads the state fresh; the costs are already booked before any action. To pause the autopilot, use `bootout`: killing the process only makes launchd start it again.
+- **Output:** what a tick writes to stdout and stderr is also in `dispatch.log`, so launchd's own output goes to `/dev/null`. A few messages do not reach the log: an error before the state folder is known (for example a broken factory configuration), the line `tick mit unerwartetem Fehler beendet`, the notes about `hc events`, and a crash of `watch` itself. If `dispatch.log` stops growing, run `slickfab-dispatch status` or `tick --dry-run` by hand, or run `watch` in a terminal: they print the error. Do not point launchd's output at a file: launchd keeps the file open, so newsyslog cannot rotate it.
+
+### Log rotation
+
+`dispatch.log` grows with every tick. The dispatcher opens it anew for every line, so the file can simply be renamed: the next line creates a new `dispatch.log`. macOS rotates it with `newsyslog`. Create `/etc/newsyslog.d/slickfab.conf` (with `sudo`), again with your own path and user:
+
+```
+# logfilename                                  [owner:group]  mode count size(KB) when flags
+/Users/you/.local/state/slickfab/dispatch.log  you:staff      644  7     10240    *    NJ
+```
+
+This keeps seven old files of at most 10 MB each, compressed with bzip2 (`J`). The flag `N` is required: without it, newsyslog sends a signal to the system log daemon after rotating. `sudo newsyslog -nv` shows what it would do. The bookkeeping (`bookkeeping.json`) is not a log: never rotate or delete it, it holds the booked costs.
+
 ## Check commands
 
 The baseline of a new worktree and the post-merge check of the main branch both run through `runtime/herdr/slickfab-worktree`. It takes the check commands `CHECK_TYPECHECK` and `CHECK_TEST` from the repo's `.slickrails/config.sh` (see `docs/project-config.md`). A red post-merge check makes the dispatcher start a debugger. If a post-merge check ends without a result, the next tick runs it again.
@@ -101,7 +193,7 @@ A tick reads at most 2000 Linear issues per project; with more, it stops with a 
 Everything the dispatcher keeps lives in `state_dir`, never in a repo:
 
 - `dispatch.lock`: only one tick at a time.
-- `dispatch.log`: every plan and every action.
+- `dispatch.log`: every plan and every action (rotation: "Log rotation" above).
 - `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
 
 Linear stays the single source of truth for plan and ticket state; the bookkeeping only remembers what Linear cannot hold.

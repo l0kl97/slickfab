@@ -284,6 +284,18 @@ class ImplementFinishesTest(unittest.TestCase):
         self.assertIn("A mandatory review before the pull request (such as `/security-review`) is an "
                       "intermediate step: Afterwards you continue with commit, push and pull request.", suite)
 
+    def test_review_before_merge_counts_too(self):
+        # Beobachtet 08.12.: CLAUDE.md verlangt `/security-review` „vor dem Merge“, nicht vor dem PR.
+        suite = part(IMPLEMENT, "### 6. Whole suite")
+        self.assertIn("If the repo (for example `CLAUDE.md`) requires a review before the pull request "
+                      "or the merge, you do it now.", suite)
+
+    def test_stop_after_review_only_with_status(self):
+        # Beobachtet 08.12.: Zwei Umsetzer hielten nach dem Bericht von `/security-review` an, ohne PR.
+        suite = part(IMPLEMENT, "### 6. Whole suite")
+        self.assertIn("Its report does not end the step: You stop after it only with "
+                      "`SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason above it.", suite)
+
     def test_hooks_only_bypassed_with_documented_approval(self):
         # Pre-Push-Review: „außer der Mensch sagt es“ ließ eine Chat-Zusage gelten.
         suite = part(IMPLEMENT, "### 6. Whole suite")

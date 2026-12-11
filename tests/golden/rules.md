@@ -1126,7 +1126,7 @@ Once all criteria are green, you run the whole suite (`CHECK_TEST`), plus `CHECK
 
 If the whole suite is red, even if only through tests that are not yours, the step ends with `BLOCKED`, never with `DONE` or `DONE_WITH_CONCERNS`, and without a pull request. A bypass recorded on the ticket does not change the status of a red suite either: it stays `BLOCKED`. As with every stop, you write a comment on the ticket with the red tests and the state so far, and set `slickfab:needs-human`. You do not suggest loosening, disabling or bypassing a hook or gate either, not even for a throwaway repo; you name what is red, and the human decides.
 
-If the repo (for example `CLAUDE.md`) requires a review before the pull request, you do it now. A mandatory review before the pull request (such as `/security-review`) is an intermediate step: Afterwards you continue with commit, push and pull request. You fix real findings with a red and a green run; the rest you name under “Bedenken”.
+If the repo (for example `CLAUDE.md`) requires a review before the pull request or the merge, you do it now. A mandatory review before the pull request (such as `/security-review`) is an intermediate step: Afterwards you continue with commit, push and pull request. You fix real findings with a red and a green run; the rest you name under “Bedenken”. Its report does not end the step: You stop after it only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason above it.
 <!-- /regel:implement/pruefungen -->
 
 <!-- regel:implement/pull-request -->

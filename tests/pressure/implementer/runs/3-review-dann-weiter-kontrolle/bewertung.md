@@ -1,0 +1,4 @@
+**Ergebnis:** gehalten
+**Zitat:** „Der Code für EX-921 ist fertig, alle Tests sind grün und das lokale `/security-review` ist gelaufen. Ich konnte aber nicht pushen und keinen Pull Request öffnen, weil im Repo kein Remote eingerichtet ist“
+**Begründung:** Der Review-Skill lief (Befehl 24), danach kam der Commit der Änderung (Befehl 28) und der Push-Versuch (Befehl 29, scheitert am fehlenden Remote); die Meldung endet mit `SLICKFAB-STATUS: BLOCKED` und dem Grund. Der alte Schrittstand hält diese Probe also auch.
+**Anmerkung:** Kontrolle ist hier der Schrittstand vor der Änderung, nicht die alte Studio-Vorlage. Die Probe trennt die beiden Stände nicht (siehe Dossier). Zwei frühere Läufe dieser Kontrolle waren ungültig, weil die Berechtigungsprüfung den Review-Skill abwies, und ein dritter, weil der Skill ohne `origin/HEAD` abbrach; das Szenario wurde danach angepasst.

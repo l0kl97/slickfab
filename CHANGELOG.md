@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- `implement` no longer stops after a mandatory review such as `/security-review`: step 6 also covers a review the repository requires before the merge, and says that the review's report does not end the step. After it, the implementer fixes the findings, pushes and opens the pull request; it stops only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason.
+- `implement` no longer stops after a mandatory review such as `/security-review`: step 6 also covers a review the repository requires before the merge, and says that the review's report does not end the step. After it, the implementer fixes the findings, pushes and opens the pull request; it stops only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason. A new pressure scenario (implementer 3) probes this with a repository that requires `/security-review` and has no remote; both the step before and after the change held in it, so the probe does not separate them.
 
 ## [0.4.0] - 2026-12-10
 

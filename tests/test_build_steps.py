@@ -281,7 +281,7 @@ class ImplementFinishesTest(unittest.TestCase):
 
     def test_mandatory_review_is_intermediate(self):
         suite = part(IMPLEMENT, "### 6. Whole suite")
-        self.assertIn("A mandatory review before the pull request (such as `/security-review`) is an "
+        self.assertIn("A mandatory review (before the pull request or the merge, such as `/security-review`) is an "
                       "intermediate step: Afterwards you continue with commit, push and pull request.", suite)
 
     def test_review_before_merge_counts_too(self):

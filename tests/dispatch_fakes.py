@@ -180,7 +180,7 @@ if cmd == "api graphql":
 elif args[0] == "api" and args[1] in st.get("rest", {}):
     print(json.dumps(st["rest"][args[1]]))
 elif cmd == "pr view":
-    print(json.dumps({"headRefOid": st["heads"][args[2]]}))
+    print(json.dumps(dict({"headRefOid": st["heads"][args[2]]}, **st.get("views", {}).get(args[2], {}))))
 elif cmd == "pr merge":
     pass
 else:

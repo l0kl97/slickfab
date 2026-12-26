@@ -1263,14 +1263,34 @@ def watch(opts):
     events = None
     try:
         while True:
+            _log_to_state_dir(log, opts["config"])
             try:
                 tick(opts["config"], opts["dry"])
             except Exception as e:  # ein kaputter tick beendet nie den ganzen Autopiloten
                 log("tick mit unerwartetem Fehler beendet: %s: %s" % (type(e).__name__, e))
             events = _wait(events, opts["interval"], log)
+    except Exception as e:   # SystemExit (SIGTERM) und Strg-C sind kein Absturz
+        log("watch abgestürzt: %s: %s" % (type(e).__name__, e))
+        raise
     finally:
         if events is not None:
             _kill(events)
+
+
+def _log_to_state_dir(log, config_path):
+    """watch schreibt eigene Meldungen in dieselbe dispatch.log wie die ticks: Als Dienst geht stderr
+    nach /dev/null. Je Durchlauf neu gelesen; ohne lesbare Konfiguration bleibt nur stderr."""
+    try:
+        cfg = load_config(config_path)
+        os.makedirs(cfg["state_dir"], exist_ok=True)
+    except (ConfigError, OSError):
+        log.path, log.secrets = None, []
+        return
+    log.path = os.path.join(cfg["state_dir"], "dispatch.log")
+    try:
+        log.secrets = [read_key(cfg)]
+    except ConfigError:
+        log.secrets = []   # ohne lesbaren Schlüssel kann auch keiner in einer Meldung stehen
 
 
 def _wait(events, interval, log):

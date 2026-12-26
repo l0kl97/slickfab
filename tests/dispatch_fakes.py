@@ -259,8 +259,9 @@ class Linear:
     def __init__(self, test):
         self.issues = {}          # Linear-Projektname -> Liste von Issues
         self.page = 100           # Seitengröße für Issues und Kommentare
-        self.mode = "ok"          # ok | 500 | garbage | errors | slow | echo_key(_200) | redirect | bad_comment_page | fail_writes
+        self.mode = "ok"          # ok | 500 | garbage | errors | slow | echo_key(_200) | echo_at | redirect | bad_comment_page | fail_writes
         self.requests = []
+        self.echo_message = ""    # echo_at: Fehlermeldung, {auth} steht für den gespiegelten Schlüssel
         self.label_nodes = None   # eigene Bahn-Labels für die Label-Suche, sonst lane:fast/lane:mech ohne Gruppe
         outer = self
 
@@ -311,6 +312,8 @@ class Linear:
             return 401, {"errors": [{"message": "Schlüssel %s ungültig" % auth}]}
         if self.mode == "echo_key_200":
             return 200, {"errors": [{"message": "Schlüssel %s ungültig" % auth}]}
+        if self.mode == "echo_at":
+            return 200, {"errors": [{"message": self.echo_message.replace("{auth}", auth)}]}
         if self.mode == "slow":
             time.sleep(3)
         if self.mode == "redirect" and path != "/elsewhere":

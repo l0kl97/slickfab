@@ -103,15 +103,24 @@ class NotStarted(ActionError):
     """slickfab-run hat sicher kein Terminal gestartet (eigener Fehlercode): Aufräumen ist erlaubt."""
 
 
+_SECRETS = set()  # jeder Linear-Schlüssel, den read_key() gelesen hat
+
+
+def mask(text):
+    """Vor jedem Kürzen von fremdem Text: Ein angeschnittener Schlüssel findet keine Maskierung mehr."""
+    for s in _SECRETS:
+        text = text.replace(s, "***")
+    return text
+
+
 class Log:
     """Protokoll in <state_dir>/dispatch.log und auf stderr. Der Linear-Schlüssel wird nie geschrieben."""
 
     def __init__(self, path=None, dry=False):
-        self.path, self.dry, self.secrets = path, dry, []
+        self.path, self.dry = path, dry
 
     def __call__(self, msg):
-        for s in self.secrets:
-            msg = msg.replace(s, "***")
+        msg = mask(msg)
         line = "%s %s%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), "[dry] " if self.dry else "", msg)
         print("slickfab-dispatch: " + line, file=sys.stderr, flush=True)
         if self.path:
@@ -206,6 +215,7 @@ def read_key(cfg):
     # vollem Kopfwert (also dem Schlüssel) in einer Fehlermeldung.
     if not re.match(r"^[\x21-\x7e]+$", key):
         raise ConfigError("Linear-Schlüssel ungültig (mehr als eine Zeile oder Sonderzeichen): %s" % path)
+    _SECRETS.add(key)
     return key
 
 
@@ -244,7 +254,7 @@ def _kill(proc):
 def call_ok(cmd, timeout, what, cwd=None):
     code, out, err = call(cmd, timeout, what, cwd)
     if code != 0:
-        raise ActionError("%s endete mit %d: %s" % (what, code, (err or out).strip()[-300:] or "(keine Meldung)"))
+        raise ActionError("%s endete mit %d: %s" % (what, code, mask((err or out).strip())[-300:] or "(keine Meldung)"))
     return out
 
 
@@ -286,7 +296,7 @@ def linear(cfg, query, variables, err=ReadError):
         raise err("Linear-Antwort unlesbar (kein JSON)")
     if not isinstance(data, dict) or data.get("errors") or not isinstance(data.get("data"), dict):
         msg = ((data.get("errors") or [{}])[0].get("message") if isinstance(data, dict) else None) or "?"
-        raise err("Linear meldet Fehler: %s" % str(msg)[:200])
+        raise err("Linear meldet Fehler: %s" % mask(str(msg))[:200])
     return data["data"]
 
 
@@ -568,7 +578,7 @@ def read_state(cfg, book, notes=None):
             for i in issues:
                 # Berichte zählen nur vom Dispatch-User: Unter ihm schreiben die Rollen in Linear. Ein
                 # Marker-Kommentar von jemand anderem könnte sonst Verdict und Merge steuern.
-                own = [c for c in i["comments"]["nodes"] if isinstance(c.get("body"), str)
+                own = [dict(c, body=mask(c["body"])) for c in i["comments"]["nodes"] if isinstance(c.get("body"), str)
                        and (c.get("user") or {}).get("email") == cfg["assignee"]]
                 state["tickets"].append(dict(_ticket(i, name, prs, own),
                                              costs=dict(costs.get(i["identifier"], {}))))
@@ -678,7 +688,7 @@ def worktree_add(ctx, p, name, ticket, extra=()):
                 % (ticket, why.group(1).strip(), name))
         code, out, err = worktree(ctx, p, "add", name, "--no-compare", *extra)
     if code != 0:
-        raise ActionError("slickfab-worktree add %s endete mit %d: %s" % (name, code, err.strip()[-300:]))
+        raise ActionError("slickfab-worktree add %s endete mit %d: %s" % (name, code, mask(err.strip())[-300:]))
     path = last_line(out)
     if not os.path.isdir(path):
         raise ActionError("slickfab-worktree add %s: kein Pfad in der Ausgabe" % name)
@@ -698,7 +708,7 @@ def worktree_rm(ctx, p, name):
         return True
     code, _, err = worktree(ctx, p, "rm", name, timeout=CALL_TIMEOUT * 4)
     if code != 0:
-        ctx.log("Worktree %s nicht entfernt: %s" % (name, err.strip()[-200:]))
+        ctx.log("Worktree %s nicht entfernt: %s" % (name, mask(err.strip())[-200:]))
     return code == 0
 
 
@@ -723,7 +733,7 @@ def start_role(ctx, p, role, ident, folder, task, issue, model=None, effort=None
     env = dict(os.environ, SLICKFAB_HC_TIMEOUT=str(ctx.cfg["timeout"]))
     code, out, err = call(cmd, ctx.cfg["timeout"] * 2 + 10, "slickfab-run %s" % role, env=env)
     if code != 0:
-        e = NotStarted("slickfab-run %s endete mit %d: %s" % (role, code, err.strip()[-300:] or "(keine Meldung)"))
+        e = NotStarted("slickfab-run %s endete mit %d: %s" % (role, code, mask(err.strip())[-300:] or "(keine Meldung)"))
         e.name, e.folder = name, folder
         raise e
     # Warnung oder Hinweis zum installierten Plugin: Bei Erfolg liest sonst niemand stderr.
@@ -924,13 +934,13 @@ def lane_note(ctx, p, a):
         code, out, err = call([sys.executable, LANE, str(int(a["pr"])), "--labels", ",".join(labels),
                                "--timeout", str(timeout)], timeout * 2 + LANE_GRACE, "slickfab-lane",
                               cwd=os.path.expanduser(p["repo"]), env=dict(os.environ, GH_REPO=p["github"]))
-        line = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", out).strip()
+        line = mask(re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", out).strip())
         if len(line) > LANE_LINE_MAX:
             line = line[:LANE_LINE_MAX - len(" [gekürzt]")] + " [gekürzt]"
         measured = ((code == 0 and line.startswith("passt (")) or
                     (code == 1 and line.startswith("passt nicht") and not LANE_UNMEASURED_RE.search(line)))
         reason = None if measured else (line if code == 1 and line.startswith("passt nicht") else
-                                        "slickfab-lane endete mit %d: %s" % (code, last_line(err)[-300:]
+                                        "slickfab-lane endete mit %d: %s" % (code, mask(last_line(err))[-300:]
                                                                              or "(keine Meldung)"))
     except ActionError as e:
         reason = str(e)
@@ -949,7 +959,7 @@ def do_start_reviewer(ctx, a):
         raise ActionError("alter Review-Worktree %s lässt sich nicht entfernen" % name)
     code, out, err = worktree(ctx, p, "review", str(number), timeout=CALL_TIMEOUT * 4)
     if code != 0:
-        raise ActionError("slickfab-worktree review %d endete mit %d: %s" % (number, code, err.strip()[-300:]))
+        raise ActionError("slickfab-worktree review %d endete mit %d: %s" % (number, code, mask(err.strip())[-300:]))
     folder = last_line(out)
     if os.path.basename(folder) != name:
         raise ActionError("Review-Worktree von PR %d ist %s, erwartet ein Ordner %s; der Reviewer startet nur dort"
@@ -1090,7 +1100,7 @@ def do_post_merge_check(ctx, a):
         code, out, err = worktree(ctx, p, "add", name, "--no-compare")
     if code != 0 and "Baseline rot" not in err:
         raise ActionError("Post-Merge-Prüfung ohne Ergebnis: slickfab-worktree add %s endete mit %d: %s"
-                          % (name, code, err.strip()[-300:]))
+                          % (name, code, mask(err.strip())[-300:]))
     checked, result = sha, "red"   # rot: add hat den Worktree schon selbst entfernt
     if code == 0:
         path, result = last_line(out), "green"
@@ -1100,7 +1110,7 @@ def do_post_merge_check(ctx, a):
         # Eigener Prüf-Worktree, in dem kein Agent arbeitet: --force darf Testreste verwerfen.
         rc, _, rm_err = worktree(ctx, p, "rm", name, "--force", timeout=CALL_TIMEOUT * 4)
         if rc != 0:
-            ctx.log("Prüf-Worktree %s nicht entfernt: %s" % (name, rm_err.strip()[-200:]))
+            ctx.log("Prüf-Worktree %s nicht entfernt: %s" % (name, mask(rm_err.strip())[-200:]))
     ctx.log("Post-Merge-Prüfung %s @ %s: %s" % (project, checked, "grün" if result == "green" else "rot"))
     ctx.save_book(project, checked_sha=sha, check={"sha": checked, "result": result})
 
@@ -1237,7 +1247,6 @@ def tick(config_path, dry):
         os.makedirs(cfg["state_dir"], exist_ok=True)
         log.path = os.path.join(cfg["state_dir"], "dispatch.log")
         cfg["_key"] = read_key(cfg)
-        log.secrets.append(cfg["_key"])
     except ConfigError as e:
         log(str(e) + "; nichts getan")
         return 2
@@ -1339,13 +1348,13 @@ def _log_to_state_dir(log, config_path):
         cfg = load_config(config_path)
         os.makedirs(cfg["state_dir"], exist_ok=True)
     except (ConfigError, OSError):
-        log.path, log.secrets = None, []
+        log.path = None
         return
     log.path = os.path.join(cfg["state_dir"], "dispatch.log")
     try:
-        log.secrets = [read_key(cfg)]
+        read_key(cfg)   # merkt den Schlüssel für mask() vor
     except ConfigError:
-        log.secrets = []   # ohne lesbaren Schlüssel kann auch keiner in einer Meldung stehen
+        pass   # ohne lesbaren Schlüssel kann auch keiner in einer Meldung stehen
 
 
 def _wait(events, interval, log):
@@ -1398,7 +1407,6 @@ def status(config_path):
     try:
         cfg = load_config(config_path)
         cfg["_key"] = read_key(cfg)
-        log.secrets.append(cfg["_key"])
     except ConfigError as e:
         log(str(e) + "; nichts angezeigt")
         return 2

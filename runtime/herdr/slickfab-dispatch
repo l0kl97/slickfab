@@ -117,11 +117,10 @@ class Log:
     """Protokoll in <state_dir>/dispatch.log und auf stderr. Der Linear-Schlüssel wird nie geschrieben."""
 
     def __init__(self, path=None, dry=False):
-        self.path, self.dry, self.secrets = path, dry, []
+        self.path, self.dry = path, dry
 
     def __call__(self, msg):
-        for s in self.secrets:
-            msg = msg.replace(s, "***")
+        msg = mask(msg)
         line = "%s %s%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), "[dry] " if self.dry else "", msg)
         print("slickfab-dispatch: " + line, file=sys.stderr, flush=True)
         if self.path:
@@ -1248,7 +1247,6 @@ def tick(config_path, dry):
         os.makedirs(cfg["state_dir"], exist_ok=True)
         log.path = os.path.join(cfg["state_dir"], "dispatch.log")
         cfg["_key"] = read_key(cfg)
-        log.secrets.append(cfg["_key"])
     except ConfigError as e:
         log(str(e) + "; nichts getan")
         return 2
@@ -1350,13 +1348,13 @@ def _log_to_state_dir(log, config_path):
         cfg = load_config(config_path)
         os.makedirs(cfg["state_dir"], exist_ok=True)
     except (ConfigError, OSError):
-        log.path, log.secrets = None, []
+        log.path = None
         return
     log.path = os.path.join(cfg["state_dir"], "dispatch.log")
     try:
-        log.secrets = [read_key(cfg)]
+        read_key(cfg)   # merkt den Schlüssel für mask() vor
     except ConfigError:
-        log.secrets = []   # ohne lesbaren Schlüssel kann auch keiner in einer Meldung stehen
+        pass   # ohne lesbaren Schlüssel kann auch keiner in einer Meldung stehen
 
 
 def _wait(events, interval, log):
@@ -1409,7 +1407,6 @@ def status(config_path):
     try:
         cfg = load_config(config_path)
         cfg["_key"] = read_key(cfg)
-        log.secrets.append(cfg["_key"])
     except ConfigError as e:
         log(str(e) + "; nichts angezeigt")
         return 2

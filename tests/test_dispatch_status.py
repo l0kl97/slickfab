@@ -331,9 +331,12 @@ class LastFailure(unittest.TestCase):
     def test_cut_first_line_of_the_tail_is_dropped(self):
         # Der Rest einer angeschnittenen Zeile sieht selbst wie eine Fehlerzeile aus (zitiert im Text).
         # Schnitt genau vor dem Zitat und ein Zeichen dahinter: Beides ist keine Zeile des Logs.
+        # Dritter Fall: eine echte Fehlerzeile, die ein Byte vor dem Fenster beginnt, ist auch angeschnitten.
         line = failed("2026-12-11 01:00:00", "label", "zitiert", ticket="EX-1")
         for name, raw in (("davor", self.window("2026-12-11 02:00:00 Text: ", line)),
-                          ("dahinter", self.window("2026-12-11 02:00:00 Text: " + line[0], line[1:]))):
+                          ("dahinter", self.window("2026-12-11 02:00:00 Text: " + line[0], line[1:])),
+                          ("ein Byte vor dem Fenster",
+                           self.window("2026-12-11 00:59:00 tick fertig\n" + line[0], line[1:]))):
             with self.subTest(cut=name):
                 self.assertEqual(self.last(raw=raw), ["keine"])
 
@@ -345,6 +348,12 @@ class LastFailure(unittest.TestCase):
                 raw = self.window(before, line)
                 self.assertEqual(len(raw), 1024 * 1024 + len(before))
                 self.assertEqual(self.last(raw=raw), want)
+
+    def test_last_line_without_newline_in_a_long_log_stays_whole(self):
+        filler = "2026-12-11 02:00:00 " + "x" * (1024 * 1024) + "\n"
+        line = failed("2026-12-11 03:00:00", "label", "voller Grund", ticket="EX-1")
+        self.assertEqual(self.last(raw=(filler + line).encode()),
+                         ["2026-12-11 03:00:00 · label EX-1 · voller Grund"])
 
     def test_broken_bytes_do_not_break_the_screen(self):
         raw = b"\xff\xfe kaputt\n" + (failed("2026-12-11 03:00:00", "label", "ok", ticket="EX-2") + "\n").encode()

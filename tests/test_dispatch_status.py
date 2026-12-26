@@ -224,6 +224,22 @@ class Terminals(unittest.TestCase):
         running, _ = self.one(t)
         self.assertEqual(running, ["alpha · retro · t3 · seit 3 min"])
 
+    def test_verify_role_on_a_spec_is_shown(self):
+        # Eine Spec ist kein Ticket der Liste: Ihre Rolle erscheint trotzdem, ohne Kosten
+        spec = [issue("EX-1", "Done", "completed", parent="EX-200")]
+        running, hanging = self.one(started(term("t4", "EX-200", role="verify", status="working", seq=B + 1),
+                                            7 * MIN + 20000), issues=spec)
+        self.assertEqual((running, hanging), (["EX-200 · verify · t4 · seit 7 min"], ["keine"]))
+        running, hanging = self.one(term("t4", "EX-200", role="verify", seq=B + 1, live=False), issues=spec)
+        self.assertEqual((running, hanging), (["keine"], ["EX-200 · verify · t4 · Agent-Prozess weg, kein Bericht"]))
+
+    def test_dead_project_roles_are_hanging(self):
+        for role in ("retro", "debug"):
+            with self.subTest(role=role):
+                running, hanging = self.one(term("t3", "alpha", role=role, seq=B + 1, live=False))
+                self.assertEqual(running, ["keine"])
+                self.assertEqual(hanging, ["alpha · %s · t3 · Agent-Prozess weg, kein Bericht" % role])
+
     def test_terminal_of_another_project_is_not_shown(self):
         t = started(term("t3", "EX-99", status="working", seq=B + 1), MIN)
         running, _ = self.one(t)
@@ -306,13 +322,29 @@ class LastFailure(unittest.TestCase):
         tail = failed("2026-12-11 03:00:00", "label", "neu", ticket="EX-2") + "\n"
         self.assertEqual(self.last(raw=(head + filler + tail).encode()), ["2026-12-11 03:00:00 · label EX-2 · neu"])
 
+    def window(self, before, text):
+        """Log, dessen letztes MiB genau mit `text` beginnt; `before` steht direkt davor."""
+        rest = (text + "\n").encode()
+        size = 1024 * 1024
+        return before.encode() + rest + b"x" * (size - len(rest) - 1) + b"\n"
+
     def test_cut_first_line_of_the_tail_is_dropped(self):
-        line = failed("2026-12-11 01:00:00", "label", "abgeschnitten", ticket="EX-1")
-        filler = ("2026-12-11 02:00:00 " + "x" * 200 + "\n") * 5000
-        # Die Fehlerzeile beginnt knapp vor dem Fenster: ihr Rest darf nicht als Zeile gelesen werden
-        pad = "y" * (1024 * 1024 - len(filler.encode()) - 10)
-        raw = (line + pad + "\n" + filler).encode()
-        self.assertEqual(self.last(raw=raw), ["keine"])
+        # Der Rest einer angeschnittenen Zeile sieht selbst wie eine Fehlerzeile aus (zitiert im Text).
+        # Schnitt genau vor dem Zitat und ein Zeichen dahinter: Beides ist keine Zeile des Logs.
+        line = failed("2026-12-11 01:00:00", "label", "zitiert", ticket="EX-1")
+        for name, raw in (("davor", self.window("2026-12-11 02:00:00 Text: ", line)),
+                          ("dahinter", self.window("2026-12-11 02:00:00 Text: " + line[0], line[1:]))):
+            with self.subTest(cut=name):
+                self.assertEqual(self.last(raw=raw), ["keine"])
+
+    def test_whole_first_line_of_the_tail_is_kept(self):
+        line = failed("2026-12-11 01:00:00", "label", "am Fensteranfang", ticket="EX-1")
+        want = ["2026-12-11 01:00:00 · label EX-1 · am Fensteranfang"]
+        for name, before in (("genau 1 MiB", ""), ("Zeilenende davor", "2026-12-11 00:59:00 tick fertig\n")):
+            with self.subTest(case=name):
+                raw = self.window(before, line)
+                self.assertEqual(len(raw), 1024 * 1024 + len(before))
+                self.assertEqual(self.last(raw=raw), want)
 
     def test_broken_bytes_do_not_break_the_screen(self):
         raw = b"\xff\xfe kaputt\n" + (failed("2026-12-11 03:00:00", "label", "ok", ticket="EX-2") + "\n").encode()
@@ -383,11 +415,16 @@ class Errors(unittest.TestCase):
 
     def test_key_never_appears(self):
         from dispatch_fakes import KEY
-        e = busy_env(self)
-        e.linear.mode = "echo_key"
-        r = e.run("status")
-        self.assertEqual(r.returncode, 1)
-        self.assertNotIn(KEY, r.stderr + r.stdout)
+        for mode in ("echo_key", "echo_key_200"):
+            with self.subTest(mode=mode):
+                e = busy_env(self)
+                e.linear.mode = mode
+                r = e.run("status")
+                self.assertEqual(r.returncode, 1)
+                self.assertEqual(e.linear.requests[0]["auth"], KEY)
+                self.assertNotIn(KEY, r.stderr + r.stdout)
+        # Die 200-Antwort mit errors landet im Fehlertext: Nur die Maskierung verdeckt den Schlüssel
+        self.assertIn("Schlüssel *** ungültig", r.stderr)
 
     def test_tick_options_are_refused(self):
         e = plain_env(self)

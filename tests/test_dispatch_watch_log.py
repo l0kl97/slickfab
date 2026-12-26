@@ -92,6 +92,24 @@ class WatchLog(unittest.TestCase):
         self.assertEqual(err.count(UNEXPECTED), 3)
         self.assertEqual(e.log(), "")
 
+    def test_config_that_breaks_while_running_resets_the_log_path_until_it_is_readable_again(self):
+        e = Env(self)
+        ticks = []
+
+        def tick(*a):   # Durchlauf 1 lesbar, 2 kaputt, 3 wieder lesbar
+            ticks.append(1)
+            if len(ticks) == 2:
+                e.write_state()
+            else:
+                with open(e.config_path, "w", encoding="utf-8") as f:
+                    f.write("{kaputt")
+            raise RuntimeError("Durchlauf %d" % len(ticks))
+        err, raised = self.watch(e, tick, stop_after(2))
+        self.assertIsInstance(raised, SystemExit)
+        line = "tick mit unerwartetem Fehler beendet: RuntimeError: Durchlauf %d"
+        self.assertEqual([line % n in err for n in (1, 2, 3)], [True, True, True])
+        self.assertEqual([line % n in e.log() for n in (1, 2, 3)], [True, False, True])
+
     def test_unreadable_key_still_logs(self):
         e = Env(self)
         os.remove(e.key_file)

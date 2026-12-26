@@ -1363,12 +1363,13 @@ def read_log_tail(cfg):
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
             size = f.tell()
-            f.seek(max(0, size - LOG_TAIL_BYTES))
-            raw = f.read(LOG_TAIL_BYTES)
+            f.seek(max(0, size - LOG_TAIL_BYTES - 1))   # ein Byte mehr: endet davor eine Zeile?
+            raw = f.read(LOG_TAIL_BYTES + 1)
     except OSError:
         return []
     lines = raw.decode("utf-8", "replace").splitlines()
-    return lines[1:] if size > LOG_TAIL_BYTES else lines   # erste Zeile ist angeschnitten
+    # Vorn steht dann der Rest einer angeschnittenen Zeile oder, war das Byte ein Zeilenende, nichts
+    return lines[1:] if size > LOG_TAIL_BYTES else lines
 
 
 def last_failure(lines, project):
@@ -1414,7 +1415,9 @@ def render_status(state, raw_terms, log_lines, now):
         tickets = {t["id"]: t for t in state["tickets"] if t["project"] == name}
         open_ = sorted((t for t in tickets.values() if t["status"] not in CLOSED_STATUSES), key=lambda t: _num(t["id"]))
         mine = set(tickets) | {s for s, sp in state["specs"].items() if sp.get("project") == name} | {name}
-        current = {}   # jüngstes eigenes Terminal je (Issue, Rolle): der aktuelle Schritt, wie in decide()
+        # Jüngstes eigenes Terminal je (Issue, Rolle). decide() nimmt je Ticket das jüngste über alle Rollen;
+        # hier bleibt jede Rolle sichtbar, auch ein toter Umsetzer neben einem jüngeren Reviewer.
+        current = {}
         for x in state["terminals"]:
             issue, role = x["labels"].get("studio.issue"), x["labels"].get("studio.role")
             if x["labels"].get("slickfab.dispatch") == "1" and issue in mine:

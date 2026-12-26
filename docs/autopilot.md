@@ -114,7 +114,7 @@ Projekt example
     2026-12-11 17:00:00 · label EX-9 · Linear: keine Rechte
 ```
 
-- `Laufend` (running): the current dispatcher terminal of a ticket, spec or project role that is working, with the time since it started and the cost of its ticket. Only the youngest terminal per ticket and role counts, as in the tick; finished terminals (`done`, `idle`) are not listed, the next tick takes them up.
+- `Laufend` (running): the current dispatcher terminal of a ticket, spec or project role that is working, with the time since it started and the cost of its ticket. Only the youngest terminal per ticket and role counts. The tick looks at the youngest terminal of a ticket across all roles, so `status` can also show an older role of the same ticket, for example a gone implementer next to a younger reviewer; finished terminals (`done`, `idle`) are not listed, the next tick takes them up.
 - `Hängt` (stuck): a terminal that waits for a permission (the dispatcher never answers one), or whose agent is gone without a report (the next tick restarts it once, then hands it to a human). A gone agent of a closed ticket is not listed.
 - `Beim Menschen` and `Nachbesserung`: every open ticket with `slickfab:needs-human` or `slickfab:rework`, with its Linear status and cost.
 - `Kosten je offenem Ticket`: every open ticket with a booked cost; the costs of running roles are read live and added, but not booked. A missing cost is shown as `Kosten unbekannt`, never as 0. A ticket without any booking says `noch keine Kosten gebucht`.

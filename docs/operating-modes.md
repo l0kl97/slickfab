@@ -77,6 +77,8 @@ Both Bash guards start through a shared launcher. Outside their roles they do no
 What exists:
 
 - `runtime/herdr/slickfab-dispatch tick|watch [--dry-run]`: reads Linear, Herdr and GitHub, asks `decide()` and carries out the actions; `--dry-run` only shows the plans.
+- `runtime/herdr/slickfab-dispatch status`: one screen per enabled project with running and stuck roles, tickets with `slickfab:needs-human` or `slickfab:rework`, the cost per open ticket and the last failed action. It only reads.
+- Running `watch` all the time as a launchd service, with restart after a crash and log rotation: `docs/autopilot.md`, section "Running watch as a service".
 - `runtime/herdr/slickfab_dispatch.py`: the decision logic `decide()`.
 - `runtime/herdr/slickfab-worktree add|review|rm`: ready-to-start worktrees with a baseline check.
 - `runtime/herdr/slickfab-run`: starts a role as a Herdr session. `runtime/herdr/gen-templates` generates the Herdr templates from `agents/`.

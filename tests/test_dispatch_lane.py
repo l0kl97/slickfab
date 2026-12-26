@@ -97,6 +97,23 @@ class Case(unittest.TestCase):
             return f.read().splitlines()
 
 
+def run_restart(case, action):
+    """Führt den Neustart aus und gibt den Auftrag des Nachfolgers zurück."""
+    cli = case.cli
+    case.ctx.terms = {"t2": {"address": "t2", "cwd": case.folder, "argv": [],
+                             "labels": {"slickfab.dispatch": "1", "studio.issue": "EX-1"}}}
+    with case.env("ok"), mock.patch.object(cli, "start_role") as start:
+        cli.do_restart_agent(case.ctx, action)
+    case.assertEqual(start.call_count, 1)
+    return start.call_args[0][5]
+
+
+def restart_task(case, labels):
+    t = ticket("EX-1", status="In Review", labels=labels, pr=pr())
+    term = terminal("t2", "EX-1", role="reviewer", status="dead")
+    return run_restart(case, action_of("restart_agent", t, term))
+
+
 class Measured(Case):
     def test_fits_line_is_appended_verbatim(self):
         task = self.start(review_start(["S", "lane:fast"]))
@@ -121,6 +138,11 @@ class Measured(Case):
         with mock.patch.object(self.cli, "LANE", path):
             task = self.start(review_start(["S", "lane:fast"]))
         self.assertTrue(task.endswith(" Bahn-Messung: passt (o/a %s)" % os.path.realpath(self.repo)), task)
+
+    def test_tilde_in_the_configured_checkout_is_expanded(self):
+        self.ctx.project.return_value = {"github": "o/a", "repo": "~/main"}
+        task = self.start(review_start(["S", "lane:fast"]))
+        self.assertIn(" Bahn-Messung: passt (lane:fast): ", task)
 
     def test_control_characters_in_a_file_name_stay_on_the_line(self):
         # Dateinamen schreibt der Umsetzer; sie dürfen keine eigene Zeile im Auftrag bekommen.
@@ -214,10 +236,101 @@ class Failed(Case):
         for body, reason in (
                 ("print('passt (lane:fast): 1 Datei')\nraise SystemExit(1)\n",
                  "slickfab-lane endete mit 1: (keine Meldung)"),
-                ("pass\n", "slickfab-lane endete mit 0: (keine Meldung)")):
+                ("pass\n", "slickfab-lane endete mit 0: (keine Meldung)"),
+                ("print('passt nicht (lane:fast): x')\nraise SystemExit(3)\n",
+                 "slickfab-lane endete mit 3: (keine Meldung)"),
+                ("raise SystemExit(1)\n", "slickfab-lane endete mit 1: (keine Meldung)")):
             with self.subTest(body=body), self.fake_script(body):
                 self.ctx.log.reset_mock()
                 self.missing(self.start(review_start(["S", "lane:fast"])), reason)
+
+
+class EveryLaneLabel(Case):
+    # Jedes Label lane:* wird gemessen, nicht nur lane:fast; auch eins, das die Tabelle nicht kennt.
+    LINES = (("lane:mech", "passt nicht: lane:mech ist noch nicht freigeschaltet (Schalter lane_mech)"),
+             ("lane:other", "passt nicht: kein Bahn-Label (lane:fast oder lane:mech)"))
+
+    def test_start_is_measured(self):
+        for label, line in self.LINES:
+            with self.subTest(label=label):
+                task = self.start(review_start(["S", label]))
+                self.assertTrue(task.endswith(" Bahn-Messung: " + line), task)
+
+    def test_restart_is_measured(self):
+        for label, line in self.LINES:
+            with self.subTest(label=label):
+                task = restart_task(self, ["S", label])
+                self.assertTrue(task.endswith(" Bahn-Messung: " + line), task)
+
+
+class TimeLimits(Case):
+    def test_limit_for_the_script_and_for_each_gh_call(self):
+        # Je gh-Aufruf die Factory-Zeitgrenze (aufgerundet, ganze Sekunden), das Skript das Doppelte plus 10 s.
+        for timeout, per_gh, limit in ((5, "5", 20), (0.5, "1", 12), (1.5, "2", 14)):
+            with self.subTest(timeout=timeout):
+                self.ctx.cfg["timeout"] = timeout
+                with mock.patch.object(self.cli, "call", return_value=(0, "passt (lane:fast): x\n", "")) as call:
+                    self.start(review_start(["S", "lane:fast"]))
+                cmd = call.call_args[0][0]
+                self.assertEqual(cmd[cmd.index("--timeout") + 1], per_gh)
+                self.assertEqual(call.call_args[0][1], limit)
+
+    def test_half_a_second_is_still_accepted_by_the_script(self):
+        # --timeout 0 lehnt das Skript ab; die Messung fehlte dann bei jedem Ticket.
+        self.ctx.cfg["timeout"] = 0.5
+        task = self.start(review_start(["S", "lane:fast"]))
+        self.assertIn(" Bahn-Messung: passt (lane:fast): ", task)
+
+
+class Boundaries(Case):
+    def script(self, out="", code=0, err=""):
+        path = os.path.join(self.tmp, "fake-lane.py")
+        with open(path, "w") as f:
+            f.write("import sys\nsys.stdout.buffer.write(%r)\nsys.stderr.write(%r)\nsys.exit(%d)\n"
+                    % (out.encode("utf-8"), err, code))
+        return mock.patch.object(self.cli, "LANE", path)
+
+    def measured(self, out):
+        # Unabhängig von der Locale der Maschine: die Ausgabe kommt direkt aus call().
+        with mock.patch.object(self.cli, "call", return_value=(0, out, "")):
+            return self.start(review_start(["S", "lane:fast"])).split(" Bahn-Messung: ", 1)[1]
+
+    def test_every_control_and_separator_range_becomes_one_space(self):
+        for char in ("\x00", "\x1f", "\x7f", "\x85", "\x9f", "\u2028", "\u2029", "\x01\x9f\u2028"):
+            with self.subTest(char=repr(char)):
+                self.assertEqual(self.measured("passt (a%sb)" % char), "passt (a b)")
+
+    def test_neighbours_of_the_control_ranges_are_kept(self):
+        line = "passt (a ~\xa0\u2027\u202ab)"
+        self.assertEqual(self.measured(line), line)
+
+    def test_line_of_exactly_the_maximum_is_not_cut(self):
+        line = "passt (" + "a" * 992 + ")"
+        self.assertEqual(len(line), 1000)
+        self.assertEqual(self.measured(line), line)
+
+    def test_line_one_over_the_maximum_is_cut(self):
+        line = "passt (" + "a" * 993 + ")"
+        self.assertEqual(self.measured(line), line[:990] + " [gekürzt]")
+
+    def test_long_error_keeps_its_last_300_characters(self):
+        with self.script(code=3, err="A" * 100 + "B" * 300 + "\n"):
+            task = self.start(review_start(["S", "lane:fast"]))
+        self.assertIn(" fehlt (slickfab-lane endete mit 3: %s). Nach" % ("B" * 300), task)
+
+
+class NoPrNumber(Case):
+    def test_restarted_lane_reviewer_without_pr_number_still_starts(self):
+        for pull in (None, {}):
+            with self.subTest(pr=pull):
+                t = ticket("EX-1", status="In Review", labels=["S", "lane:fast"], pr=pr())
+                term = terminal("t2", "EX-1", role="reviewer", status="dead")
+                s = state([t], [term])
+                actions = decide(s)
+                t["pr"] = pull
+                [action] = [a for a in self.cli.with_lane(actions, s) if a["action"] == "restart_agent"]
+                self.assertNotIn("Bahn", run_restart(self, action))
+                self.assertEqual(self.gh_calls(), [])
 
 
 class Unchanged(Case):
@@ -232,23 +345,12 @@ class Unchanged(Case):
 
 
 class Restart(Case):
-    def restart_task(self, labels):
-        t = ticket("EX-1", status="In Review", labels=labels, pr=pr())
-        term = terminal("t2", "EX-1", role="reviewer", status="dead")
-        action = action_of("restart_agent", t, term)
-        cli = self.cli
-        self.ctx.terms = {"t2": {"address": "t2", "cwd": self.folder, "argv": [],
-                                 "labels": {"slickfab.dispatch": "1", "studio.issue": "EX-1"}}}
-        with self.env("ok"), mock.patch.object(cli, "start_role") as start:
-            cli.do_restart_agent(self.ctx, action)
-        return start.call_args[0][5]
-
     def test_restarted_lane_reviewer_gets_a_fresh_measurement(self):
-        self.assertTrue(self.restart_task(["S", "lane:fast"]).endswith(
+        self.assertTrue(restart_task(self, ["S", "lane:fast"]).endswith(
             " Bahn-Messung: passt (lane:fast): 1 Datei, 12 Zeilen, keine sensiblen Pfade"))
 
     def test_restarted_reviewer_without_lane_is_unchanged(self):
-        self.assertNotIn("Bahn", self.restart_task(["S"]))
+        self.assertNotIn("Bahn", restart_task(self, ["S"]))
         self.assertEqual(self.gh_calls(), [])
 
 

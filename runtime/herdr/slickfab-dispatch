@@ -28,7 +28,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from slickfab_dispatch import decide, is_report, parse_marker  # noqa: E402
+from slickfab_dispatch import SIZES, cost_text, decide, is_report, is_usd, parse_marker  # noqa: E402
 
 RUN = os.path.join(HERE, "slickfab-run")
 WORKTREE = os.path.join(HERE, "slickfab-worktree")
@@ -40,6 +40,11 @@ WORKTREE_TIMEOUT = 3600    # add läuft mit Installation und Baseline
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")   # wie Issue-ID in slickfab-run
 GITHUB_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")   # GitHub-Login
+# Kosten je Rollen-Terminal: Statuszeilen-Datei (dieselbe wie context-guard), Feld cost.total_cost_usd,
+# laufende Summe der Claude-Session. Nur Terminal-Adressen werden zu Dateinamen.
+TERMINAL_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+MAX_STATUS_BYTES = 256 * 1024
+CAP_ERROR = "max_cost_per_ticket ist kein Objekt aus Größe (S, M, L) -> USD über 0"
 # Rolle in decide() -> Hülle in agents/ und Kürzel im Terminalnamen
 AGENT = {"implementer": "implementer", "reviewer": "reviewer", "debug": "debugger",
          "retro": "retro", "verify": "verifier"}
@@ -164,6 +169,9 @@ def load_config(path):
         mp = p.get("max_parallel", 3)
         if not isinstance(mp, int) or isinstance(mp, bool) or mp < 1:
             errs.append("%s.max_parallel ist keine Zahl ab 1" % where)
+        cap = p.get("max_cost_per_ticket", {})
+        if not isinstance(cap, dict) or not all(k in SIZES and is_usd(v) and v > 0 for k, v in cap.items()):
+            errs.append("%s.%s" % (where, CAP_ERROR))
         # `-` heißt „kein Space“ und ist der dokumentierte Standard (slickfab-run nimmt ihn so).
         if "space" in p and not (isinstance(p["space"], str) and (p["space"] == "-" or NAME_RE.match(p["space"]))):
             errs.append("%s.space ist keine gültige Space-ID" % where)
@@ -446,6 +454,52 @@ def term_seq(t):
     return created if isinstance(created, int) and not isinstance(created, bool) else 0
 
 
+def read_cost(address):
+    """Laufende Kosten der Claude-Session im Terminal (USD) aus der Statuszeilen-Datei; None, wenn
+    Datei oder Wert fehlen oder unlesbar sind. Fehlt die Angabe, ist sie nie 0."""
+    if not TERMINAL_RE.match(address):
+        return None
+    path = os.path.join(os.path.expanduser("~"), ".config", "studio-board", "sessions", address + ".json")
+    try:
+        with open(path, "rb") as f:
+            status = json.loads(f.read(MAX_STATUS_BYTES).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    cost = status.get("cost") if isinstance(status, dict) else None
+    usd = cost.get("total_cost_usd") if isinstance(cost, dict) else None
+    return round(float(usd), 6) if is_usd(usd) else None
+
+
+def book_costs(b, ids, raw_terms, notes):
+    """Kosten je Rollen-Terminal in der Buchführung sichern, bevor irgendetwas ausgeführt oder aufgeräumt
+    wird: höchster lesbarer Wert je Terminal; ein kleinerer überschreibt den gebuchten nie. Ein beendetes
+    oder totes Terminal ohne Wert wird als unbekannt (None) gebucht; ein arbeitendes ohne Wert noch gar
+    nicht. Ein gebuchter Wert bleibt, wenn die Datei später fehlt. Gibt die Buchung {Ticket: {Terminal: USD oder None}} zurück."""
+    costs = b.get("costs", {})
+    if not isinstance(costs, dict) or not all(isinstance(v, dict) for v in costs.values()):
+        raise ReadError("Buchführung unlesbar: costs ist kein Objekt aus Ticket -> {Terminal: USD}")
+    for t in raw_terms:
+        labels = t.get("labels") if isinstance(t.get("labels"), dict) else {}
+        issue, addr = labels.get("studio.issue"), t["address"]
+        if labels.get("slickfab.dispatch") != "1" or issue not in ids:
+            continue
+        per = costs.get(issue, {})
+        live = read_cost(addr)
+        if live is None and (addr in per or term_status(t) not in ("done", "idle", "dead")):
+            continue
+        if is_usd(per.get(addr)) and live <= per[addr]:
+            continue   # Kosten eines Terminals fallen nie: ein kleinerer Wert überschreibt den gebuchten nicht
+        per[addr] = live
+        costs[issue] = per
+        notes.append("Kosten %s: %s (%s) %s; Ticket: %s" % (
+            issue, addr, labels.get("studio.role"),
+            "Kosten unbekannt (keine lesbare Statuszeilen-Datei)" if live is None else "%.2f USD" % live,
+            cost_text(per)))
+    if costs:
+        b["costs"] = costs
+    return costs
+
+
 def read_bookkeeping(cfg):
     path = os.path.join(cfg["state_dir"], "bookkeeping.json")
     try:
@@ -468,8 +522,10 @@ def write_bookkeeping(cfg, book):
     os.replace(tmp, path)
 
 
-def read_state(cfg, book):
-    """Alles lesen, bevor irgendetwas geplant wird. Jeder Fehler bricht den ganzen tick ab."""
+def read_state(cfg, book, notes=None):
+    """Alles lesen, bevor irgendetwas geplant wird. Jeder Fehler bricht den ganzen tick ab.
+    `notes` sammelt Logzeilen (gebuchte Kosten)."""
+    notes = [] if notes is None else notes
     state = {"assignee": cfg["assignee"], "projects": {}, "specs": {}, "tickets": [], "terminals": []}
     comments = {}
     raw_terms = read_terminals(cfg)
@@ -491,16 +547,19 @@ def read_state(cfg, book):
             "enabled": True, "auto_merge": p.get("auto_merge", False) is True,
             "max_parallel": p.get("max_parallel", 3), "merges": merges, "retro_at": b["retro_at"],
             "comment_authors": list(cfg["pr_comment_authors"]), "github_ci": github_ci,
+            "max_cost_per_ticket": dict(p.get("max_cost_per_ticket", {})),
             "main": dict(main, ci=combine_ci(main["ci"], b.get("check"), main["sha"]),
                          checked_sha=b.get("checked_sha"), debugged_sha=b.get("debugged_sha")),
         }
         try:
+            costs = book_costs(b, {i["identifier"] for i in issues}, raw_terms, notes)
             for i in issues:
                 # Berichte zählen nur vom Dispatch-User: Unter ihm schreiben die Rollen in Linear. Ein
                 # Marker-Kommentar von jemand anderem könnte sonst Verdict und Merge steuern.
                 own = [c for c in i["comments"]["nodes"] if isinstance(c.get("body"), str)
                        and (c.get("user") or {}).get("email") == cfg["assignee"]]
-                state["tickets"].append(_ticket(i, name, prs, own))
+                state["tickets"].append(dict(_ticket(i, name, prs, own),
+                                             costs=dict(costs.get(i["identifier"], {}))))
                 comments[i["identifier"]] = sorted((ms(c["createdAt"]), c["body"]) for c in own)
                 spec = (i.get("parent") or {}).get("identifier")
                 if spec:
@@ -1133,10 +1192,13 @@ def tick(config_path, dry):
         try:
             book = read_bookkeeping(cfg)
             read_ms = now_ms()   # vor dem Lesen: was danach am PR passiert, kennt dieser tick nicht
-            state, raw_terms = read_state(cfg, book)
+            notes = []
+            state, raw_terms = read_state(cfg, book, notes)
         except ReadError as e:
             log("Lesefehler, tick abgebrochen, keine Aktion ausgeführt: %s" % e)
             return 1
+        for n in notes:
+            log(n)
         actions = decide(state)
         for t in state["terminals"]:
             if t["status"] == "blocked" and t["labels"].get("slickfab.dispatch") == "1":

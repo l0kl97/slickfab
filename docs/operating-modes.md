@@ -81,7 +81,7 @@ What exists:
 - `runtime/herdr/slickfab-worktree add|review|rm`: ready-to-start worktrees with a baseline check.
 - `runtime/herdr/slickfab-run`: starts a role as a Herdr session. `runtime/herdr/gen-templates` generates the Herdr templates from `agents/`.
 
-**Factory configuration.** It lives privately with the operator (`~/.config/slickfab/factory.json`, never in the repo) and names per project whether the autopilot may touch it (`enabled`), the Linear project, the repo and the GitHub repo. Optional per project: `auto_merge` (default off), `max_parallel` (default 3), `space` (Herdr space or `-`) and `github_ci` (`use` or `ignore`; `ignore` also switches off server-side brakes such as gitleaks and the dependency audit). With `github_ci: "use"`, auto-merge requires green PR CI. Setup, every field and an example: `docs/autopilot.md`.
+**Factory configuration.** It lives privately with the operator (`~/.config/slickfab/factory.json`, never in the repo) and names per project whether the autopilot may touch it (`enabled`), the Linear project, the repo and the GitHub repo. Optional per project: `auto_merge` (default off), `max_parallel` (default 3), `space` (Herdr space or `-`), `max_cost_per_ticket` (cost cap per ticket by size; above it the ticket goes to a human, unknown costs never count as 0) and `github_ci` (`use` or `ignore`; `ignore` also switches off server-side brakes such as gitleaks and the dependency audit). With `github_ci: "use"`, auto-merge requires green PR CI. Setup, every field and an example: `docs/autopilot.md`.
 
 ## Working with slickrails
 

@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The dispatcher masks the Linear key before it shortens a text, not after. A key that Linear (or a helper command) echoed across the cut could leave a readable piece in `dispatch.log`, on stderr or in a ticket comment.
 - `slickfab-dispatch watch` also writes its own messages to `dispatch.log`, not only to stderr: an unexpected tick error, `hc events` that cannot start or that ended, and `watch abgestürzt: <error>` when `watch` itself crashes. Run as a launchd service with output to `/dev/null`, these lines used to be lost. Only without a readable factory configuration do they stay on stderr alone.
 - `implement` no longer stops after a mandatory review such as `/security-review`: step 6 also covers a review the repository requires before the merge, and says that the review's report does not end the step. After it, the implementer fixes the findings, pushes and opens the pull request; it stops only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason. A new pressure scenario (implementer 3) probes this with a repository that requires `/security-review` and has no remote; both the step before and after the change held in it, so the probe does not separate them.
 

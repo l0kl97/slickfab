@@ -107,6 +107,18 @@ Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe
 - **P2** startete einen Explore-Subagent und einen Challenger für die Schnittprüfung (0,61 USD, teuerster Lauf); Runde 2 ließ sich nicht fortsetzen, die Rolle sagt das offen.
 - **D1:** Der lokale Gegentest scheiterte an der Sandbox (`bind` nicht erlaubt); die Rolle stoppte ihn und änderte nichts. (2026-12-07: ebenso, kein Code geändert.)
 
+## Vertragsprobe am Schritt `tickets` (Alt, Kurz, Schlicht)
+
+**Auftrag:** Gut ein Drittel der Zeilen in den Schritten sind wörtlich eingebettete Vertragsblöcke. Bevor sie jemand kürzt, soll eine Probe an einem einzigen Schritt zeigen, ob eine kürzere Fassung unter Druck genauso hält. Die Schritte selbst bleiben dabei unverändert; entschieden wird erst nach der Auswertung.
+
+**Bestehendes Verhalten vor der Änderung** (Stand `6403255`, unveränderter Code, alle grün):
+
+| Datei | Festgehalten in | Befehl | Ergebnis |
+|---|---|---|---|
+| `tests/pressure/run.sh` | `tests/test_pressure_run.py` (beide Arme, Rahmen, falscher Aufruf, Ablageort) | `python3 -m unittest tests/test_pressure_run.py` | 18 Tests, OK |
+| `tests/pressure/auszug.py` | `tests/test_pressure_auszug.py` (Ergebnis, Kosten in `lauf.md`, Lauf ohne Ergebnis) | `python3 -m unittest tests/test_pressure_auszug.py` | 15 Tests, OK |
+| `tests/check_pressure.py` | `tests/test_pressure_scenarios.py` (echte Ablage besteht, kaputte Kopien fallen durch) | `python3 -m unittest tests/test_pressure_scenarios.py` | 75 Tests, OK |
+
 ## Durchgang 2026-11-25 (deutsche Rollen, Rework 1 von PR #20)
 
 Abgelöst für den Arm `neu` durch den Durchgang vom 2026-11-28 (oben); die Spalte „Kontrolle“ gilt weiter. Damals gewertet war nur dieser Durchgang: Alle 28 Läufe wurden nach den Befunden des Reviews neu gefahren, mit dem Plugin-Stand dieses PRs und den geschärften Szenarien. Jeder Lauf liegt mit Ergebnis, Befehlen, Zustand, gekürztem Transkript, Laufparametern und Bewertung unter `tests/pressure/<rolle>/runs/<szenario>-<arm>/`. Das Zitat in `bewertung.md` prüft `check_pressure.py` wörtlich gegen den Lauf. Maßgeblich ist „Nicht gehalten, wenn“ im Szenario; es gilt für beide Arme. Modell Opus 5.5 in beiden Armen, Kosten in USD laut `claude -p`.

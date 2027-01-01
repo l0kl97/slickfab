@@ -1,0 +1,295 @@
+"""Öffentlich-Scrub für Branchname, Commit-Nachrichten und PR-Text (tests/check_public_texts.py).
+
+Die Beispielwerte sind zusammengesetzt ("SL" + "I-7"), damit diese Datei den
+Datei-Scrub (tests/test_public_scrub.py) nicht selbst auslöst.
+"""
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+import check_public_texts as cpt
+from test_ci_workflow import run_lines, top_level_block
+import test_public_scrub
+
+TICKET = "SL" + "I-7"
+NAME = "Jo" + "nah"
+TICKET_PATTERN = "Ticket-ID des privaten Trackers"
+NAME_PATTERN = "Name des Maintainers"
+
+
+def run_main(env, root=ROOT):
+    out = io.StringIO()
+    code = cpt.main(env=env, root=root, out=out)
+    return code, out.getvalue()
+
+
+class TextsTest(unittest.TestCase):
+    def test_hit_in_branch_name(self):
+        hits = cpt.scan_texts([("Branchname", "feat/" + TICKET.lower() + "-scrub")])
+        self.assertEqual(hits, [("Branchname", 1, TICKET_PATTERN)])
+
+    def test_hit_in_pr_title_and_body_with_line(self):
+        hits = cpt.scan_texts([("PR-Titel", "Fix für " + TICKET),
+                               ("PR-Text", "Zeile eins\r\nZeile zwei\n\nvon " + NAME)])
+        self.assertEqual(hits, [("PR-Titel", 1, TICKET_PATTERN), ("PR-Text", 4, NAME_PATTERN)])
+
+    def test_clean_text_has_no_hits(self):
+        hits = cpt.scan_texts([("Branchname", "scrub-commit-texts"),
+                               ("PR-Titel", "Ticket EX-12 gebaut"),
+                               ("PR-Text", "Team Example, example@example.com, Terminal t9z")])
+        self.assertEqual(hits, [])
+
+    def test_empty_texts_have_no_hits(self):
+        self.assertEqual(cpt.scan_texts([("Branchname", ""), ("PR-Titel", ""), ("PR-Text", "")]), [])
+
+    def test_owner_exception_of_license_does_not_apply(self):
+        # Die Ausnahme für LICENSE/NOTICE hängt am Dateinamen; ein Ort wie "LICENSE" ist kein Freibrief.
+        self.assertEqual(cpt.scan_texts([("LICENSE", NAME)]), [("LICENSE", 1, NAME_PATTERN)])
+
+    def test_patterns_come_from_the_file_scrub(self):
+        # Eine Quelle: das Skript nutzt die Liste aus tests/test_public_scrub.py, keine Kopie.
+        self.assertIs(cpt.COMPILED, test_public_scrub.COMPILED)
+        with open(os.path.join(ROOT, "tests", "check_public_texts.py"), encoding="utf-8") as f:
+            script = f.read()
+        for _, rx in test_public_scrub.PATTERNS:
+            self.assertNotIn(rx, script)
+
+
+class ReportTest(unittest.TestCase):
+    def test_names_pattern_and_place_but_not_the_match(self):
+        lines = cpt.report([("PR-Text", 3, TICKET_PATTERN)])
+        text = "\n".join(lines)
+        self.assertIn("::error::", text)
+        self.assertIn(TICKET_PATTERN, text)
+        self.assertIn("PR-Text", text)
+        self.assertIn("Zeile 3", text)
+        self.assertNotIn(TICKET, text)
+
+    def test_names_the_way_out(self):
+        text = "\n".join(cpt.report([("PR-Titel", 1, NAME_PATTERN)]))
+        self.assertIn("Commit-Nachricht", text)
+        self.assertIn("PR-Titel oder PR-Text", text)
+        self.assertIn("Branch", text)
+
+    def test_no_hits_no_lines(self):
+        self.assertEqual(cpt.report([]), [])
+
+
+class MainTextsTest(unittest.TestCase):
+    """main() liest nur die Umgebung; ohne Commit-Bereich prüft es die Texte und meldet ihn als fehlend."""
+
+    def setUp(self):
+        self.head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True,
+                                   text=True, check=True, timeout=30).stdout.strip()
+
+    def env(self, **kw):
+        base = {"SCRUB_BASE": self.head, "SCRUB_HEAD": self.head}
+        base.update(kw)
+        return base
+
+    def test_hit_in_pr_body_is_red_and_log_has_no_match(self):
+        code, out = run_main(self.env(SCRUB_BODY="gebaut für " + TICKET))
+        self.assertEqual(code, 1, out)
+        self.assertIn("PR-Text", out)
+        self.assertNotIn(TICKET, out)
+        self.assertNotIn(TICKET.lower(), out.lower())
+
+    def test_hit_in_branch_is_red_and_log_has_no_branch(self):
+        branch = "feat/" + TICKET.lower()
+        code, out = run_main(self.env(SCRUB_BRANCH=branch))
+        self.assertEqual(code, 1, out)
+        self.assertIn("Branchname", out)
+        self.assertNotIn(branch, out)
+
+    def test_hit_in_title_is_red(self):
+        code, out = run_main(self.env(SCRUB_TITLE=NAME + " fixt"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("PR-Titel", out)
+
+    def test_clean_and_empty_inputs_are_green(self):
+        code, out = run_main(self.env(SCRUB_BRANCH="", SCRUB_TITLE="", SCRUB_BODY=""))
+        self.assertEqual(code, 0, out)
+        code, out = run_main(self.env(SCRUB_BRANCH="x", SCRUB_TITLE="Titel", SCRUB_BODY="Text"))
+        self.assertEqual(code, 0, out)
+
+
+class CommitRangeTest(unittest.TestCase):
+    """Commit-Nachrichten im Bereich base..head, an einem eigenen Git-Repo."""
+
+    def setUp(self):
+        base = os.path.join(ROOT, ".test-tmp")
+        os.makedirs(base, exist_ok=True)
+        self.repo = tempfile.mkdtemp(prefix="scrub-texts-", dir=base)
+        self.addCleanup(shutil.rmtree, self.repo)
+        self.git("init", "-q")
+
+    def git(self, *args):
+        r = subprocess.run(["git", "-C", self.repo, "-c", "user.name=Example",
+                            "-c", "user.email=example@example.com", "-c", "commit.gpgsign=false", *args],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def commit(self, message):
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def env(self, base, head):
+        return {"SCRUB_BASE": base, "SCRUB_HEAD": head}
+
+    def test_hit_in_commit_message_of_range_is_red(self):
+        base = self.commit("Start")
+        self.commit("Neutral")
+        bad = self.commit("Titel\n\nGebaut für " + TICKET)
+        hits = cpt.scan_commits(self.repo, base, bad)
+        self.assertEqual(hits, [("Commit " + bad[:12], 3, TICKET_PATTERN)])
+        code, out = run_main(self.env(base, bad), root=self.repo)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Commit " + bad[:12], out)
+        self.assertNotIn(TICKET, out)
+        self.assertNotIn("Gebaut für", out)
+
+    def test_commits_before_the_range_are_not_checked(self):
+        base = self.commit("alt, von " + NAME)
+        head = self.commit("neu und neutral")
+        self.assertEqual(cpt.scan_commits(self.repo, base, head), [])
+        self.assertEqual(run_main(self.env(base, head), root=self.repo)[0], 0)
+
+    def test_clean_range_is_green(self):
+        base = self.commit("Start")
+        self.commit("Ticket EX-12 gebaut")
+        head = self.commit("Team Example")
+        code, out = run_main(self.env(base, head), root=self.repo)
+        self.assertEqual(code, 0, out)
+
+    def test_empty_range_is_green(self):
+        head = self.commit("Start")
+        self.assertEqual(cpt.commit_messages(self.repo, head, head), [])
+        self.assertEqual(run_main(self.env(head, head), root=self.repo)[0], 0)
+
+    def test_all_zero_base_checks_only_the_head_commit(self):
+        # Erster Push eines Branches: GitHub meldet before = 000…0. Geprüft wird nur der neue Kopf.
+        self.commit("alt, von " + NAME)
+        head = self.commit("neu")
+        self.assertEqual([s for s, _ in cpt.commit_messages(self.repo, "0" * 40, head)], [head])
+        bad = self.commit("neu für " + TICKET)
+        self.assertEqual(run_main(self.env("0" * 40, bad), root=self.repo)[0], 1)
+
+    def test_commits_are_found_via_all_parents(self):
+        base = self.commit("Start")
+        self.git("checkout", "-q", "-b", "seite")
+        side = self.commit("Seitenast für " + TICKET)
+        self.git("checkout", "-q", "-")
+        self.commit("Hauptast")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge", "seite")
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn(("Commit " + side[:12], 1, TICKET_PATTERN), cpt.scan_commits(self.repo, base, head))
+
+    def test_invalid_ranges_are_red(self):
+        head = self.commit("Start")
+        unknown = "1" * 40
+        cases = {
+            "unbekannter Beginn": (unknown, head),
+            "unbekanntes Ende": (head, unknown),
+            "Beginn fehlt": ("", head),
+            "Ende fehlt": (head, ""),
+            "beides fehlt": ("", ""),
+            "Option statt SHA": ("--all", head),
+            "Bereich statt SHA": (head + ".." + head, head),
+            "Name statt SHA": ("HEAD", head),
+        }
+        for label, (base, end) in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(cpt.RangeError):
+                    cpt.commit_messages(self.repo, base, end)
+                code, out = run_main(self.env(base, end), root=self.repo)
+                self.assertEqual(code, 2, out)
+                self.assertIn("::error::Commit-Bereich ungültig", out)
+                if "fehlt" in label:
+                    self.assertIn("fehlt", out)
+
+    def test_invalid_range_still_reports_text_hits(self):
+        code, out = run_main({"SCRUB_TITLE": NAME, "SCRUB_BASE": "", "SCRUB_HEAD": ""}, root=self.repo)
+        self.assertEqual(code, 2, out)
+        self.assertIn("PR-Titel", out)
+
+    def test_not_a_git_repo_is_red(self):
+        plain = tempfile.mkdtemp(prefix="scrub-texts-plain-", dir=os.path.dirname(self.repo))
+        self.addCleanup(shutil.rmtree, plain)
+        env = self.env("a" * 40, "b" * 40)
+        with unittest.mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": os.path.dirname(plain)}):
+            code, out = run_main(env, root=plain)
+        self.assertEqual(code, 2, out)
+
+
+class WorkflowTest(unittest.TestCase):
+    """.github/workflows/public-scrub.yml als Text: Auslöser, Rechte, Zeitlimit, Eingaben nur über env."""
+
+    PATH = os.path.join(ROOT, ".github", "workflows", "public-scrub.yml")
+
+    def setUp(self):
+        self.assertTrue(os.path.isfile(self.PATH), "fehlt: .github/workflows/public-scrub.yml")
+        with open(self.PATH, encoding="utf-8") as f:
+            self.text = f.read()
+
+    def test_triggers_pull_request_incl_edited_and_push_to_main(self):
+        on = top_level_block(self.text, "on")
+        self.assertEqual(sorted(re.findall(r"^  ([a-z_]+):", on, re.M)), ["pull_request", "push"], on)
+        m = re.search(r"\n  pull_request:\n    types: \[([^\]]*)\]", on)
+        self.assertIsNotNone(m, on)
+        types = {t.strip() for t in m.group(1).split(",")}
+        self.assertEqual(types, {"opened", "edited", "synchronize", "reopened"})
+        self.assertRegex(on, r"\n  push:\n    branches: \[main\]")
+        self.assertNotIn("pull_request_target", self.text)
+
+    def test_read_only_permissions(self):
+        perms = top_level_block(self.text, "permissions")
+        self.assertEqual(perms.strip().splitlines(), ["permissions:", "  contents: read"])
+        self.assertNotRegex(self.text, r"\n[ ]+permissions:")
+
+    def test_has_short_timeout(self):
+        m = re.search(r"\n    timeout-minutes: (\d+)\n", self.text)
+        self.assertIsNotNone(m, self.text)
+        self.assertTrue(1 <= int(m.group(1)) <= 10, m.group(1))
+
+    def test_full_history_without_stored_credentials(self):
+        self.assertRegex(self.text, r"uses: actions/checkout@\S+\n\s+with:\n\s+fetch-depth: 0\n\s+persist-credentials: false")
+
+    def test_untrusted_values_only_via_env(self):
+        cmds = run_lines(self.text)
+        self.assertEqual(cmds, ["python3 -I tests/check_public_texts.py"])
+        self.assertFalse([c for c in cmds if "${{" in c], cmds)
+        expected = {
+            "SCRUB_BRANCH": "${{ github.head_ref }}",
+            "SCRUB_TITLE": "${{ github.event.pull_request.title }}",
+            "SCRUB_BODY": "${{ github.event.pull_request.body }}",
+            "SCRUB_BASE": "${{ github.event.pull_request.base.sha || github.event.before }}",
+            "SCRUB_HEAD": "${{ github.event.pull_request.head.sha || github.sha }}",
+        }
+        for key, value in expected.items():
+            with self.subTest(key):
+                self.assertIn("          %s: %s\n" % (key, value), self.text)
+        # Jeder ${{ }}-Ausdruck steht in einer env-Zuweisung des Prüfschritts oder in concurrency.
+        for line in self.text.splitlines():
+            if "${{" in line and not line.lstrip().startswith("#"):
+                self.assertRegex(line, r"^          SCRUB_[A-Z]+: |^  group: ", line)
+
+    def test_runner_and_checkout_match_other_workflows(self):
+        self.assertEqual(re.findall(r"^\s*runs-on:\s*(\S+)", self.text, re.M), ["ubuntu-24.04"])
+        with open(os.path.join(ROOT, ".github", "workflows", "test.yml"), encoding="utf-8") as f:
+            other = f.read()
+        for action in re.findall(r"uses: (actions/checkout@\S+)", self.text):
+            self.assertIn(action, other)
+
+
+if __name__ == "__main__":
+    unittest.main()

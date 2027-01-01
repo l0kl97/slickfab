@@ -44,6 +44,8 @@ Every feature has a dossier in `docs/features/<slug>.md`; the template is `docs/
 
 `tests/test_public_scrub.py` searches every tracked file, and every file name, for private values: names, addresses, internal tracker IDs, private paths. Use neutral examples such as `EX-123`, `example@example.com` and `<path-to-slickfab>`.
 
+The same patterns apply to the texts around your change. The CI check `Public scrub` (`.github/workflows/public-scrub.yml`, script `tests/check_public_texts.py`) looks at the branch name, every commit message of the pull request, and the PR title and text. It names the pattern and the place (for example `Commit 1a2b3c4d5e6f, Zeile 3`), never the match. To fix it, reword the commit message (`git rebase -i`, then `git push --force-with-lease`), edit the PR title or text, or push the branch again under a neutral name. An invalid commit range is red as well.
+
 ## Git hooks
 
 The repo uses the slickrails hooks in `.githooks/`; `git config core.hooksPath .githooks` turns them on. Their checks come from `.slickrails/config.sh`.

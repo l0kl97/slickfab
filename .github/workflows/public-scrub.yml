@@ -1,0 +1,36 @@
+# Public scrub for the texts around a change: branch name, commit messages (PR base..head, push before..sha),
+# PR title and PR text. Tracked files are checked by tests/test_public_scrub.py; this uses the same pattern list.
+# The log names the pattern and the place, never the match.
+# Untrusted values (branch, title, text) reach the script only through env, never through ${{ }} in a run line.
+name: Public scrub
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-scrub-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  texts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan branch name, commit messages and PR text
+        env:
+          SCRUB_BRANCH: ${{ github.head_ref }}
+          SCRUB_TITLE: ${{ github.event.pull_request.title }}
+          SCRUB_BODY: ${{ github.event.pull_request.body }}
+          SCRUB_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCRUB_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 -I tests/check_public_texts.py

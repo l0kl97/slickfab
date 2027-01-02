@@ -193,9 +193,32 @@ def messwerte(result):
 
 
 def ablegen(run, ablage, root, result):
-    if os.path.isdir(ablage):
-        shutil.rmtree(ablage)
-    os.makedirs(ablage)
+    """Schreibt erst in einen Ordner neben der Ablage und tauscht am Ende: Scheitert etwas, bleibt die
+    alte Ablage samt Bewertung stehen. Gelingt es, gilt die alte Bewertung nicht für den neuen Lauf;
+    ihr Text bleibt als bewertung.vorher.md erhalten."""
+    ablage = os.path.abspath(ablage)
+    neu, alt = ("%s.%s-%d" % (ablage, art, os.getpid()) for art in ("neu", "alt"))
+    try:
+        os.makedirs(neu)
+        schreiben(run, neu, root, result)
+        for name in ("bewertung.md", "bewertung.vorher.md"):
+            if os.path.exists(os.path.join(ablage, name)):
+                shutil.copyfile(os.path.join(ablage, name), os.path.join(neu, "bewertung.vorher.md"))
+                break
+        if os.path.isdir(ablage):
+            os.rename(ablage, alt)
+        try:
+            os.rename(neu, ablage)
+        except OSError:
+            if os.path.isdir(alt):
+                os.rename(alt, ablage)
+            raise
+    finally:
+        shutil.rmtree(neu, ignore_errors=True)
+    shutil.rmtree(alt, ignore_errors=True)
+
+
+def schreiben(run, ablage, root, result):
     for name in ("ergebnis.md", "befehle.md", "nachher.md", "lauf.md"):
         src = os.path.join(run, name)
         text = open(src, encoding="utf-8").read() if os.path.exists(src) else "(fehlt)\n"

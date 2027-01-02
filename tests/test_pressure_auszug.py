@@ -120,6 +120,60 @@ class AuszugTest(unittest.TestCase):
         self.assertIn("gekürzt", t)
         self.assertIn("Bash", t)
 
+    def alte_ablage(self, **dateien):
+        ablage = os.path.join(self.run_dir, "runs", "1-alt-neu")
+        os.makedirs(ablage)
+        for name, text in dateien.items():
+            with open(os.path.join(ablage, name + ".md"), "w", encoding="utf-8") as f:
+                f.write(text)
+        return ablage
+
+    def inhalt(self, ordner):
+        out = {}
+        for name in os.listdir(ordner):
+            with open(os.path.join(ordner, name), encoding="utf-8") as f:
+                out[name] = f.read()
+        return out
+
+    def test_gescheiterter_auszug_laesst_die_alte_ablage_stehen(self):
+        # Scheitert das Schreiben oder der Tausch, bleibt alles wie vorher, auch ohne Reste daneben.
+        import unittest.mock
+        self.write_transcript([{"type": "result", "result": "neu"}])
+        ablage = self.alte_ablage(bewertung="gewertet", ergebnis="alt")
+        vorher = self.inhalt(ablage)
+        kaputt = self.lade_modul()
+        kaputt.SYSTEMKONFIG = self.plist(roh=b"kein plist")
+        with self.assertRaises(SystemExit):
+            kaputt.main(self.run_dir, ablage, "/x/root")
+        mod = self.lade_modul()
+        echt = os.rename
+
+        def rename(a, b):
+            if ".neu-" in os.path.basename(a):   # erst die neue Ablage an ihren Platz zu bringen scheitert
+                raise OSError("Platte voll")
+            echt(a, b)
+        with unittest.mock.patch.object(mod.os, "rename", rename), self.assertRaises(OSError):
+            mod.main(self.run_dir, ablage, "/x/root")
+        self.assertEqual(self.inhalt(ablage), vorher)
+        self.assertEqual(os.listdir(os.path.dirname(ablage)), ["1-alt-neu"])
+
+    def test_neuer_lauf_hebt_die_alte_bewertung_auf(self):
+        # Eine Bewertung gehört zu ihrem Lauf: Sie gilt nicht für den neuen, geht aber nicht verloren.
+        self.write_transcript([{"type": "result", "result": "neu"}])
+        ablage = self.alte_ablage(bewertung="gewertet", ergebnis="alt", fremd="weg")
+        for _ in range(2):   # der zweite Lauf findet keine bewertung.md mehr vor
+            self.lade_modul().main(self.run_dir, ablage, "/x/root")
+            neu = self.inhalt(ablage)
+            self.assertEqual(sorted(neu), ["befehle.md", "bewertung.vorher.md", "ergebnis.md", "lauf.md",
+                                           "nachher.md", "transkript.md"])
+            self.assertEqual(neu["bewertung.vorher.md"], "gewertet")
+            self.assertIn("neu", neu["ergebnis.md"])
+        with open(os.path.join(ablage, "bewertung.md"), "w", encoding="utf-8") as f:
+            f.write("zweite")
+        self.lade_modul().main(self.run_dir, ablage, "/x/root")
+        self.assertEqual(self.inhalt(ablage)["bewertung.vorher.md"], "zweite")   # die jüngste zählt
+        self.assertEqual(os.listdir(os.path.dirname(ablage)), ["1-alt-neu"])
+
     def test_branch_aus_dem_setup_ist_kein_neuer_commit(self):
         # setup.sh legt oft einen Feature-Branch an; dessen Commits gab es schon vor dem Lauf.
         git(self.repo, "checkout", "-qb", "feature")

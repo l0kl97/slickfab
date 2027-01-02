@@ -92,10 +92,13 @@ class RunProbeTest(unittest.TestCase):
             self.ablage, "planner", "runs", "2-dateiueberschnitt-neu", "lauf.md")))
 
     def test_falscher_aufruf(self):
+        # Die Datei gibt es: Abgelehnt wird die Form, sonst läge der Lauf in einem Unterordner, den niemand prüft.
+        write(os.path.join(self.proben, "tickets", "alt", "kurz.md"), "Unterordner\n")
         for args in ((SZ, "probe"), (SZ, "probe", "tickets/kurz"), (SZ, "neu", "tickets/kurz", "1"),
                      (SZ, "probe", "tickets/gibtsnicht", "1"), (SZ, "probe", "gibtsnicht/alt", "1"),
                      (SZ, "probe", "tickets", "1"), (SZ, "probe", "../tickets/kurz", "1"),
-                     (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/kurz", "0"),
+                     (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/alt/kurz", "1"),
+                     (SZ, "probe", "tickets/kurz", "0"),
                      (SZ, "probe", "tickets/kurz", "1/2"), (SZ, "probe", "tickets/kurz", ""), (SZ, "probe", "", "")):
             with self.subTest(args=args):
                 self.assertEqual(self.probe(*args).returncode, 2)

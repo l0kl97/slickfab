@@ -1436,6 +1436,20 @@ class PostMergeCheck(unittest.TestCase):
         self.assertEqual(git(t["cwd"], "rev-parse", "HEAD"), sha)
         self.assertEqual(book_of(e)["debugged_sha"], sha)
 
+    def test_debugger_without_compare_still_works_on_the_planned_commit(self):
+        # Wie oben, aber der Haupt-Checkout steht schon auf B: worktree_add() wiederholt mit --no-compare
+        # und muss dabei die Zusatzargumente (--sha) behalten.
+        from dispatch_fakes import git
+        e, sha = self.main_moved_on('CHECK_TEST="true"', ci="FAILURE")
+        git(e.repo, "pull", "-q", "--ff-only", "origin", "main")
+        self.assertNotEqual(git(e.repo, "rev-parse", "HEAD"), sha)
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ohne Vergleich der Testanzahl (--no-compare)", e.log())
+        t = one(self, started(e), **{"studio.role": "debug", "studio.issue": "alpha"})
+        self.assertEqual(git(t["cwd"], "rev-parse", "HEAD"), sha)
+        self.assertEqual(book_of(e)["debugged_sha"], sha)
+
     def test_red_result_is_booked_for_the_commit_that_was_checked(self):
         # Das Ergebnis trägt die SHA aus der Antwort von add, nicht die geplante Angabe (hier ein Tag).
         e = Env(self, check='CHECK_TEST="false"')

@@ -245,6 +245,15 @@ class Wording(unittest.TestCase):
 
 
 class DecideContract(unittest.TestCase):
+    def test_settled_alone_is_no_merge(self):
+        for is_merged, expected in ((True, ["set_done"]), (False, [])):
+            t = {"id": "EX-1", "project": "p", "assignee": "b", "status": "In Review", "labels": ["S"], "files": [],
+                 "blockers": [], "rework_rounds": 0, "spec": None,
+                 "pr": {"number": 7, "merged": is_merged, "merged_settled": True}}
+            acts = decide({"assignee": "b", "projects": {"p": {"enabled": True, "private": False}}, "tickets": [t],
+                           "terminals": []})
+            self.assertEqual([a["action"] for a in acts], expected)
+
     def test_wrong_types_go_to_the_human(self):
         for field, value in (("pr_open", "ja"), ("done_pr", "7")):
             t = {"id": "EX-1", "project": "p", "assignee": "b", "status": "In Review", "labels": ["S"], "files": [],

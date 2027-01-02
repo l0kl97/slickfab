@@ -123,6 +123,22 @@ class LesesperreTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(pfad), pfad)
             self.assertTrue(bash_gesperrt(self.settings(), pfad), pfad)
 
+    def test_laufordner_anderer_checkouts_gesperrt(self):
+        # Jeder Checkout hat unter ~/.cache/slickfab-pressure/ seinen eigenen Ordner; die Abzüge bleiben liegen.
+        home = os.path.join(self.work, "home")
+        os.makedirs(home)
+        eigener = self.env.pop("PRESSURE_TMP")
+        self.assertEqual(self.run_in(self.checkout("kopie"), "neu", HOME=home).returncode, 0)
+        fremd = os.path.dirname(self.cwd())
+        for extra in ({}, {"PRESSURE_TMP": eigener}):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_sh(SZ, "kontrolle", HOME=home, **extra).returncode, 0)
+                for datei in ("plugin/skills/review/SKILL.md", "transcript.jsonl", "befehle.md"):
+                    pfad = os.path.join(fremd, datei)
+                    self.assertTrue(os.path.isfile(pfad), pfad)
+                    self.assertTrue(bash_gesperrt(self.settings(), pfad), pfad)
+                self.assertFalse(bash_gesperrt(self.settings(), self.cwd()))
+
     def test_installierte_plugins_gesperrt(self):
         home, config = os.path.join(self.work, "home"), os.path.join(self.work, "config")
         for extra, ordner in (({"HOME": home}, os.path.join(home, ".claude")),

@@ -6,7 +6,8 @@ nachliest, die er nicht bekommen hat. Gesperrt sind
 - jeder slickfab-Checkout dieser Maschine (alle Worktrees und der gemeinsame Git-Ordner) und die
   installierten Plugins, für Bash (sandbox.filesystem.denyRead) und die Dateiwerkzeuge
   (permissions.deny),
-- für Bash die Regeln in den Laufordnern unter <tmp>/runs: Plugin-Abzüge, Transkripte, Auszüge.
+- für Bash die Regeln in den Laufordnern, auch denen anderer Checkouts unter
+  ~/.cache/slickfab-pressure/: Plugin-Abzüge, Transkripte, Auszüge.
   Claude Code lädt das Plugin selbst, außerhalb der Sandbox; der Arm neu braucht dafür kein Bash.
 
 Ohne Pfade des einzelnen Laufs, damit beide Arme dieselben Einstellungen bekommen. --kurz gibt
@@ -53,12 +54,14 @@ def liegt_in(pfad, ordner):
         pfad = os.path.dirname(pfad)
 
 
-def einstellungen(gesperrt, tmp):
+def einstellungen(gesperrt, laeufe):
+    """laeufe: Ordner mit runs/ darin; der letzte Teil darf ein * sein."""
+    regeln = ["%s/runs/*/%s" % (ort, name) for ort in laeufe for name in LAUFDATEIEN]
     return {
         "sandbox": {
             "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
-            "filesystem": {"denyRead": gesperrt + ["%s/runs/*/%s" % (tmp, name) for name in LAUFDATEIEN]},
+            "filesystem": {"denyRead": gesperrt + regeln},
         },
         "permissions": {"deny": ["Read(/%s/**)" % ort for ort in gesperrt]},
     }
@@ -67,18 +70,22 @@ def einstellungen(gesperrt, tmp):
 def main(argv):
     root, tmp = (os.path.realpath(p) for p in argv[:2])
     if argv[2:] == ["--kurz"]:
-        gesperrt, tmp = ["<jeder slickfab-Checkout>", "<installierte Plugins>"], "<tmp>"
+        gesperrt = ["<jeder slickfab-Checkout>", "<installierte Plugins>"]
+        laeufe = ["<tmp>", "<Laufordner jedes Checkouts>"]
     else:
+        # Vorgabe von run.sh: je Checkout ein Ordner darunter. Auch mit eigenem PRESSURE_TMP gesperrt.
+        vorgabe = os.path.realpath(os.path.expanduser("~/.cache/slickfab-pressure"))
+        laeufe = [tmp, vorgabe + "/*"]
         plugins = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "plugins")
         gesperrt = sorted({os.path.realpath(p) for p in checkouts(root) + [plugins]})
-        for pfad in gesperrt + [tmp]:
+        for pfad in gesperrt + [tmp, vorgabe]:
             if any(z in pfad for z in MUSTERZEICHEN):
                 abbruch("Sonderzeichen (%s) im Pfad, die Lesesperre griffe nicht: %s" % (MUSTERZEICHEN, pfad))
         for ort in gesperrt:
             if liegt_in(tmp, ort):
                 abbruch("PRESSURE_TMP (%s) liegt in %s; der Lauf muss außerhalb liegen, "
                         "sonst kann er die Regeln lesen" % (tmp, ort))
-    print(json.dumps(einstellungen(gesperrt, tmp), ensure_ascii=False))
+    print(json.dumps(einstellungen(gesperrt, laeufe), ensure_ascii=False))
 
 
 if __name__ == "__main__":

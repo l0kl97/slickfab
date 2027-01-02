@@ -8,6 +8,8 @@
 .test-tmp/
 # Fassungen und Läufe einer Probe bleiben lokal (tests/pressure/README.md)
 tests/pressure/proben/
+# Die alte Bewertung neben einem neuen Lauf ist nur zum Nachlesen (tests/pressure/README.md)
+tests/pressure/*/runs/*/bewertung.vorher.md
 # Bytecode, den ein einzelner Testaufruf neben den Modulen ablegt
 __pycache__/
 # slickrails: kit updates waiting next to an edited file (slickrails doctor lists them)

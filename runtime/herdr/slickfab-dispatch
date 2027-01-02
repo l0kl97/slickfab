@@ -1157,25 +1157,30 @@ def booked_start(ctx, project, values, start):
     ctx.save_book(project, **values)
 
 
+BASELINE_RED_RE = re.compile(r"BASELINE-ROT ([0-9a-f]{40}|[0-9a-f]{64})")   # Antwort von slickfab-worktree add
+
+
 def do_post_merge_check(ctx, a):
     """Ruling (Entscheidung des Masters): Die Prüfung auf main läuft lokal, weil GitHub Actions nur
-    sparsam laufen und slickfab auf main keinen Testlauf hat. Ein Worktree am neuen main führt dabei den
-    Prüfbefehl des Projekts als Baseline aus (.slickrails/config.sh). Rot plant decide() als start_debug."""
+    sparsam laufen und slickfab auf main keinen Testlauf hat. Ein Worktree am geplanten Commit führt dabei den
+    Prüfbefehl des Projekts als Baseline aus (.slickrails/config.sh). Rot plant decide() als start_debug.
+    Geprüft und gebucht wird der geplante Commit, auch wenn main inzwischen weiter ist (--sha)."""
     p, project, sha = ctx.project(a), a["project"], a["sha"]
     name = "check-%s" % sha[:7].lower()
-    code, out, err = worktree(ctx, p, "add", name)
+    code, out, err = worktree(ctx, p, "add", name, "--sha", sha)
     if code != 0 and "--no-compare" in err:
         ctx.log("WARNUNG: Post-Merge-Prüfung %s ohne Vergleich der Testanzahl (--no-compare)" % project)
-        code, out, err = worktree(ctx, p, "add", name, "--no-compare")
-    if code != 0 and "Baseline rot" not in err:
+        code, out, err = worktree(ctx, p, "add", name, "--sha", sha, "--no-compare")
+    # Nur stdout zählt: Auf stderr steht auch die Ausgabe von Installation und Tests.
+    red = BASELINE_RED_RE.fullmatch(last_line(out)) if code != 0 else None
+    if code != 0 and not red:
         raise ActionError("Post-Merge-Prüfung ohne Ergebnis: slickfab-worktree add %s endete mit %d: %s"
                           % (name, code, mask(err.strip())[-300:]))
-    checked, result = sha, "red"   # rot: add hat den Worktree schon selbst entfernt
-    if code == 0:
+    if red:   # add hat den Worktree schon selbst entfernt
+        checked, result = red.group(1), "red"
+    else:
         path, result = last_line(out), "green"
         checked = call_ok(["git", "-C", path, "rev-parse", "HEAD"], CALL_TIMEOUT, "git rev-parse").strip()
-        if checked != sha:
-            ctx.log("Post-Merge-Prüfung: main ist inzwischen bei %s statt %s" % (checked, sha))
         # Eigener Prüf-Worktree, in dem kein Agent arbeitet: --force darf Testreste verwerfen.
         rc, _, rm_err = worktree(ctx, p, "rm", name, "--force", timeout=CALL_TIMEOUT * 4)
         if rc != 0:
@@ -1188,7 +1193,7 @@ def do_start_debug(ctx, a):
     p, project, sha = ctx.project(a), a["project"], a["sha"]
     # Auf rotem main ist die Baseline erwartungsgemäß rot; der Debugger braucht genau diesen Stand.
     name = "debug-%s" % sha[:7].lower()
-    folder = worktree_add(ctx, p, name, None, ("--check", "true"))
+    folder = worktree_add(ctx, p, name, None, ("--sha", sha, "--check", "true"))
     task = ("Der Hauptzweig von %s ist rot bei %s. Finde die Ursache mit roter Schleife im Worktree %s, behebe sie "
             "per Pull Request und lege bei Bedarf ein Ticket an. Ende mit SLICKFAB-STATUS." % (p["github"], sha, folder))
     booked_start(ctx, project, {"debugged_sha": sha}, lambda: start_or_roll_back(
@@ -1463,7 +1468,9 @@ def _wait(events, interval, log):
         if all(b"heartbeat" in l for l in chunk.splitlines()):
             continue
         settle = time.monotonic() + EVENT_SETTLE
-        while select.select([events.stdout], [], [], max(0, settle - time.monotonic()))[0]:
+        # Die Frist gilt auch, wenn ständig Daten anliegen: Sonst käme bei einem Dauerstrom nie der tick.
+        while (time.monotonic() < settle
+               and select.select([events.stdout], [], [], max(0, settle - time.monotonic()))[0]):
             if not os.read(events.stdout.fileno(), 65536):
                 break
         return events

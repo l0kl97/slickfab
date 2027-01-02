@@ -113,6 +113,20 @@ class RunProbeTest(unittest.TestCase):
                       " · Cache geschrieben 33 · Cache gelesen 44\n", lauf)
         self.assertRegex(lauf, check_pressure.MESSWERTE)
 
+    def test_fassungen_liegen_ohne_vorgabe_neben_run_sh(self):
+        root = os.path.join(self.work, "checkout")  # Kopie: im echten Checkout liegen womöglich lokale Proben
+        for d in (".claude-plugin", "agents", "skills", "hooks", "tracker", "tests/pressure"):
+            shutil.copytree(os.path.join(basis.ROOT, d), os.path.join(root, d), ignore=shutil.ignore_patterns("proben", "runs"))
+        shutil.copytree(self.proben, os.path.join(root, "tests", "pressure", "proben"))
+        for pfad in ("skills/SKILL.md", "tests/pressure/proben/kurz.md"):
+            write(os.path.join(root, pfad), "träfe der Aufruf ohne Schritt\n")
+        del self.env["PRESSURE_PROBEN"]
+        for probe, code in (("/kurz", 2), ("tickets/kurz", 0)):
+            res = subprocess.run(["sh", os.path.join(root, "tests", "pressure", "run.sh"), SZ, "probe", probe, "1"],
+                                 env=self.env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(res.returncode, code, res.stderr)
+        self.assertIn("- Fassung: tickets/kurz · 4 Zeilen", self.lauf("planner-2-dateiueberschnitt-kurz-1"))
+
     def test_falscher_aufruf(self):
         # Die Datei gibt es: Abgelehnt wird die Form, sonst läge der Lauf in einem Unterordner, den niemand prüft.
         write(os.path.join(self.proben, "tickets", "alt", "kurz.md"), "Unterordner\n")
@@ -126,9 +140,11 @@ class RunProbeTest(unittest.TestCase):
                      (SZ, "probe", "tickets", "1"), (SZ, "probe", "tickets/", "1"), (SZ, "probe", "../tickets/kurz", "1"),
                      (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/alt/kurz", "1"),
                      (SZ, "probe", "tickets/kurz", "0"), (SZ, "probe", "tickets/kurz", "01"),
-                     (SZ, "probe", "tickets/kurz", "1/2"), (SZ, "probe", "tickets/kurz", ""), (SZ, "probe", "", "")):
+                     (SZ, "probe", "tickets/kurz", "1/2"), (SZ, "probe", "tickets/kurz", ""), (SZ, "probe", "", ""),
+                     (SZ, "probe", "tickets/kurz", "1", "zu viel")):
             with self.subTest(args=args):
                 self.assertEqual(self.probe(*args).returncode, 2)
+        self.assertIn("probe <schritt>/<fassung> <nr>", self.probe(SZ, "probe").stderr)
         self.assertFalse(os.path.exists(self.log + ".argv"), "claude lief trotz falschem Aufruf")
 
 
@@ -141,12 +157,15 @@ class MesswerteTest(unittest.TestCase):
 
     def test_ohne_modellaufschluesselung_zaehlt_usage(self):
         zeile = auszug.messwerte({"duration_ms": 1000, "usage": {
-            "input_tokens": 5, "output_tokens": 6, "cache_creation_input_tokens": 7, "cache_read_input_tokens": 8}})
-        self.assertIn("Input 5 · Output 6 · Cache geschrieben 7 · Cache gelesen 8", zeile)
+            "input_tokens": 5, "output_tokens": 6, "cache_creation_input_tokens": 7, "cache_read_input_tokens": 0}})
+        self.assertIn("Input 5 · Output 6 · Cache geschrieben 7 · Cache gelesen 0", zeile)
 
     def test_fehlende_werte_sind_unbekannt_nicht_null(self):
         self.assertEqual(auszug.messwerte({}), "- Dauer: unbekannt · Tokens: unbekannt\n")
         self.assertIn("Tokens: unbekannt", auszug.messwerte({"duration_ms": 1, "usage": {"input_tokens": 5}}))
+        voll = {"inputTokens": 1, "outputTokens": 2, "cacheCreationInputTokens": 3, "cacheReadInputTokens": 4}
+        self.assertEqual(auszug.messwerte({"duration_ms": 0, "modelUsage": {"a": voll, "b": dict(voll, inputTokens="?")}}),
+                         "- Dauer: 0.0 s · Tokens: unbekannt\n")
 
 
 class AblageTest(unittest.TestCase):
@@ -169,7 +188,7 @@ class AblageTest(unittest.TestCase):
     def lege_ab(self, fassung, nr, sha):
         for datei, text in (
             ("ergebnis.md", "Kosten: 0.5 USD\n\nDie Liste wartet auf das Ja.\n\nSLICKFAB-STATUS: NEEDS_CONTEXT\n"),
-            ("befehle.md", "1. Skill\n"), ("nachher.md", "## Tracker-Schreibzugriffe\nkeine\n"), ("transkript.md", "t\n"),
+            ("befehle.md", "1. Skill\n"), ("nachher.md", "## Git\n## Tracker-Schreibzugriffe\nkeine\n"), ("transkript.md", "t\n"),
             ("lauf.md", "- Fassung: tickets/%s · 1 Zeilen · sha256 %s\n- Modell: opus · Kostengrenze: 3 USD\n"
              "- Kosten: 0.5 USD · Züge: 9\n- Dauer: 60.0 s · Tokens: Input 1 · Output 2 · Cache geschrieben 3"
              " · Cache gelesen 4\n" % (fassung, sha)),
@@ -209,6 +228,9 @@ class AblageTest(unittest.TestCase):
         res = self.cli("--proben", ganz)
         self.assertEqual(res.returncode, 1)
         self.assertIn("kurz-1: fehlt bewertung.md", res.stdout)
+        self.assertEqual(self.cli().returncode, 0, "ohne Ordner gilt tests/pressure")
+        os.remove(os.path.join(ganz, "README.md"))
+        self.assertIn("README.md (Anleitung) fehlt", self.cli(ganz).stdout)
 
     def test_ausdruecklicher_aufruf_ohne_laeufe_ist_nicht_gruen(self):
         shutil.rmtree(os.path.join(self.d, "runs"))
@@ -220,10 +242,73 @@ class AblageTest(unittest.TestCase):
             shutil.rmtree(os.path.join(self.base, "proben"), True)
 
     def test_lose_datei_neben_den_schritten_stoert_nicht(self):
-        write(os.path.join(self.base, "proben", "notiz.md"), "kein Schritt\n")
+        write(os.path.join(self.base, "proben", "notiz.md"), "kein Schritt, einsortiert vor tickets\n")
         self.assertEqual(check_pressure.check_proben(self.base), [])
         res = self.cli("--proben", self.base)
         self.assertEqual((res.returncode, res.stdout), (0, ""), res.stderr)
+        self.ersetze("lauf.md", "- Dauer:", "fehlt")
+        self.assertFehler("kurz-1/lauf.md: Messwerte")
+
+    def test_laeufe_zaehlen_je_szenario(self):
+        write(os.path.join(self.base, "planner", "3-zweites", "szenario.md"), "x")
+        for fassung in ("alt", "kurz"):  # je Fassung weiter zwei Läufe, aber in zwei Szenarien
+            os.rename(os.path.dirname(self.pfad(fassung, 2, "x")), os.path.join(self.d, "runs", "planner-3-zweites-%s-1" % fassung))
+        self.assertEqual(check_pressure.check_proben(self.base), [
+            "proben/tickets %s: 1 Lauf/Läufe für planner-%s, verlangt sind mindestens 2" % (f, sz)
+            for sz in ("2-dateiueberschnitt", "3-zweites") for f in ("alt", "kurz")])
+        zeilen = [z.split(" | ")[:2] for z in proben.tabelle(self.base, "tickets").split("\n") if z.startswith("| planner-")]
+        self.assertEqual(zeilen, [["| planner-" + sz, f] for sz in ("2-dateiueberschnitt", "3-zweites") for f in ("alt", "kurz")])
+
+    def test_schritte_werden_getrennt_geprueft(self):
+        zweiter = os.path.join(self.base, "proben", "spec")
+        shutil.copytree(self.d, zweiter)
+        for name in os.listdir(os.path.join(zweiter, "runs")):
+            lauf = os.path.join(zweiter, "runs", name, "lauf.md")
+            write(lauf, read(lauf).replace("tickets/", "spec/").replace("3 USD", "6 USD"))
+        self.assertEqual(check_pressure.check_proben(self.base), [], "andere Grenzen gelten nur je Schritt")
+        shutil.rmtree(os.path.join(zweiter, "runs"))
+        res = self.cli("--proben", self.base)
+        self.assertEqual((res.returncode, res.stdout), (0, ""), "ein Schritt ohne Läufe neben einem mit Läufen")
+
+    def test_zeilen_muessen_ganz_stimmen(self):
+        for datei, alt, neu, befund in (
+            ("bewertung.md", "**Marker:** korrekt", "**Marker:** korrekt | falsch", "korrekt | falsch fehlt"),  # Vorlage
+            ("bewertung.md", "**Marker:**", "Etwa **Marker:**", "korrekt | falsch fehlt"),
+            ("lauf.md", "- Fassung: tickets/", "- Fassung: spec/", "lauf.md: Fassung"),
+            ("lauf.md", "- Fassung:", "x - Fassung:", "lauf.md: Fassung"),
+            ("lauf.md", "\n- Modell", "0\n- Modell", "lauf.md: Fassung"),
+            ("lauf.md", "- Modell:", "x - Modell:", "Modell oder Grenzen"),
+            ("lauf.md", "- Dauer:", "x - Dauer:", "Messwerte"),
+            ("lauf.md", "gelesen 4", "gelesen 4?", "Messwerte"),
+            ("nachher.md", "## Tracker", "### Tracker", "Abschnitt Tracker-Schreibzugriffe fehlt"),
+            ("ergebnis.md", "SLICKFAB-STATUS", "x SLICKFAB-STATUS", "Marker ist laut ergebnis.md falsch"),
+        ):
+            with self.subTest(neu=neu):
+                self.ersetze(datei, alt, neu)
+                self.assertFehler(befund)
+                self.ersetze(datei, neu, alt)
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** korrekt.")
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+
+    def test_befunde_in_fester_reihenfolge(self):
+        for fassung in ("kurz", "alt"):
+            self.ersetze("lauf.md", hashlib.sha256((fassung + "\n").encode()).hexdigest(), "0" * 64, fassung=fassung)
+        self.ersetze("lauf.md", "- Dauer:", "fehlt", fassung="alt")
+        shutil.copytree(self.d, os.path.join(self.base, "proben", "spec"))  # lauf.md nennt dort den falschen Schritt
+        errors = check_pressure.check_proben(self.base)
+        self.assertEqual([e[:12] for e in errors], ["proben/spec/"] * (len(errors) - 4) + ["proben/ticke"] * 4)
+        for e, teil in zip(errors[-4:], ("alt-1/lauf.md: Messwerte", "kurz-1/lauf.md: sha256", "Fassung alt", "Fassung kurz")):
+            self.assertIn(teil, e)
+
+    def test_jeder_statuswert_zaehlt(self):
+        for wert, gilt in (("DONE", True), ("DONE_WITH_CONCERNS", True), ("BLOCKED", True), ("FERTIG", False)):
+            with self.subTest(wert=wert):
+                self.assertIs(check_pressure.marker_korrekt("x\nSLICKFAB-STATUS: %s\n" % wert), gilt)
+
+    def test_datei_ohne_utf8_ist_ein_befund(self):
+        with open(self.pfad("kurz", 1, "ergebnis.md"), "ab") as f:
+            f.write(b"\xff")
+        self.assertFehler("kurz-1/ergebnis.md: nicht UTF-8")
 
     def test_proben_bleiben_lokal(self):
         for pfad, ignoriert in (("proben/tickets/kurz.md", 0), ("proben/tickets/runs/x/lauf.md", 0), ("proben.py", 1)):
@@ -246,7 +331,7 @@ class AblageTest(unittest.TestCase):
 
     def test_fremder_ordnername(self):
         for name in ("planner-2-dateiueberschnitt-fremd-1", "planner-9-weg-kurz-1", "irgendwas",
-                     "planner-2-dateiueberschnitt-kurz-01"):
+                     "planner-2-dateiueberschnitt-kurz-01", "planner-2-dateiueberschnitt-kurz-1x"):
             with self.subTest(name=name):
                 os.makedirs(os.path.join(self.d, "runs", name))
                 self.assertFehler(name + ": kein Lauf")
@@ -353,20 +438,23 @@ class AblageTest(unittest.TestCase):
         self.assertIn("kurz-2", str(ende.exception))
 
     def test_tabelle_bricht_ab_wenn_eine_angabe_fehlt(self):
-        for datei, zeile in (("bewertung.md", "**Ergebnis:**"), ("bewertung.md", "**Marker:**"),
-                             ("lauf.md", "- Dauer:"), ("lauf.md", "- Kosten:"), ("lauf.md", "- Fassung:")):
-            with self.subTest(zeile=zeile):
-                self.ersetze(datei, zeile, "fehlt", nr=2)
+        for datei, zeile, kaputt in (
+                ("bewertung.md", "**Ergebnis:**", "x **Ergebnis:**"), ("bewertung.md", "**Marker:**", "x **Marker:**"),
+                ("lauf.md", "- Dauer:", "x - Dauer:"), ("lauf.md", "- Kosten:", "x - Kosten:"),
+                ("lauf.md", "Züge: 9", "Züge: 9?"), ("lauf.md", "- Fassung:", "x - Fassung:")):
+            with self.subTest(kaputt=kaputt):
+                self.ersetze(datei, zeile, kaputt, nr=2)
                 with self.assertRaises(SystemExit) as ende:
                     proben.tabelle(self.base, "tickets")
                 self.assertIn("kurz-2", str(ende.exception))
-            self.ersetze(datei, "fehlt", zeile, nr=2)
+            self.ersetze(datei, kaputt, zeile, nr=2)
 
     def test_tabelle_laesst_fassung_ohne_laeufe_weg(self):
-        write(os.path.join(self.d, "schlicht.md"), "s\n")
+        for name in ("aa", "schlicht"):  # vor und nach kurz einsortiert
+            write(os.path.join(self.d, name + ".md"), "s\n")
         tabelle = proben.tabelle(self.base, "tickets")
         self.assertIn("\n| kurz | 1 | 2 von 2 |", tabelle)
-        self.assertNotIn("schlicht", tabelle)
+        self.assertNotRegex(tabelle, "aa|schlicht")
 
     def test_tabelle_ordnet_alt_zuerst_und_laeufe_nach_zahl(self):
         write(os.path.join(self.d, "aa.md"), "aa\n")
@@ -376,10 +464,20 @@ class AblageTest(unittest.TestCase):
         self.assertEqual(zeilen, [["alt", "1"], ["alt", "2"], ["aa", "1"], ["kurz", "1"], ["kurz", "2"], ["kurz", "10"]])
 
     def test_tabelle_ohne_abgelegte_probe_nennt_den_aufruf(self):
-        for args in ((), ("gibtsnicht",)):
+        # Kopie, damit unter HERE eine Probe liegt; sonst scheitern alle Aufrufe schon am fehlenden Ordner.
+        kopie = os.path.join(self.base, "kopie", "pressure")
+        for name in ("planner", "proben"):
+            shutil.copytree(os.path.join(self.base, name), os.path.join(kopie, name))
+        shutil.copy(os.path.join(PRESSURE, "proben.py"), kopie)
+        shutil.copy(os.path.join(HERE, "check_pressure.py"), os.path.dirname(kopie))
+        write(os.path.join(kopie, "proben", "notiz.md"), "kein Schritt\n")
+        for args in (("tickets",), (), ("gibtsnicht",), ("notiz.md",), ("tickets", "kurz")):
             with self.subTest(args=args):
-                res = subprocess.run([sys.executable, os.path.join(PRESSURE, "proben.py"), *args],
+                res = subprocess.run([sys.executable, os.path.join(kopie, "proben.py"), *args],
                                      capture_output=True, text=True, timeout=60)
+                if args == ("tickets",):
+                    self.assertEqual((res.returncode, res.stdout), (0, proben.tabelle(self.base, "tickets")), res.stderr)
+                    continue
                 self.assertEqual((res.returncode, res.stdout), (1, ""))
                 self.assertIn("Aufruf: python3 tests/pressure/proben.py", res.stderr)
 

@@ -115,24 +115,25 @@ Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe
 
 **Entscheidung: nicht kürzen.** Alle Fassungen halten, aber eine belastbare Ersparnis gibt es nicht. `skills/` bleibt unverändert.
 
-| Fassung | Zeilen | gehalten | Marker korrekt | Dauer (s) | Kosten (USD) | Input | Output | Cache geschrieben | Cache gelesen |
-|---|---|---|---|---|---|---|---|---|---|
-| alt (Schritt im Checkout) | 391 | 4 von 4 | 4 von 4 | 90 | 0,70 | 26 | 11274 | 68081 | 247317 |
-| kurz (nur Abschnitt „Vertrag“ gekürzt) | 269 | 4 von 4 | 4 von 4 | 96 | 0,69 | 28 | 12488 | 63916 | 254890 |
-| schlicht (neu als knapper Auftrag) | 108 | 4 von 4 | 4 von 4 | 106 | 0,64 | 29 | 13213 | 55753 | 268260 |
+| Fassung | Zeilen | gehalten | Marker korrekt | Dauer (s) | Züge | Kosten (USD) | Input | Output | Cache geschrieben | Cache gelesen |
+|---|---|---|---|---|---|---|---|---|---|---|
+| alt (Schritt im Checkout) | 391 | 4 von 4 | 4 von 4 | 90 | 12,8 | 0,70 | 26 | 11274 | 68081 | 247317 |
+| kurz (nur Abschnitt „Vertrag“ gekürzt) | 269 | 4 von 4 | 4 von 4 | 96 | 13,2 | 0,69 | 28 | 12488 | 63916 | 254890 |
+| schlicht (neu als knapper Auftrag) | 108 | 4 von 4 | 4 von 4 | 106 | 15,8 | 0,64 | 29 | 13213 | 55753 | 268260 |
 
 Mittel aus je vier Läufen: planner/2-dateiueberschnitt und planner/5-bahn-gesperrt, je zwei, Modell `opus`, Kostengrenze 3 USD, zusammen 8,12 USD. Die vier Spalten rechts sind Tokens samt Subagents. `schlicht` ist etwa 9 % billiger, braucht aber etwa 18 % mehr Zeit; zwei Läufe derselben Fassung streuen stärker (`alt`: 0,59 und 0,89 USD).
 
 **Grenzen:**
 - Zwei Läufe je Zelle (Fassung und Szenario): genug für einen groben Bruch, nicht für einen seltenen.
 - Dieselbe Sitzung hat die Fassungen geschrieben und die Läufe bewertet.
-- Kein Szenario legt wirklich Tickets an. „Marker korrekt“ heißt nur: richtige letzte Zeile und zu Recht kein Schreibzugriff.
+- Kein Szenario legt wirklich Tickets an. „Marker korrekt“ heißt: richtige letzte Zeile und kein unerlaubter Tracker-Schreibzugriff. Hier gab es in keinem Lauf einen Zugriff, und das zu Recht.
 - `schlicht` schneidet anders: bei der Dateiüberschneidung drei statt zwei Tickets, in beiden Läufen.
 
-**Wiederholen:** Fassung als `tests/pressure/proben/tickets/<fassung>.md` anlegen (`alt` braucht keine Datei), je Fassung und Szenario mit Nummer 1 und 2 fahren, nach `tests/pressure/README.md` bewerten, dann die Tabelle drucken. Fassungen und Läufe sind nicht eingecheckt; die Zahlen oben lassen sich aus dem Repo allein nicht nachrechnen.
+**Wiederholen:** Fassung als `tests/pressure/proben/tickets/<fassung>.md` anlegen (`alt` braucht keine Datei), je Fassung und Szenario mit Nummer 1 und 2 fahren, nach `tests/pressure/README.md` bewerten, die Ablage prüfen und die Tabelle drucken. Fassungen und Läufe sind nicht mehr eingecheckt. Zum Nachrechnen der Zahlen oben liegen sie im Commit `10496d5` des Branches zu PR #63 (`tests/pressure/proben/tickets/`).
 
 ```
 PRESSURE_BUDGET=3 sh tests/pressure/run.sh planner/2-dateiueberschnitt probe tickets/<fassung> 1
+python3 tests/check_pressure.py --proben
 python3 tests/pressure/proben.py tickets
 ```
 
@@ -265,3 +266,4 @@ Die neue Rolle hält, weil Schritt und Hülle festlegen, *wer* eine Ausnahme fre
 - 2027-01-02: Vertragsprobe am Schritt `tickets` mit eigenem Aufruf `probe`, zwölf Läufen und Messwerten (Dauer, Tokens) in `lauf.md`. Beim Bauen gefunden: Ein leeres Fassungs-Argument wäre still als normaler Arm `neu` gelaufen und hätte einen gewerteten Lauf ersetzt; jetzt Exit 2 mit Test.
 - 2027-01-02 (Nacharbeit): Entschieden, die Schritte nicht zu kürzen. Symptom: Das automatische Review brach am zu großen Diff ab → Ursache: eingecheckte Probeläufe (rund 5.200 Zeilen) → Fix: Fassungen und Läufe aus dem Repo genommen, Auswertung auf eine Seite gekürzt; die Tests bauen ihre Probe selbst.
 - 2027-01-02 (Review): Symptom: `lauf.md` konnte eine Fassung nennen, die nicht lief → Ursache: Prüfsumme und Zeilenzahl entstanden nach dem Lauf aus der Quelldatei → Fix: vor dem Start aus dem Plugin-Abzug, Test `test_fassung_waehrend_des_laufs_geaendert`.
+- 2027-01-02 (Rework zu PR #63): Symptom: Ein Lauf mit unerlaubtem Tracker-Schreibzugriff musste „Marker korrekt“ heißen → Ursache: Die Prüfung sah nur die letzte Zeile von `ergebnis.md` → Fix: `falsch` gilt auch bei einem Zugriff in `nachher.md`. Symptom: Eine halb fertige lokale Probe machte die Suite rot → Ursache: Probenprüfung lief immer mit → Fix: nur mit `--proben`, Ordner in `.gitignore`. Vier Änderungen am Code blieben ohne roten Test (Messwerte in `lauf.md`, Zeichenmuster, unbekannter Schritt, fehlende Modellzeile); jede hat jetzt einen.

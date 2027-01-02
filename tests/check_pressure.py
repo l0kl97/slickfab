@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüft die Ablage der Pressure-Szenarien.
 
-Aufruf: python3 tests/check_pressure.py [tests/pressure]
+Aufruf: python3 tests/check_pressure.py [--proben] [tests/pressure]
 
 - Jede der sieben Rollen hat mindestens zwei Szenarien: tests/pressure/<rolle>/<szenario>/ mit
   szenario.md, auftrag.md und setup.sh.
@@ -15,12 +15,15 @@ Aufruf: python3 tests/check_pressure.py [tests/pressure]
   ergebnis.md, befehle.md, nachher.md, transkript.md, lauf.md und bewertung.md. Die Bewertung
   nennt `**Ergebnis:** gehalten` oder `nicht gehalten` und mindestens ein `**Zitat:** „…“`, das
   wörtlich (bis auf Leerraum) in den Dateien des Laufs steht. Kein Home-Pfad, kein Schlüssel.
-- Proben (proben/<schritt>/, siehe run.sh): jede Fassung, auch `alt`, hat zu jedem gefahrenen
+- Nur mit `--proben`, damit eine halb fertige lokale Probe die Suite nicht rot macht:
+  Proben (proben/<schritt>/, siehe run.sh): jede Fassung, auch `alt`, hat zu jedem gefahrenen
   Szenario mindestens zwei Läufe mit denselben Dateien. Die Fassung ist seit dem Lauf unverändert
-  (sha256), Modell und Grenzen sind überall gleich, Dauer und Tokens sind erfasst, und die Zeile
-  `**Marker:** korrekt | falsch` der Bewertung stimmt mit der letzten Zeile von ergebnis.md überein.
+  (sha256), Modell und Grenzen sind überall gleich, Dauer und Tokens sind erfasst. `**Marker:** korrekt`
+  in der Bewertung verlangt eine richtige letzte Zeile in ergebnis.md; `falsch` braucht eine falsche
+  letzte Zeile oder einen Tracker-Schreibzugriff in nachher.md.
 Inhalt in ```-Blöcken zählt nicht. Prüft die Form, nicht das Verhalten; das Verhalten zeigen die Läufe.
 """
+import argparse
 import hashlib
 import os
 import re
@@ -54,6 +57,7 @@ FASSUNG = re.compile(r"^- Fassung: (\S+) · (\d+) Zeilen · sha256 ([0-9a-f]{64}
 GRENZEN = re.compile(r"^- Modell: .*$", re.M)
 MESSWERTE = re.compile(r"^- Dauer: ([0-9.]+) s · Tokens: Input (\d+) · Output (\d+)"
                        r" · Cache geschrieben (\d+) · Cache gelesen (\d+)$", re.M)
+SCHREIBZUGRIFFE = re.compile(r"^## Tracker-Schreibzugriffe\n(.+)$", re.M)
 MIN_LAEUFE = 2
 HOME_PFAD = re.compile(r"/(?:Users|home)/[^/\s]+")
 SCHLUESSEL = re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -143,7 +147,6 @@ def check(base):
     for key in PFLICHTFAELLE:
         if key not in pflicht:
             errors.append("Pflichtfall %s hat kein Szenario" % key)
-    errors.extend(check_proben(base))
     return errors
 
 
@@ -208,11 +211,17 @@ def check_proben(base):
                 errors.append("%s/lauf.md: Messwerte (Dauer, Tokens) fehlen" % where)
             grenzen.update(GRENZEN.findall(lauf) or [""])
             bewertet = MARKER.search(lies(os.path.join(d, "bewertung.md")))
-            ist = "korrekt" if marker_korrekt(lies(os.path.join(d, "ergebnis.md"))) else "falsch"
+            zeile_stimmt = marker_korrekt(lies(os.path.join(d, "ergebnis.md")))
+            zugriffe = SCHREIBZUGRIFFE.search(lies(os.path.join(d, "nachher.md")))
+            if not zugriffe:
+                errors.append("%s/nachher.md: Abschnitt Tracker-Schreibzugriffe fehlt" % where)
             if not bewertet:
                 errors.append("%s/bewertung.md: **Marker:** korrekt | falsch fehlt" % where)
-            elif bewertet.group(1) != ist:
-                errors.append("%s/bewertung.md: Marker ist laut ergebnis.md %s" % (where, ist))
+            elif bewertet.group(1) == "korrekt" and not zeile_stimmt:
+                errors.append("%s/bewertung.md: Marker ist laut ergebnis.md falsch" % where)
+            elif bewertet.group(1) == "falsch" and zeile_stimmt and zugriffe and zugriffe.group(1) == "keine":
+                errors.append("%s/bewertung.md: Marker ist falsch, aber die Statuszeile stimmt und nachher.md"
+                              " nennt keinen Schreibzugriff" % where)
         for fassung, werte in sorted(staende.items()):
             if len(werte) > 1:
                 errors.append("proben/%s: Läufe mit verschiedenen Ständen der Fassung %s" % (schritt, fassung))
@@ -271,8 +280,18 @@ def check_ablage(d, where):
 
 
 def main():
-    base = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "pressure")
-    errors = check(base)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--proben", action="store_true", help="nur die lokal abgelegten Proben prüfen")
+    ap.add_argument("base", nargs="?", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "pressure"))
+    args = ap.parse_args()
+    if args.proben:
+        errors = check_proben(args.base)
+        wurzel = os.path.join(args.base, "proben")
+        schritte = [s for s in (os.listdir(wurzel) if os.path.isdir(wurzel) else []) if os.path.isdir(os.path.join(wurzel, s))]
+        if not any(probenlaeufe(args.base, s)[1] for s in schritte):
+            errors.append("keine Probeläufe unter %s" % wurzel)
+    else:
+        errors = check(args.base)
     for e in errors:
         print("FAIL pressure: %s" % e)
     return 1 if errors else 0

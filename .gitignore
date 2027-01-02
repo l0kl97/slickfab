@@ -6,6 +6,8 @@
 
 # Testablage der Runtime-Tests (unter dem Worktree statt /tmp)
 .test-tmp/
+# Fassungen und Läufe einer Probe bleiben lokal (tests/pressure/README.md)
+tests/pressure/proben/
 # slickrails: kit updates waiting next to an edited file (slickrails doctor lists them)
 *.slickrails-new
 

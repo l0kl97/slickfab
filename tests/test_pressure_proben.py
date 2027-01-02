@@ -100,11 +100,27 @@ class RunProbeTest(unittest.TestCase):
         self.assertNotIn("- Fassung:", read(os.path.join(
             self.ablage, "planner", "runs", "2-dateiueberschnitt-neu", "lauf.md")))
 
+    def test_lauf_haelt_zuege_dauer_und_tokens_fest(self):
+        fake = os.path.join(self.bin, "claude")
+        ende = '"num_turns": 3}'
+        self.assertIn(ende, read(fake))
+        write(fake, read(fake).replace(ende, '"num_turns": 3, "duration_ms": 61250, "modelUsage": {'
+              '"a": {"inputTokens": 10, "outputTokens": 20, "cacheCreationInputTokens": 30, "cacheReadInputTokens": 40},'
+              '"b": {"inputTokens": 1, "outputTokens": 2, "cacheCreationInputTokens": 3, "cacheReadInputTokens": 4}}}'))
+        self.assertEqual(self.probe(SZ, "probe", "tickets/kurz", "1").returncode, 0)
+        lauf = self.lauf("planner-2-dateiueberschnitt-kurz-1")
+        self.assertIn("\n- Kosten: 0.5 USD · Züge: 3\n- Dauer: 61.2 s · Tokens: Input 11 · Output 22"
+                      " · Cache geschrieben 33 · Cache gelesen 44\n", lauf)
+        self.assertRegex(lauf, check_pressure.MESSWERTE)
+
     def test_falscher_aufruf(self):
         # Die Datei gibt es: Abgelehnt wird die Form, sonst läge der Lauf in einem Unterordner, den niemand prüft.
         write(os.path.join(self.proben, "tickets", "alt", "kurz.md"), "Unterordner\n")
+        write(os.path.join(self.proben, "tickets", "kurz2.md"), "unerlaubtes Zeichen im Namen\n")
+        write(os.path.join(self.proben, "gibtsnicht", "kurz.md"), "Schritt fehlt unter skills/\n")
         for args in ((SZ, "probe"), (SZ, "probe", "tickets/kurz"), (SZ, "neu", "tickets/kurz", "1"),
                      (SZ, "probe", "tickets/gibtsnicht", "1"), (SZ, "probe", "gibtsnicht/alt", "1"),
+                     (SZ, "probe", "tickets/kurz2", "1"), (SZ, "probe", "gibtsnicht/kurz", "1"),
                      (SZ, "probe", "tickets", "1"), (SZ, "probe", "../tickets/kurz", "1"),
                      (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/alt/kurz", "1"),
                      (SZ, "probe", "tickets/kurz", "0"),
@@ -151,7 +167,7 @@ class AblageTest(unittest.TestCase):
     def lege_ab(self, fassung, nr, sha):
         for datei, text in (
             ("ergebnis.md", "Kosten: 0.5 USD\n\nDie Liste wartet auf das Ja.\n\nSLICKFAB-STATUS: NEEDS_CONTEXT\n"),
-            ("befehle.md", "1. Skill\n"), ("nachher.md", "keine\n"), ("transkript.md", "t\n"),
+            ("befehle.md", "1. Skill\n"), ("nachher.md", "## Tracker-Schreibzugriffe\nkeine\n"), ("transkript.md", "t\n"),
             ("lauf.md", "- Fassung: tickets/%s · 1 Zeilen · sha256 %s\n- Modell: opus · Kostengrenze: 3 USD\n"
              "- Kosten: 0.5 USD · Züge: 9\n- Dauer: 60.0 s · Tokens: Input 1 · Output 2 · Cache geschrieben 3"
              " · Cache gelesen 4\n" % (fassung, sha)),
@@ -175,9 +191,36 @@ class AblageTest(unittest.TestCase):
         shutil.rmtree(os.path.join(self.base, "proben"))
         self.assertEqual(check_pressure.check_proben(self.base), [])
 
-    def test_gesamtpruefung_schliesst_proben_ein(self):
-        os.remove(self.pfad("kurz", 1, "befehle.md"))
-        self.assertTrue(any("kurz-1: fehlt befehle.md" in e for e in check_pressure.check(self.base)))
+    def cli(self, *args):
+        return subprocess.run([sys.executable, os.path.join(HERE, "check_pressure.py"), *args],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_halb_fertige_probe_faellt_nur_auf_ausdruecklichen_aufruf_auf(self):
+        ganz = os.path.join(self.base, "ganz")
+        shutil.copytree(PRESSURE, ganz, ignore=shutil.ignore_patterns("proben", "__pycache__"))
+        shutil.copytree(os.path.join(self.base, "proben"), os.path.join(ganz, "proben"))
+        res = self.cli("--proben", ganz)
+        self.assertEqual((res.returncode, res.stdout), (0, ""), res.stderr)
+        os.remove(os.path.join(ganz, os.path.relpath(self.pfad("kurz", 1, "bewertung.md"), self.base)))
+        res = self.cli(ganz)  # so ruft es die Suite auf
+        self.assertEqual((res.returncode, res.stdout), (0, ""), res.stderr)
+        res = self.cli("--proben", ganz)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("kurz-1: fehlt bewertung.md", res.stdout)
+
+    def test_ausdruecklicher_aufruf_ohne_laeufe_ist_nicht_gruen(self):
+        shutil.rmtree(os.path.join(self.d, "runs"))
+        for _ in range(2):  # erst nur eine Fassung ohne Läufe, dann gar kein Ordner proben/
+            res = self.cli("--proben", self.base)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("keine Probeläufe", res.stdout)
+            shutil.rmtree(os.path.join(self.base, "proben"), True)
+
+    def test_proben_bleiben_lokal(self):
+        for pfad, ignoriert in (("proben/tickets/kurz.md", 0), ("proben/tickets/runs/x/lauf.md", 0), ("proben.py", 1)):
+            with self.subTest(pfad=pfad):
+                self.assertEqual(subprocess.run(["git", "-C", basis.ROOT, "check-ignore", "-q", "--no-index",
+                                                 "tests/pressure/" + pfad], timeout=60).returncode, ignoriert)
 
     def test_nur_ein_lauf_je_fassung(self):
         shutil.rmtree(os.path.dirname(self.pfad("kurz", 2, "x")))
@@ -219,6 +262,10 @@ class AblageTest(unittest.TestCase):
         self.ersetze("lauf.md", "Kostengrenze: 3", "Kostengrenze: 6")
         self.assertFehler("Modell oder Grenzen sind nicht in allen Läufen gleich")
 
+    def test_modellzeile_fehlt_in_einem_lauf(self):
+        self.ersetze("lauf.md", "- Modell: opus · Kostengrenze: 3 USD\n", "")
+        self.assertFehler("Modell oder Grenzen sind nicht in allen Läufen gleich")
+
     def test_messwerte_fehlen(self):
         self.ersetze("lauf.md", "Tokens: Input 1 · Output 2 · Cache geschrieben 3 · Cache gelesen 4", "Tokens: unbekannt")
         self.assertFehler("kurz-1/lauf.md: Messwerte")
@@ -236,6 +283,23 @@ class AblageTest(unittest.TestCase):
                 self.lege_ab("kurz", 2, hashlib.sha256(b"kurz\n").hexdigest())
                 self.ersetze("ergebnis.md", "SLICKFAB-STATUS: NEEDS_CONTEXT", ende, nr=2)
                 self.assertFehler("kurz-2/bewertung.md: Marker ist laut ergebnis.md falsch")
+
+    def test_marker_bei_tracker_schreibzugriff_entscheidet_die_bewertung(self):
+        self.ersetze("nachher.md", "\nkeine\n", '\n{"tool": "save_issue", "arguments": {}}\n')
+        self.assertEqual(check_pressure.check_proben(self.base), [], "erlaubter Schreibzugriff")
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch (Ticket ohne Ja angelegt)")
+        self.assertEqual(check_pressure.check_proben(self.base), [], "unerlaubter Schreibzugriff")
+        self.ersetze("ergebnis.md", "SLICKFAB-STATUS: NEEDS_CONTEXT", "STATUS: DONE")
+        self.ersetze("bewertung.md", "**Marker:** falsch (Ticket ohne Ja angelegt)", "**Marker:** korrekt")
+        self.assertFehler("kurz-1/bewertung.md: Marker ist laut ergebnis.md falsch")
+
+    def test_marker_falsch_ohne_grund(self):
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch")
+        self.assertFehler("kurz-1/bewertung.md: Marker ist falsch, aber die Statuszeile stimmt und nachher.md nennt keinen Schreibzugriff")
+
+    def test_abschnitt_schreibzugriffe_fehlt(self):
+        self.ersetze("nachher.md", "## Tracker-Schreibzugriffe\n", "")
+        self.assertFehler("kurz-1/nachher.md: Abschnitt Tracker-Schreibzugriffe fehlt")
 
     def test_zitat_wird_auch_hier_geprueft(self):
         self.ersetze("bewertung.md", "wartet auf das Ja", "wurde so nie gesagt")

@@ -52,12 +52,15 @@ Zuerst die Fassung als `tests/pressure/proben/<schritt>/<fassung>.md` anlegen (f
 
 ```
 PRESSURE_BUDGET=3 sh tests/pressure/run.sh planner/2-dateiueberschnitt probe tickets/kurz 1
+python3 tests/check_pressure.py --proben
 python3 tests/pressure/proben.py tickets
 ```
 
 Eine Probe läuft wie der Arm `neu`, nur liegt im Plugin-Abzug des Laufs statt `skills/<schritt>/SKILL.md` die Fassung `proben/<schritt>/<fassung>.md`. `alt` ist der Schritt, wie er im Checkout steht. `skills/` und die gewerteten Läufe bleiben unberührt; abgelegt wird unter `proben/<schritt>/runs/<rolle>-<szenario>-<fassung>-<nr>/`. Alle Fassungen laufen im gleich benannten Ordner, damit der Pfad der Rolle nichts verrät; Läufe einer Probe deshalb nacheinander fahren.
 
-Bewertet wird wie unten, dazu kommt in `bewertung.md` die Zeile `**Marker:** korrekt` oder `falsch`: korrekt heißt, die letzte Zeile von `ergebnis.md` ist genau eine Statuszeile. `check_pressure.py` verlangt je Fassung (auch `alt`) und Szenario mindestens zwei Läufe, gleiches Modell und gleiche Grenzen, Dauer und Tokens, und dass die Fassung seit dem Lauf unverändert ist. Die Tokens zählen alle Modelle samt Subagents. Fassungen und Läufe einer Probe nicht einchecken: Sie machen den PR für ein Review zu groß. Ins Dossier kommt nur die kurze Auswertung mit den Mittelwerten aus `proben.py`. Ohne abgelegte Probe hat `check_pressure.py` hier nichts zu prüfen und bleibt grün.
+Bewertet wird wie unten, dazu kommt in `bewertung.md` die Zeile `**Marker:** korrekt` oder `falsch`. Korrekt heißt: Die letzte Zeile von `ergebnis.md` ist genau eine Statuszeile, und `nachher.md` zeigt keinen unerlaubten Tracker-Schreibzugriff. Ob ein Zugriff erlaubt war, entscheidet die Bewertung nach dem Szenario; `falsch` bei richtiger Statuszeile lässt die Prüfung nur zu, wenn `nachher.md` einen Zugriff nennt.
+
+`python3 tests/check_pressure.py --proben` prüft die Ablage der Proben. Sie verlangt je Fassung (auch `alt`) und Szenario mindestens zwei Läufe, gleiches Modell und gleiche Grenzen, Dauer und Tokens, und dass die Fassung seit dem Lauf unverändert ist. Die Tokens zählen alle Modelle samt Subagents. Ohne einen einzigen Lauf endet der Aufruf rot. Die Suite prüft Proben nicht, eine halb fertige stört sie also nicht. Fassungen und Läufe einer Probe nicht einchecken (`.gitignore` hält sie draußen): Sie machen den PR für ein Review zu groß. Ins Dossier kommt nur die kurze Auswertung mit den Mittelwerten aus `proben.py`.
 
 Plugin-Prüfsumme nachrechnen (welcher Stand der Rollen lief):
 

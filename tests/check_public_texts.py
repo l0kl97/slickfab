@@ -8,9 +8,13 @@ Musterliste (importiert, nicht kopiert).
 Eingaben nur über die Umgebung, damit der Workflow keinen Nutzertext in ein Skript
 setzt:
 
-  SCRUB_BRANCH  Branchname (head ref), leer = nicht geprüft
-  SCRUB_TITLE   PR-Titel, leer = nicht geprüft
-  SCRUB_BODY    PR-Text, leer = nicht geprüft
+  GITHUB_EVENT_PATH  Ereignisdatei des CI-Laufs. Ist sie gesetzt, kommen Branchname,
+                     PR-Titel und PR-Text aus ihr (pull_request.head.ref, .title, .body),
+                     nicht aus SCRUB_BRANCH/TITLE/BODY. So stehen die Texte nicht als
+                     Step-env im Log. Unlesbar oder kein JSON-Objekt = Exit 2.
+  SCRUB_BRANCH  Branchname (head ref), leer = nicht geprüft (nur ohne Ereignisdatei)
+  SCRUB_TITLE   PR-Titel, leer = nicht geprüft (nur ohne Ereignisdatei)
+  SCRUB_BODY    PR-Text, leer = nicht geprüft (nur ohne Ereignisdatei)
   SCRUB_BASE    Beginn des Commit-Bereichs (PR: base, Push: before)
   SCRUB_HEAD    Ende des Commit-Bereichs (PR: head, Push: sha)
 
@@ -19,6 +23,7 @@ Die Ausgabe nennt Muster und Ort, nie den Treffer selbst.
 """
 
 
+import json
 import os
 import re
 import subprocess
@@ -50,7 +55,8 @@ def scan_texts(texts):
     """
     hits = []
     for place, text in texts:
-        for no, line in enumerate((text or "").splitlines(), 1):
+        # Nur echte Zeilenenden zählen; str.splitlines trennt auch an \x1c-\x1e und zählte sonst falsch.
+        for no, line in enumerate(re.split(r"\r\n|\r|\n", text or ""), 1):
             for name, rx in COMPILED:
                 if rx.search(line):
                     hits.append((place, no, name))
@@ -91,14 +97,10 @@ def commit_messages(root, base, head):
     else:
         _commit(root, "Beginn (SCRUB_BASE)", base)
         spec = ["%s..%s" % (base, head)]
-    raw = _git(root, "log", "--format=%H%x00%B%x1e", *spec, "--")
-    out = []
-    for entry in raw.split("\x1e"):
-        entry = entry.lstrip("\n")
-        if entry:
-            sha, _, message = entry.partition("\x00")
-            out.append((sha, message))
-    return out
+    # Erst die Prüfsummen, dann jede Nachricht einzeln: kein Trennzeichen, das eine Nachricht
+    # selbst enthalten und damit den Rest verstecken könnte.
+    shas = _git(root, "rev-list", *spec, "--").split()
+    return [(sha, _git(root, "log", "-1", "--format=%B", sha, "--")) for sha in shas]
 
 
 def scan_commits(root, base, head):
@@ -119,13 +121,37 @@ def report(hits):
     return lines
 
 
+class EventError(Exception):
+    """Die Ereignisdatei des CI-Laufs ist nicht lesbar."""
+
+
+def pr_texts(env):
+    """(Branchname, PR-Titel, PR-Text): aus der Ereignisdatei, wenn gesetzt, sonst aus SCRUB_*."""
+    path = env.get("GITHUB_EVENT_PATH", "")
+    if not path:
+        return env.get("SCRUB_BRANCH", ""), env.get("SCRUB_TITLE", ""), env.get("SCRUB_BODY", "")
+    try:
+        with open(path, encoding="utf-8") as f:
+            event = json.load(f)
+    except (OSError, ValueError) as e:
+        raise EventError("%s: %s" % (type(e).__name__, getattr(e, "strerror", None) or "kein JSON"))
+    if not isinstance(event, dict):
+        raise EventError("kein JSON-Objekt")
+    pr = event.get("pull_request") or {}
+    head = pr.get("head") or {}
+    return head.get("ref") or "", pr.get("title") or "", pr.get("body") or ""
+
+
 def main(env=None, root=None, out=None):
     env = os.environ if env is None else env
     root = root or ROOT
     out = out or sys.stdout
-    hits = scan_texts([("Branchname", env.get("SCRUB_BRANCH", "")),
-                       ("PR-Titel", env.get("SCRUB_TITLE", "")),
-                       ("PR-Text", env.get("SCRUB_BODY", ""))])
+    try:
+        branch, title, body = pr_texts(env)
+    except EventError as e:
+        print("::error::Ereignisdatei des CI-Laufs nicht lesbar: %s" % e, file=out)
+        return 2
+    hits = scan_texts([("Branchname", branch), ("PR-Titel", title), ("PR-Text", body)])
     try:
         hits += scan_commits(root, env.get("SCRUB_BASE", ""), env.get("SCRUB_HEAD", ""))
     except RangeError as e:

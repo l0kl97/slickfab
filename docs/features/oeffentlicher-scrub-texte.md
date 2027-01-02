@@ -8,20 +8,22 @@
 ## Entscheidungen
 - **Eine Musterliste:** `tests/check_public_texts.py` importiert `COMPILED` aus `tests/test_public_scrub.py`. Ein Test prüft, dass es dieselbe Liste ist und dass kein Muster als Text im Skript steht. Verworfen: die Liste in ein eigenes Modul verschieben (hätte den Datei-Scrub ohne Not geändert).
 - **Keine Ausnahme für den Rechteinhaber:** Die gilt im Datei-Scrub für die Dateien `LICENSE` und `NOTICE`. In Branch, Commit oder PR-Text hat der Name nichts zu suchen.
-- **Eingaben nur über env:** Der Workflow setzt `SCRUB_BRANCH`, `SCRUB_TITLE`, `SCRUB_BODY`, `SCRUB_BASE` und `SCRUB_HEAD` als Umgebung; die `run`-Zeile enthält kein `${{ }}`. So kann ein PR-Titel keinen Shell-Code einschleusen.
+- **PR-Texte aus der Ereignisdatei, nicht als Step-env:** Das Skript liest Branchname, PR-Titel und PR-Text aus `GITHUB_EVENT_PATH` (`pull_request.head.ref`, `.title`, `.body`). GitHub zeigt die `env`-Werte eines Schritts im Kopf seines Logs; als Step-env stünde der private Treffer also doch im öffentlichen Log. Der Workflow übergibt per `env` nur `SCRUB_BASE` und `SCRUB_HEAD` (Prüfsummen), die `run`-Zeile enthält kein `${{ }}`. So kann ein PR-Titel weder Shell-Code einschleusen noch im Log landen. Eine unlesbare Ereignisdatei ist rot. Ohne Ereignisdatei (lokal) gelten `SCRUB_BRANCH`, `SCRUB_TITLE`, `SCRUB_BODY`. Verworfen: die Texte wie zuerst gebaut als Step-env (Log-Leck, im Pre-Push-Review gefunden).
 - **Nur volle Prüfsummen als Bereich:** `SCRUB_BASE` und `SCRUB_HEAD` müssen volle SHA-1- oder SHA-256-Prüfsummen vorhandener Commits sein. Namen, Bereiche oder Optionen (`--all`, `HEAD`, `a..b`) sind ein ungültiger Bereich. Damit wird kein Wert aus dem Ereignis zur git-Option.
 - **Ungültiger Bereich ist rot (Exit 2):** fehlender Beginn oder fehlendes Ende, unbekannter Commit, kein Git-Repo, git antwortet nicht in 60 Sekunden. Treffer in den Texten werden trotzdem gemeldet. Verworfen: wie der Secret-Scan auf die ganze Historie ausweichen; die ältere Historie enthält noch private Stände, der Check wäre dauerhaft rot.
 - **Beginn `000…0`** (erster Push eines Branches) prüft nur den neuen Kopf-Commit.
 - **Leer ist sauber:** Leerer Branchname (Push-Ereignis), leerer PR-Titel oder -Text und ein leerer Bereich (base = head) ergeben keinen Treffer.
 - **Log ohne Treffer:** `::error::privater Bezug (Muster „…“) in <Ort>, Zeile <n>`, Ort ist `Branchname`, `PR-Titel`, `PR-Text` oder `Commit <sha>`. Dazu der Ausweg: Commit-Nachricht umschreiben, PR-Titel oder -Text ändern, Branch neutral neu pushen.
 - **Auslöser:** `pull_request` mit `opened`, `edited`, `synchronize`, `reopened` (ein geänderter PR-Text prüft neu) und Push auf `main`. Kein `pull_request_target`, `permissions: contents: read`, `persist-credentials: false`, `timeout-minutes: 5`.
+- **Push-Läufe werden nie abgebrochen:** Ein PR-Lauf prüft den ganzen PR, ein neuerer darf ihn ersetzen. Ein Push-Lauf prüft nur `before..sha`; ein abgebrochener würde von keinem späteren nachgeholt. Darum bekommt jeder Push eine eigene `concurrency`-Gruppe (seine SHA) und `cancel-in-progress` gilt nur für `pull_request`.
+- **Jede Commit-Nachricht einzeln:** erst `git rev-list`, dann `git log -1 --format=%B` je Commit. Verworfen: ein Aufruf mit Trennzeichen im Format (`%x1e`); Git erlaubt das Zeichen in Nachrichten, der Rest dahinter blieb ungeprüft. Zeilen zählen nur an echten Zeilenenden (`\n`, `\r\n`, `\r`).
 - **Kein lokaler Hook:** `.githooks` bleibt unverändert.
 
 ## Übertragen auf slickrails
-Das Muster braucht drei Teile: eine Musterliste an einer Stelle, ein Skript, das Texte aus der Umgebung und Commit-Nachrichten aus einem geprüften Bereich dagegen hält, und einen Workflow, der Nutzertexte nur über `env` übergibt. In slickrails würde die Liste neben dem dortigen Datei-Scrub liegen; Skript und Workflow lassen sich bis auf den Importpfad übernehmen. In slickrails ist dafür nichts geändert.
+Das Muster braucht drei Teile: eine Musterliste an einer Stelle, ein Skript, das Texte aus der Umgebung und Commit-Nachrichten aus einem geprüften Bereich dagegen hält, und einen Workflow, der Nutzertexte weder per `${{ }}` noch als Step-env übergibt (das Skript liest die Ereignisdatei). In slickrails würde die Liste neben dem dortigen Datei-Scrub liegen; Skript und Workflow lassen sich bis auf den Importpfad übernehmen. In slickrails ist dafür nichts geändert.
 
 ## Wo es lebt
-- `tests/check_public_texts.py`: Prüflogik und Einstieg für den Workflow (`python3 -I tests/check_public_texts.py`).
+- `tests/check_public_texts.py`: Prüflogik und Einstieg für den Workflow (`python3 -I tests/check_public_texts.py`); liest im CI die Ereignisdatei.
 - `.github/workflows/public-scrub.yml`: der CI-Check „Public scrub“.
 - `tests/test_public_texts.py`: Treffer in Branch, Commit und PR-Text, sauberer Text, leere Eingaben, ungültige Bereiche, Log ohne Treffer, eine Musterliste, Workflow als Text.
 - `tests/test_public_scrub.py`: die Musterliste (unverändert).
@@ -30,7 +32,8 @@ Das Muster braucht drei Teile: eine Musterliste an einer Stelle, ein Skript, das
 1. `python3 -m unittest tests.test_public_texts`: alle Fälle lokal.
 2. Von Hand wie im CI: `SCRUB_BASE=$(git rev-parse main) SCRUB_HEAD=$(git rev-parse HEAD) SCRUB_BRANCH=$(git branch --show-current) python3 -I tests/check_public_texts.py` → Exit 0 und „sauber“.
 3. Gegenprobe: `SCRUB_TITLE="<privater Name>"` davor setzen → Exit 1, das Log nennt „PR-Titel, Zeile 1“ und das Muster, nicht den Namen.
-4. Im Pull Request läuft der Check `Public scrub`.
+4. Wie im CI mit Ereignisdatei: `printf '{"pull_request":{"title":"ok","body":null,"head":{"ref":"x"}}}' > /tmp/ev.json`, dann `GITHUB_EVENT_PATH=/tmp/ev.json` vor den Befehl aus Schritt 2 → Exit 0.
+5. Im Pull Request läuft der Check `Public scrub`.
 
 ## Grenzen & offene Punkte
 - Der Check kennt nur die Muster der Liste in `tests/test_public_scrub.py`.
@@ -39,3 +42,4 @@ Das Muster braucht drei Teile: eine Musterliste an einer Stelle, ein Skript, das
 
 ## Historie
 - 2027-01-02: angelegt
+- 2027-01-02 (Pre-Push-Review, vor dem ersten Push): drei Fehler gefunden → (1) PR-Texte als Step-env standen im Log-Kopf des Schritts, Ursache: GitHub zeigt Step-env im Log, Fix: Texte aus `GITHUB_EVENT_PATH`; (2) `cancel-in-progress` brach auch Push-Läufe auf `main` ab, deren Bereich kein späterer Lauf prüft, Fix: Gruppe je SHA für Push, Abbruch nur für PRs; (3) Trennzeichen `\x1e` in einer Commit-Nachricht versteckte den Rest, Fix: Nachrichten einzeln lesen. Tests (vorher rot): `EventFileTest`, `test_pr_texts_never_in_step_env`, `test_push_runs_are_never_cancelled`, `test_separator_bytes_in_a_message_do_not_hide_a_hit`.

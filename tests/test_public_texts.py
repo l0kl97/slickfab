@@ -4,6 +4,7 @@ Die Beispielwerte sind zusammengesetzt ("SL" + "I-7"), damit diese Datei den
 Datei-Scrub (tests/test_public_scrub.py) nicht selbst auslöst.
 """
 import io
+import json
 import os
 import re
 import shutil
@@ -122,6 +123,63 @@ class MainTextsTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class EventFileTest(unittest.TestCase):
+    """Im CI kommen Branchname, PR-Titel und PR-Text aus der Ereignisdatei (GITHUB_EVENT_PATH).
+
+    Step-env zeigt GitHub im Kopf des Schritts im Log; aus der Datei gelesen erscheint der Text nirgends.
+    """
+
+    def setUp(self):
+        self.head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True,
+                                   text=True, check=True, timeout=30).stdout.strip()
+        self.dir = tempfile.mkdtemp(prefix="scrub-event-")
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def event(self, data, raw=None):
+        path = os.path.join(self.dir, "event.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(raw if raw is not None else json.dumps(data))
+        return {"GITHUB_EVENT_PATH": path, "SCRUB_BASE": self.head, "SCRUB_HEAD": self.head}
+
+    def pr(self, **kw):
+        pr = {"title": "Titel", "body": "Text", "head": {"ref": "feature"}}
+        pr.update(kw)
+        return {"pull_request": pr}
+
+    def test_hits_in_event_title_body_and_branch(self):
+        for field, place in (("title", "PR-Titel"), ("body", "PR-Text")):
+            with self.subTest(field):
+                code, out = run_main(self.event(self.pr(**{field: "für " + TICKET})))
+                self.assertEqual(code, 1, out)
+                self.assertIn(place, out)
+                self.assertNotIn(TICKET, out)
+        code, out = run_main(self.event(self.pr(head={"ref": "feat/" + TICKET.lower()})))
+        self.assertEqual(code, 1, out)
+        self.assertIn("Branchname", out)
+
+    def test_event_file_wins_over_env_texts(self):
+        env = self.event(self.pr())
+        env["SCRUB_TITLE"] = NAME
+        self.assertEqual(run_main(env)[0], 0)
+
+    def test_clean_event_and_null_body_are_green(self):
+        self.assertEqual(run_main(self.event(self.pr(body=None)))[0], 0)
+
+    def test_push_event_has_no_pr_texts(self):
+        self.assertEqual(run_main(self.event({"before": "0" * 40, "after": self.head}))[0], 0)
+
+    def test_unreadable_event_file_is_red(self):
+        env = self.event(None, raw="{kaputt")
+        code, out = run_main(env)
+        self.assertEqual(code, 2, out)
+        self.assertIn("Ereignisdatei", out)
+        env["GITHUB_EVENT_PATH"] = os.path.join(self.dir, "fehlt.json")
+        code, out = run_main(env)
+        self.assertEqual(code, 2, out)
+        code, out = run_main(self.event(None, raw="[]"))
+        self.assertEqual(code, 2, out)
+
+
 class CommitRangeTest(unittest.TestCase):
     """Commit-Nachrichten im Bereich base..head, an einem eigenen Git-Repo."""
 
@@ -193,6 +251,13 @@ class CommitRangeTest(unittest.TestCase):
         self.git("merge", "-q", "--no-ff", "-m", "Merge", "seite")
         head = self.git("rev-parse", "HEAD")
         self.assertIn(("Commit " + side[:12], 1, TICKET_PATTERN), cpt.scan_commits(self.repo, base, head))
+
+    def test_separator_bytes_in_a_message_do_not_hide_a_hit(self):
+        # Git erlaubt \x1e in Nachrichten; ein Trennzeichen im Format darf den Rest nicht verschlucken.
+        base = self.commit("Start")
+        bad = self.commit("Titel\x1e" + TICKET)
+        self.assertIn(("Commit " + bad[:12], 1, TICKET_PATTERN), cpt.scan_commits(self.repo, base, bad))
+        self.assertEqual(run_main(self.env(base, bad), root=self.repo)[0], 1)
 
     def test_invalid_ranges_are_red(self):
         head = self.commit("Start")
@@ -269,9 +334,6 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(cmds, ["python3 -I tests/check_public_texts.py"])
         self.assertFalse([c for c in cmds if "${{" in c], cmds)
         expected = {
-            "SCRUB_BRANCH": "${{ github.head_ref }}",
-            "SCRUB_TITLE": "${{ github.event.pull_request.title }}",
-            "SCRUB_BODY": "${{ github.event.pull_request.body }}",
             "SCRUB_BASE": "${{ github.event.pull_request.base.sha || github.event.before }}",
             "SCRUB_HEAD": "${{ github.event.pull_request.head.sha || github.sha }}",
         }
@@ -281,7 +343,20 @@ class WorkflowTest(unittest.TestCase):
         # Jeder ${{ }}-Ausdruck steht in einer env-Zuweisung des Prüfschritts oder in concurrency.
         for line in self.text.splitlines():
             if "${{" in line and not line.lstrip().startswith("#"):
-                self.assertRegex(line, r"^          SCRUB_[A-Z]+: |^  group: ", line)
+                self.assertRegex(line, r"^          SCRUB_(BASE|HEAD): |^  group: |^  cancel-in-progress: ", line)
+
+    def test_pr_texts_never_in_step_env(self):
+        # GitHub zeigt die env-Werte eines Schritts im Log; PR-Texte liest das Skript aus GITHUB_EVENT_PATH.
+        code = "\n".join(l for l in self.text.splitlines() if not l.lstrip().startswith("#"))
+        for expr in ("pull_request.title", "pull_request.body", "head_ref", "head.ref"):
+            with self.subTest(expr):
+                self.assertNotIn(expr, code)
+
+    def test_push_runs_are_never_cancelled(self):
+        # Jeder Push prüft nur before..sha; ein abgebrochener Lauf würde von keinem späteren nachgeholt.
+        conc = top_level_block(self.text, "concurrency")
+        self.assertIn("  group: public-scrub-${{ github.event_name == 'push' && github.sha || github.ref }}", conc)
+        self.assertIn("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}", conc)
 
     def test_runner_and_checkout_match_other_workflows(self):
         self.assertEqual(re.findall(r"^\s*runs-on:\s*(\S+)", self.text, re.M), ["ubuntu-24.04"])

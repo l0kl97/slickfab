@@ -47,6 +47,12 @@ Answer in the user's language.
 
 When both Bash guards are enabled, Git commands for `reviewer`, `verifier` and `retro` that use `git -c core.hooksPath=/dev/null`, such as `git -c core.hooksPath=/dev/null status --short`, require slickrails 1.8.2 or later.
 
+## Single test files for the checking roles
+
+`reviewer`, `verifier` and `retro` may run the check commands exactly as the server's default branch states them. In Node projects they may also append single test files to `CHECK_TEST`: with `CHECK_TEST="npx vitest run"`, the Bash guard accepts `npx vitest run src/a.test.ts src/b.test.ts`. This needs a `CHECK_TEST` that is one command (no `&&`) and starts with `npx`, `npm`, `pnpm` or `yarn`; the other `CHECK_*` commands take no extra words. Every extra word must be an existing JavaScript or TypeScript test file in the session's worktree (`*.test.*`, `*.spec.*` or under `__tests__/`), written as a plain relative path (letters, digits and `_ @ + . / -`). Options, `..`, absolute paths, placeholders, redirects, pipes and variables in front stay blocked, and only `&&` may join commands.
+
+The same guard refuses a script for `node`, `sh`, `bash` or `python3` whose resolved path goes through a `node_modules` folder, such as `node node_modules/vitest/vitest.mjs`.
+
 ## When the configuration is missing
 
 <!-- vertrag:config-fehlt -->

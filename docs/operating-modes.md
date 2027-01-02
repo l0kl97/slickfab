@@ -64,7 +64,7 @@ What you give a role is only its input (ticket, PR, spec issue). A role cannot a
 
 **Guards.** The plugin brings three hooks (`hooks/hooks.json`):
 
-- `role_bash_guard.py`: For `slickfab:reviewer`, `slickfab:verifier` and `slickfab:retro` it allows only an allowlist of Bash commands (read, test, `git`/`gh` without writing). Their tool limit (`disallowedTools`) would otherwise be void with free Bash (`docs/features/rollen-bash-waechter.md`, German).
+- `role_bash_guard.py`: For `slickfab:reviewer`, `slickfab:verifier` and `slickfab:retro` it allows only an allowlist of Bash commands (read, test, `git`/`gh` without writing). In Node projects, single test files may follow the project's `CHECK_TEST`, and scripts under `node_modules` are refused ([details](project-config.md#single-test-files-for-the-checking-roles)). Their tool limit (`disallowedTools`) would otherwise be void with free Bash (`docs/features/rollen-bash-waechter.md`, German).
 - `docs_lookup_guard.py`: In the docs reader `slickfab:docs-reader` only the call of `lookup.py` is allowed (`docs/features/docs-lookup.md`, German).
 - `context_guard.py`: warns a role from 65 % context on and demands the handoff from 80 % on. It acts only in Herdr terminals with a role label and a readable status line; in a normal session it stays silent (`docs/features/context-guard.md`, German).
 

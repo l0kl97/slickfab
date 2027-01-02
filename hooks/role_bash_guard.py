@@ -232,6 +232,14 @@ MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
 MODULE_SUFFIXES = set(importlib.machinery.all_suffixes())
 STDLIB_DIRS = sorted({sysconfig.get_paths()[k] for k in ("stdlib", "platstdlib")})
 CHECK_KEY = re.compile(r'^(CHECK_[A-Z0-9_]+)="([^"]*)"\s*$')
+# Einzelne Testdateien hinter CHECK_TEST: nur bei den Startern von Node-Projekten (make läse ein
+# weiteres Wort als Ziel) und nur als schlichter Pfad. Die Zeichen sind eine Allowlist: kein = ~ $,
+# keine Leer-, Platzhalter- oder Trennzeichen, die ein npm-Skript noch einmal durch eine Shell schickt.
+NODE_RUNNERS = {"npx", "npm", "pnpm", "yarn"}
+TEST_FILE_RE = re.compile(r"[\w@+.][\w@+./-]*")
+# Dazu der Name einer Testdatei: `turbo run test deploy` liefe sonst als zweite Aufgabe, sobald ein
+# PR eine Datei `deploy` mitbringt (Security-Review).
+TEST_NAME_RE = re.compile(r"(?:.*\.(?:test|spec)|(?:.*/)?__tests__/.*)\.[cm]?[jt]sx?")
 
 GIT_READ = {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "grep",
             "blame", "merge-base", "cat-file", "rev-list", "describe", "shortlog",
@@ -256,10 +264,13 @@ class Checker:
         if not self.paths.is_inside(self.cwd):
             raise Unsafe("Arbeitsverzeichnis liegt außerhalb des Worktrees")
         self.checks = None   # erst bei Bedarf: kostet einen Netzaufruf (ls-remote)
+        self.only_and = False   # ganzer Befehl ohne Umleitung und nur mit && verkettet
 
     def check(self, command):
         prev, moved = "", False
-        for words, redirects, sep in lex(command):
+        segments = lex(command)
+        self.only_and = all(not redirects and sep in ("&&", "") for _, redirects, sep in segments)
+        for words, redirects, sep in segments:
             if moved and sep == "||":
                 raise Unsafe("nach cd kein ||: scheitert cd, liefe der Rest im alten Verzeichnis")
             if words and words[0].text == "cd":
@@ -297,7 +308,7 @@ class Checker:
         if name in ("sh", "bash"):
             if not args or args[0].startswith("-"):
                 raise Unsafe("Shell nur mit einer Skriptdatei, ohne -c oder stdin")
-            self.paths.inside(args[0], self.cwd, "Skript")
+            self.script(args[0])
             return self.paths_in_args(args[1:])
         if name == "python3":
             return self.python(args)
@@ -306,7 +317,7 @@ class Checker:
         if name == "node":
             if not args or args[0].startswith("-"):
                 raise Unsafe("node nur mit einer Skriptdatei, ohne Optionen")
-            self.paths.inside(args[0], self.cwd, "Skript")
+            self.script(args[0])
             return self.paths_in_args(args[1:])
         if name == "npm" and args == ["test"]:
             return
@@ -318,8 +329,11 @@ class Checker:
             # Programme ohne eigene Regel frei (make, cargo, npm run …); sh, python3 & Co.
             # bleiben geprüft, weil ein PR die Konfiguration ändern kann.
             self.checks = project_checks(self.paths.root) if self.checks is None else self.checks
-            if argv in self.checks:
+            checks, test = self.checks
+            if argv in checks:
                 return
+            if name in NODE_RUNNERS and len(test) > 1 and argv[:len(test)] == test:
+                return self.test_files(" ".join(test), argv[len(test):])
             raise Unsafe("`%s` ist in prüfenden Rollen nicht freigegeben (erlaubt: Lesewerkzeuge, "
                          "git/gh-Unterbefehle, Prüfbefehle des Projekts, sh/bash/python3/pytest/"
                          "node mit Ziel im Worktree, npm test)" % name)
@@ -338,6 +352,31 @@ class Checker:
             raise Unsafe("find mit -exec/-delete/-fprint")
         if name == "rg" and any(a.startswith("--pre") for a in args):
             raise Unsafe("rg --pre startet ein Programm")
+
+    def script(self, text):
+        """Skript für node, sh, bash oder python3: im Worktree und nicht aus einem installierten
+        Paket. Über node_modules liefe sonst jedes Werkzeug am Testbefehl der Konfiguration vorbei."""
+        real = self.paths.inside(text, self.cwd, "Skript")
+        if "node_modules" in fold(real).split(os.sep):   # APFS: NODE_MODULES
+            raise Unsafe("Skript unter node_modules: %s. Tests laufen über den Testbefehl aus der "
+                         "Konfiguration (CHECK_TEST), in Node-Projekten auch mit einzelnen Testdateien" % text)
+
+    def test_files(self, test, files):
+        """Wörter hinter dem Testbefehl (Freigabe des Menschen, eng gefasst): nur bestehende Dateien
+        im Worktree. Optionen wie --config oder --outputFile blieben sonst offen."""
+        form = "`%s <datei>` nur mit bestehenden Dateien im Worktree als schlichtem relativen Pfad" % test
+        if not self.only_and:
+            raise Unsafe("%s, ohne Umleitung und nur mit && verkettet" % form)
+        for text in files:
+            if not TEST_FILE_RE.fullmatch(text) or ".." in text:
+                raise Unsafe("%s, ohne Optionen: %s" % (form, text))
+            if not TEST_NAME_RE.fullmatch(text):
+                raise Unsafe("%s, die wie Testdateien heißen (x.test.ts, x.spec.js, __tests__/x.js): %s"
+                             % (form, text))
+            real = self.paths.inside(text, self.cwd, "Testdatei")
+            if not os.path.isfile(real):
+                raise Unsafe("%s; keine Datei: %s" % (form, text))
+            self.not_fresh(real, text, "Testdatei")
 
     def cd(self, args):
         if len(args) != 1 or args[0] == "-":
@@ -373,7 +412,7 @@ class Checker:
                     return self.paths_in_args(rest)
                 continue
             # Erstes Nicht-Optionswort ist das Skript; es muss aus dem Worktree stammen.
-            self.paths.inside(a, self.cwd, "Skript")
+            self.script(a)
             return self.paths_in_args(args[k + 1:])
         raise Unsafe("python3 ohne Skriptdatei liest Code von stdin")
 
@@ -456,7 +495,7 @@ class Checker:
             if any(os.path.islink(os.path.join(cache, e)) for e in entries):
                 raise Unsafe("%s; Symlink in __pycache__" % allowed)
 
-    def not_fresh(self, real, text):
+    def not_fresh(self, real, text, what="Schreibziel"):
         """Kein Schreibziel in einem Worktree, den dieser Befehl erst anlegt (Security-Review):
         Seine Dateien gibt es zur Prüfzeit nicht, ein Symlink aus dem geprüften Commit
         (z -> ~/.zshrc) bliebe für realpath unsichtbar. Im nächsten Befehl sieht realpath ihn.
@@ -466,7 +505,7 @@ class Checker:
         key = fold(real)
         for fresh in map(fold, self.added):
             if key == fresh or key.startswith(fresh + os.sep):
-                raise Unsafe("Schreibziel %s im gerade angelegten Worktree: erst im nächsten Befehl" % text)
+                raise Unsafe("%s %s im gerade angelegten Worktree: erst im nächsten Befehl" % (what, text))
 
     def paths_in_args(self, args):
         """Jedes Argument, das ein Pfad sein kann, muss im Worktree liegen: jedes
@@ -764,7 +803,8 @@ def server_head(root):
 
 
 def project_checks(root):
-    """Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl. Quelle wie im
+    """(Prüfbefehle des Projekts als Liste von Wortlisten je Teilbefehl, Wortliste von CHECK_TEST).
+    Die zweite ist leer, wenn CHECK_TEST fehlt oder mehr als ein Befehl ist. Quelle wie im
     Konfigurationsvertrag: .slickrails/config.sh, sonst .slickfab/config; als Text aus origin/HEAD,
     nur CHECK_*-Werte, die sich ohne Variablen und Ersetzung zerlegen lassen. Im Worktree aus
     dem Haupt-Checkout: Ein PR könnte sonst über seine config.sh Befehle freischalten."""
@@ -788,11 +828,13 @@ def project_checks(root):
         r = run("cat-file", "blob", server.group(1) + ":" + rel)   # Objekt-ID statt Name
         if r.returncode:   # Fehler/Zeitlimit: keine Prüfbefehle bzw. deny in main()
             continue
-        checks = []
+        checks, test = [], []
         for line in r.stdout.decode("utf-8", "replace").splitlines():   # tolerant: Repo-Datei
             m = CHECK_KEY.match(line.strip())
             if not m:
                 continue
+            if m.group(1) == "CHECK_TEST":   # wie in der Shell zählt die letzte Zeile
+                test = []
             try:
                 segments = lex(m.group(2))
             except Unsafe:
@@ -800,8 +842,10 @@ def project_checks(root):
             if any(redirects for _, redirects, _ in segments):
                 continue
             checks.extend([w.text for w in words] for words, _, _ in segments if words)
-        return checks
-    return []
+            if m.group(1) == "CHECK_TEST" and len(segments) == 1:
+                test = [w.text for w in segments[0][0]]
+        return checks, test
+    return [], []
 
 
 def is_checking_role(event):

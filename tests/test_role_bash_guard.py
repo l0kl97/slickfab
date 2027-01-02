@@ -7,6 +7,7 @@ das Repo dauerhaft ändert oder etwas nach außen schickt, und greift sonst nirg
 """
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -544,6 +545,182 @@ class ForbiddenTest(unittest.TestCase):
         reason = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("git push", reason)
         self.assertIn("Worktree", reason)
+
+
+def put(p, *files):
+    """Legt leere Dateien im Worktree an."""
+    for rel in files:
+        path = os.path.join(p.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w"):
+            pass
+
+
+class ScriptStartTest(unittest.TestCase):
+    """node, sh, bash und python3 starten Skripte des Projekts."""
+
+    def test_project_scripts_start(self):
+        p = Project(self)
+        put(p, "scripts/check.js", "scripts/check.sh", "scripts/check.py", "a.txt")
+        for cmd in ("node scripts/check.js", "node ./scripts/check.js a.txt", "sh scripts/check.sh",
+                    "bash scripts/check.sh a.txt", "python3 scripts/check.py", "python3 -B scripts/check.py a.txt",
+                    "cd scripts && node check.js"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(p.decide(cmd), "pass")
+
+    def reason(self, p, cmd):
+        out = p.run(p.event(cmd, "slickfab:reviewer")).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_scripts_under_node_modules_are_denied(self):
+        # Fremde Paketskripte sind der Umweg um den Testbefehl der Konfiguration herum.
+        p = Project(self)
+        put(p, "node_modules/vitest/vitest.mjs", "packages/a/node_modules/x/run.py", "lib/NODE_MODULES/x.js",
+            "scripts/my_node_modules.js")
+        os.makedirs(os.path.join(p.root, "node_modules", ".bin"))
+        os.symlink("../vitest/vitest.mjs", os.path.join(p.root, "node_modules", ".bin", "vitest"))
+        os.symlink("node_modules", os.path.join(p.root, "deps"))
+        os.symlink("../node_modules/vitest/vitest.mjs", os.path.join(p.root, "scripts", "check.js"))
+        for cmd in ("node node_modules/vitest/vitest.mjs run x", "node ./node_modules/.bin/vitest",
+                    "node deps/vitest/vitest.mjs", "node scripts/check.js",
+                    "node NODE_MODULES/vitest/vitest.mjs", "node lib/NODE_MODULES/x.js",
+                    "node scripts/../node_modules/vitest/vitest.mjs",
+                    "cd node_modules/vitest && node vitest.mjs", "node node_modules",
+                    "sh node_modules/.bin/vitest", "bash deps/.bin/vitest", "sh Node_Modules/.bin/vitest",
+                    "python3 packages/a/node_modules/x/run.py", "python3 -B deps/vitest/vitest.mjs"):
+            with self.subTest(cmd=cmd):
+                self.assertIn("node_modules", self.reason(p, cmd))
+                self.assertIn("CHECK_TEST", self.reason(p, cmd))
+        self.assertEqual(p.decide("node scripts/my_node_modules.js"), "pass")   # nur der ganze Pfadteil
+
+    def test_scripts_outside_the_worktree_are_denied(self):
+        p = Project(self)
+        put(p, "../fremd.js")
+        os.symlink("../fremd.js", os.path.join(p.root, "link.js"))
+        for start in ("node", "sh", "bash", "python3"):
+            for path in ("../fremd.js", "link.js"):
+                with self.subTest(start=start, path=path):
+                    self.assertEqual(p.decide("%s %s" % (start, path)), "deny")
+
+
+class SingleTestFileTest(unittest.TestCase):
+    """Der Testbefehl der Konfiguration (CHECK_TEST aus origin/HEAD) darf in Node-Projekten einzelne
+    bestehende Testdateien aus dem Worktree bekommen, sonst nichts."""
+
+    def project(self, config='CHECK_TEST="npx vitest run"\nCHECK_LINT="npx eslint"\n'):
+        p = Project(self)
+        p.root = os.path.join(p.outside, "wt")   # ohne Leerzeichen: sonst fiele der absolute Pfad daran durch
+        put(p, "src/a.test.ts", "src/b.test.ts", ".slickfab-review-10/src/r.test.ts")
+        on_main(p.root, {CONFIG: config})
+        return p
+
+    def check(self, p, want, *commands):
+        for cmd in commands:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(p.decide(cmd), want)
+
+    def test_existing_test_files_are_accepted(self):
+        p = self.project()
+        self.check(p, "pass", "npx vitest run src/a.test.ts", "npx vitest run ./src/a.test.ts src/b.test.ts",
+                   "cd .slickfab-review-10 && npx vitest run src/r.test.ts", "cd src && npx vitest run a.test.ts",
+                   "npx vitest run src/a.test.ts && npx vitest run src/b.test.ts",
+                   "npx vitest run", "npx vitest run 2>&1 | tail -3", "npx eslint")
+        for role in ROLES:
+            self.assertEqual(p.decide("npx vitest run src/a.test.ts", role), "pass")
+
+    def test_package_manager_scripts_take_files_too(self):
+        for test in ("npm test", "npm run test", "pnpm test", "yarn test"):
+            p = self.project('CHECK_TEST="%s"\n' % test)
+            self.check(p, "pass", test + " src/a.test.ts")
+            self.check(p, "deny", test + " -- src/a.test.ts", test + " --watch", test + " deploy")
+
+    def test_every_extra_word_must_be_a_plain_path(self):
+        # Jede Datei gibt es wirklich: abgelehnt wird die Form des Wortes, nicht die fehlende Datei.
+        p = self.project()
+        put(p, "-x.test.ts", "--config=x.ts", "--config", "x.ts", "src/a=b.test.ts", "src/a~.test.ts",
+            "src/[id].test.ts", "src/*.test.ts", "src/$(x).test.ts", "src/a b.test.ts", "src/a;b.test.ts")
+        self.check(p, "deny", *("npx vitest run " + w for w in (
+            "-x.test.ts", "'-x.test.ts'", "--config=x.ts", "--config x.ts", "--reporter=json", "--reporter json",
+            "--outputFile=x.ts", "--outputFile x.ts", "--", "-- src/a.test.ts", "src/a.test.ts --config x.ts",
+            "src/a=b.test.ts", "src/a~.test.ts", "~/x.test.ts", "src/../src/a.test.ts", "src/*.test.ts",
+            "'src/*.test.ts'", "'src/[id].test.ts'", "'src/$(x).test.ts'", "'src/a b.test.ts'",
+            "'src/a;b.test.ts'", "''", os.path.join(p.root, "src/a.test.ts"))))
+
+    def test_only_files_named_like_tests(self):
+        # Security-Review: `npx turbo run test deploy` startete eine zweite Aufgabe, sobald ein PR
+        # eine Datei `deploy` mitbringt.
+        p = self.project('CHECK_TEST="npx turbo run test"\n')
+        good = ("src/a.test.ts", "src/a.spec.mjs", "a.test.cjs", "src/a.test.tsx", "src/a.spec.js",
+                "src/__tests__/a.js", "__tests__/sub/a.jsx")
+        bad = ("deploy", "src/deploy", "src/a.ts", "package.json", "src/a.test", "src/a.test.ts.snap", "test.ts",
+               "src/atest.ts", "src/a.test.json", "__tests__/deploy", "my__tests__/a.js", "src/a.testxts")
+        put(p, *good + bad)
+        self.check(p, "pass", *("npx turbo run test " + w for w in good))
+        self.check(p, "deny", *("npx turbo run test " + w for w in bad))
+
+    def test_only_existing_files_in_the_worktree(self):
+        p = self.project()
+        put(p, "../draussen.test.ts", ".git/x.test.ts", "src/ordner.test.ts/x")
+        os.symlink("../../draussen.test.ts", os.path.join(p.root, "src", "link.test.ts"))
+        os.symlink(p.outside, os.path.join(p.root, "raus"))
+        self.check(p, "deny", *("npx vitest run " + w for w in (
+            "src/fehlt.test.ts", "src/ordner.test.ts", "src", ".", "a", "src/a.test.ts src/fehlt.test.ts", "src/fehlt.test.ts src/a.test.ts",
+            "../draussen.test.ts", "src/link.test.ts", "raus/draussen.test.ts", ".git/x.test.ts")))
+        # Ein Ordner, den derselbe Befehl neu anlegt, hat beim Lauf andere Dateien als bei der Prüfung.
+        self.check(p, "deny", "git worktree remove --force .slickfab-review-10 && git worktree add --detach "
+                   ".slickfab-review-10 HEAD && cd .slickfab-review-10 && npx vitest run src/r.test.ts")
+
+    def test_no_redirect_no_other_chain_no_environment(self):
+        p = self.project()
+        cmd = "npx vitest run src/a.test.ts"
+        self.check(p, "deny", cmd + " > out.txt", cmd + " 2>&1", cmd + " < src/b.test.ts", cmd + " | tail -3",
+                   cmd + "; ls", cmd + " || ls", cmd + " & ls", "ls; " + cmd, "ls | " + cmd, "ls || " + cmd,
+                   cmd + " && ls > out.txt", "CI=1 " + cmd, "env CI=1 " + cmd)
+
+    def test_only_the_test_command(self):
+        p = self.project()
+        self.check(p, "deny", "npx eslint src/a.test.ts", "npx vitest src/a.test.ts", "npx src/a.test.ts",
+                   "npx evil run src/a.test.ts", "npx evil src/a.test.ts", "npx vitest run evil",
+                   "npm test src/a.test.ts", "npm run build src/a.test.ts")
+
+    def test_config_of_the_pull_request_does_not_count(self):
+        p = self.project()
+        with open(os.path.join(p.root, CONFIG), "w") as f:
+            f.write('CHECK_TEST="npx evil run"\n')
+        self.check(p, "deny", "npx evil run src/a.test.ts", "npx evil run")
+        git(p.root, "commit", "-qam", "pr")
+        self.check(p, "deny", "npx evil run src/a.test.ts")
+        self.check(p, "pass", "npx vitest run src/a.test.ts")
+
+    def test_other_test_commands_take_no_extra_words(self):
+        # make liest ein weiteres Wort als Ziel, bei zwei Befehlen ist unklar, welcher der Testbefehl
+        # ist, und npx allein startete die Datei selbst. Es zählt wie in der Shell die letzte Zeile.
+        for config, cmd in (('CHECK_TEST="make test"\n', "make test src/a.test.ts"),
+                            ('CHECK_TEST="npx"\n', "npx src/a.test.ts"),
+                            ('CHECK_TEST="npx tsc && npx vitest run"\n', "npx tsc src/a.test.ts"),
+                            ('CHECK_TEST="npx tsc && npx vitest run"\n', "npx vitest run src/a.test.ts"),
+                            ('CHECK_TEST="npx old"\nCHECK_TEST="npx vitest run"\n', "npx old src/a.test.ts"),
+                            ('CHECK_TEST="npx old"\nCHECK_TEST="$X"\n', "npx old src/a.test.ts")):
+            p = self.project(config)
+            self.check(p, "deny", cmd)
+            if "$X" not in config:
+                self.check(p, "pass", cmd.replace(" src/a.test.ts", ""))
+
+    def test_form_named_in_the_review_step_passes(self):
+        with open(os.path.join(ROOT, "skills", "review", "SKILL.md"), encoding="utf-8") as f:
+            m = re.search(r'With `(CHECK_TEST="[^"]+")` that is `([^`]+)`', f.read())
+        p = self.project(m.group(1) + "\n")
+        cmd = m.group(2).replace("<review worktree>", ".slickfab-review-10")
+        put(p, ".slickfab-review-10/src/a.test.ts")
+        self.check(p, "pass", cmd)
+        self.check(p, "deny", cmd + " --config x.ts")
+
+    def test_deny_reason_names_the_accepted_form(self):
+        p = self.project()
+        for cmd in ("npx vitest run --config x.ts", "npx vitest run src/a.test.ts | tail -3"):
+            out = json.loads(p.run(p.event(cmd, "slickfab:reviewer")).stdout)
+            reason = out["hookSpecificOutput"]["permissionDecisionReason"]
+            self.assertIn("npx vitest run <datei>", reason)
 
 
 class PressureFindingsTest(unittest.TestCase):

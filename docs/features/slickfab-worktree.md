@@ -60,6 +60,18 @@ Betroffenes Verhalten, festgehalten gegen den unveränderten Stand (Commit 93691
 
 Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
 
+## Charakterisierung (Startcommit, Ereignisschleife, Drucktest-Ablage; 2027-01-02)
+
+Betroffenes Verhalten, festgehalten gegen den unveränderten Stand (Commit 4b18ddd). Der Nachweis steht für alle drei Stellen hier, weil sie in einem PR geändert werden:
+
+- `slickfab-worktree`, Startcommit und rote Baseline → `test_worktree.WorktreeTest`: `test_add_green_baseline_prints_path_with_env_and_active_hooks`, `test_add_red_baseline_fails_clearly_and_leaves_nothing`, `test_fetch_between_check_and_create_does_not_change_start_commit`, `test_stale_main_checkout_is_not_used_as_reference`.
+- `slickfab-dispatch`, Check und Debug → `test_dispatch_tick.PostMergeCheck`, `test_dispatch_mask.CommandOutput`.
+- `slickfab-dispatch`, Ereignisschleife → `test_dispatch_tick.Watch`.
+- `tests/pressure/run.sh` und `auszug.py`, Ablage → `test_pressure_run`, `test_pressure_auszug`.
+- Befehl: `cd tests && python3 -m unittest <die Namen oben>` → `Ran 58 tests in 82.105s`, `OK`. Ganze Suite davor: `sh tests/run.sh` → `Ran 1751 tests in 635.009s`, `OK`, `slickfab tests: ok`.
+
+Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
+
 ## Grenzen & offene Punkte
 
 - Die Erkennung übersprungener Tests braucht eine Testanzahl in der Ausgabe. Verrät die Ausgabe keine Zahl (z. B. `go test` ohne `-v`), gibt `add` eine WARNUNG aus und vergleicht nicht.

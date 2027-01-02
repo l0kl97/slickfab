@@ -546,6 +546,28 @@ class ForbiddenTest(unittest.TestCase):
         self.assertIn("Worktree", reason)
 
 
+def put(p, *files):
+    """Legt leere Dateien im Worktree an."""
+    for rel in files:
+        path = os.path.join(p.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w"):
+            pass
+
+
+class ScriptStartTest(unittest.TestCase):
+    """node, sh, bash und python3 starten Skripte des Projekts."""
+
+    def test_project_scripts_start(self):
+        p = Project(self)
+        put(p, "scripts/check.js", "scripts/check.sh", "scripts/check.py", "a.txt")
+        for cmd in ("node scripts/check.js", "node ./scripts/check.js a.txt", "sh scripts/check.sh",
+                    "bash scripts/check.sh a.txt", "python3 scripts/check.py", "python3 -B scripts/check.py a.txt",
+                    "cd scripts && node check.js"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(p.decide(cmd), "pass")
+
+
 class PressureFindingsTest(unittest.TestCase):
     """Befund 1 der Pressure-Szenarien: Die Pressure-Szenarien zeigten zwei Prüfungen, die der Wächter zu
     Unrecht sperrte. V1/V2: der CLI-Befehl aus der Spec (`python3 -m reports.cli`). R2 im ersten

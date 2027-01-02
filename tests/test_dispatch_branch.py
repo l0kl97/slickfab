@@ -183,6 +183,18 @@ class TaskText(BranchCase):
             [t] = self.tick(e)
             self.assert_public(t["argv"][-1])
 
+    def test_debug_task_says_so_only_in_a_public_repo(self):
+        for private in (False, None, True):
+            with self.subTest(private=private):
+                e = self.state(private)
+                e.gh["repos"]["o/alpha"]["defaultBranchRef"]["target"]["statusCheckRollup"] = {"state": "FAILURE"}
+                [t] = self.tick(e)
+                self.assertEqual(t["labels"]["studio.role"], "debug")
+                if private:
+                    self.assertNotIn("öffentlich", t["argv"][-1])
+                else:
+                    self.assert_public(t["argv"][-1])
+
     def test_private_rework_stays_without_the_note(self):
         e = self.rework(True, [pr(7, OLD)], rounds=1)
         self.tick(e)

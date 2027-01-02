@@ -492,6 +492,11 @@ class DebugCleanupTest(unittest.TestCase):
                       "and report it", reg)
         self.assertIn("no skipping", reg)
 
+    def test_public_repo_gets_no_ticket_id(self):
+        self.assertIn("In a public repository (`gh repo view --json visibility`; unknown counts as public), the "
+                      "ticket ID goes into no branch name, commit, pull request title or pull request text.",
+                      part(DEBUG, "### 8. Why not caught"))
+
     def test_return_to_hypotheses_is_capped(self):
         # Pre-Push-Review: ohne Deckel kreist debug zwischen Hypothesen und Korrektur.
         reg = part(DEBUG, "### 6. Regression test")

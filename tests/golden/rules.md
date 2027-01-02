@@ -404,6 +404,8 @@ Answer two questions and write them into the result, into the commit and, if the
 - **Recurrence guard:** What prevents a bug of this kind from coming back? The regression test only covers this case; name a check or rule for the whole kind and put it forward as a proposal (for `/slickfab:retro`), instead of building it in unasked.
 
 Then you commit (the message names the confirmed hypothesis, so that the next person learns from it). If the bug belongs to a ticket that is being built right now, work continues there; otherwise you open a pull request against the main branch, do not merge.
+
+In a public repository (`gh repo view --json visibility`; unknown counts as public), the ticket ID goes into no branch name, commit, pull request title or pull request text.
 <!-- /regel:debug/warum-nicht-gefangen -->
 
 <!-- regel:debug/vertrag-quelle -->

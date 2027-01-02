@@ -7,9 +7,9 @@ import json
 import os
 import unittest
 
-from dispatch_fakes import REPO_ROOT, issue, planned, pr, term
+from dispatch_fakes import REPO_ROOT, issue, marker, planned, pr, term
 from test_dispatch import decide
-from test_dispatch_branch import NEW, OLD, BranchCase
+from test_dispatch_branch import B, NEW, OLD, BranchCase
 
 DONE = [("uuid-EX-1", "S-done")]
 
@@ -57,6 +57,20 @@ class SetsDone(DoneCase):
                 with self.subTest(labels=labels, terms=len(terms)):
                     self.assertEqual(self.kinds(self.ready(labels=labels, terms=terms)), ["set_done"])
 
+    def test_done_despite_a_label_is_logged_and_the_label_stays(self):
+        # Eine offene Frage muss sichtbar bleiben: Der einzige Schreibzugriff ist das Done.
+        for label in ("slickfab:needs-human", "slickfab:replan", "slickfab:rework"):
+            with self.subTest(label):
+                e = self.ready(labels=("S", label))
+                self.run_tick(e)
+                self.assertEqual((e.linear.states_set(), len(e.linear.writes())), (DONE, 1))
+                self.assertIn("EX-1 auf Done gesetzt (PR #7 gemergt) trotz Label %s, es bleibt stehen\n" % label,
+                              e.log())
+        for labels in (("S", "slickfab:ready"), ("S",)):   # ready wartet genau auf diesen Merge
+            e = self.ready(labels=labels)
+            self.run_tick(e)
+            self.assertIn("EX-1 auf Done gesetzt (PR #7 gemergt)\n", e.log())
+
     def test_only_the_assigned_pr_merged_into_the_default_branch_counts(self):
         cases = {"fork": [merged(cross=True)], "anderer Zielzweig": [merged(base="release")],
                  "anderes Ticket": [merged(branch="fab-0123456789")], "offen": [pr(7, NEW)], "keiner": []}
@@ -88,6 +102,18 @@ class HumanChangedTheStatus(DoneCase):
 
     def test_todo_is_never_closed(self):
         self.assertEqual(self.kinds(self.ready(status="Todo")), [])
+
+    def test_reason_for_the_human_fits_the_visibility(self):
+        # Im öffentlichen Repo führt der Hinweis auf die Linear-GitHub-Automatik in die Irre.
+        for private, branch in ((False, NEW), (True, OLD)):
+            for role, verdict in (("implementer", None), ("reviewer", "MERGE")):
+                with self.subTest(private=private, role=role):
+                    [a] = self.plan(self.state(
+                        private, [merged(branch=branch)], comments=[(marker("DONE", verdict), B + 2)],
+                        terms=[term("t1", "EX-1", role, seq=B + 1, labels={"slickfab.head": "h1"})]))
+                    self.assertEqual(a["action"], "needs_human")
+                    self.assertEqual("Linear-GitHub-Automatik" in a["reason"], private)
+                    self.assertEqual("PR gemergt (#7), Ticket steht auf In Progress" in a["reason"], not private)
 
     def test_status_changed_since_reading_is_left_alone(self):
         for now in ("In Progress", "Canceled", "Done"):
@@ -134,6 +160,17 @@ class AnotherPrIsOpen(DoneCase):
         for count, expected in ((100, "set_done"), (101, "needs_human")):
             e = self.ready(prs=[pr(100 + n, "other-%d" % n) for n in range(count)] + [merged()])
             self.assertEqual(self.kinds(e), [expected], count)
+
+    def test_missing_page_info_is_not_read_as_complete(self):
+        for info in ({}, None, {"hasNextPage": None}, "absent"):
+            with self.subTest(info=info):
+                e = self.ready()
+                e.gh["open_page_info"] = info
+                e.linear.issues["Alpha"].append(issue("EX-2"))
+                self.run_tick(e)
+                self.assertEqual(e.linear.states_set(), [])
+                self.assertIn("noch ein Pull Request offen", e.linear.comments("EX-1")[0])
+                self.assertEqual([t["labels"]["studio.issue"] for t in e.hc_now()["terminals"]], ["EX-2"])
 
 
 class IdempotentAndDry(DoneCase):

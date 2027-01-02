@@ -170,6 +170,10 @@ if cmd == "api graphql":
         wanted = [s.strip() for s in states.split(",")]
         hits = [dict(p) for p in every if p.get("state") in wanted]
         repo[alias or "pullRequests"] = {"nodes": hits[:int(n)], "pageInfo": {"hasNextPage": len(hits) > int(n)}}
+    if "open_page_info" in st:   # GitHub sagt nicht, ob die Liste offener PRs vollständig ist
+        repo["open"]["pageInfo"] = st["open_page_info"]
+        if st["open_page_info"] == "absent":
+            del repo["open"]["pageInfo"]
     for conn in [v for v in repo.values() if isinstance(v, dict) and isinstance(v.get("nodes"), list)]:
         for node in conn["nodes"]:
             for key in ("comments", "reviews"):   # Fenster wie GitHub: first = älteste, last = neueste

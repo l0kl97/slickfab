@@ -796,7 +796,7 @@ def report_hint(ticket):
 
 
 def id_rule(ctx, a):
-    """(Zusatz zum Pull Request, Satz zu öffentlichen Texten) für Aufträge an den Umsetzer."""
+    """(Zusatz zum Pull Request, Satz zu öffentlichen Texten) für Aufträge an Umsetzer und Debugger."""
     if a["project"] in ctx.private:
         return " mit der Ticket-ID", ""
     return "", (" Das Repo ist öffentlich: Die Ticket-ID steht nicht in Branch, Commits, PR-Titel und PR-Text; "
@@ -1140,7 +1140,9 @@ def do_set_done(ctx, a):
                            "{ success } }", {"id": i["id"], "state": done[0]}, ActionError)
     if (data.get("issueUpdate") or {}).get("success") is not True:
         raise ActionError("Status Done an %s nicht gesetzt" % ticket)
-    ctx.log("%s auf Done gesetzt (PR #%d gemergt)" % (ticket, a["pr"]))
+    despite = [l for l in a["labels"] if l != "slickfab:ready"]   # ready wartet genau auf diesen Merge
+    ctx.log("%s auf Done gesetzt (PR #%d gemergt)%s" % (
+        ticket, a["pr"], " trotz Label %s, es bleibt stehen" % ", ".join(despite) if despite else ""))
     ctx.save_book(a["project"], done_prs=dict(ctx.book.get(a["project"], {}).get("done_prs", {}), **{ticket: a["pr"]}))
 
 
@@ -1195,7 +1197,8 @@ def do_start_debug(ctx, a):
     name = "debug-%s" % sha[:7].lower()
     folder = worktree_add(ctx, p, name, None, ("--sha", sha, "--check", "true"))
     task = ("Der Hauptzweig von %s ist rot bei %s. Finde die Ursache mit roter Schleife im Worktree %s, behebe sie "
-            "per Pull Request und lege bei Bedarf ein Ticket an. Ende mit SLICKFAB-STATUS." % (p["github"], sha, folder))
+            "per Pull Request und lege bei Bedarf ein Ticket an.%s Ende mit SLICKFAB-STATUS."
+            % (p["github"], sha, folder, id_rule(ctx, a)[1]))
     booked_start(ctx, project, {"debugged_sha": sha}, lambda: start_or_roll_back(
         ctx, p, name, lambda: start_role(ctx, p, "debug", project, folder, task, project)))
 
@@ -1308,7 +1311,7 @@ def execute(ctx, actions):
                 msg = mask("MENSCH: %s: %s; nächster tick versucht es neu" % (a["ticket"], reason))
                 ctx.log(msg)
                 print(msg, flush=True)
-                if a.get("parked"):
+                if "slickfab:needs-human" in a["labels"]:
                     continue
             try:
                 do_needs_human(ctx, {"ticket": a.get("ticket"), "project": a.get("project"),

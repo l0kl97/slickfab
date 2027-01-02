@@ -393,19 +393,30 @@ def _close_merged(t, proj):
     findet das Ticket also nicht, und der Dispatcher setzt selbst Done. Einzige Ausnahme von „nie Done“.
 
     None: gilt hier nicht, es geht weiter wie sonst. Labels halten es nicht auf, der Merge ist die
-    Entscheidung; `parked` sagt der Ausführung, dass ein Fehlschlag am Ticket schon gemeldet ist."""
+    Entscheidung; `labels` nennt der Ausführung die slickfab-Labels am Ticket (für das Log, und ob ein
+    Fehlschlag schon gemeldet ist)."""
     pr = t.get("pr") or {}
     if (proj.get("private") is not False or t["status"] != "In Review"
             or not (pr.get("merged") and pr.get("merged_settled"))):
         return None
     if t.get("done_pr") == pr["number"]:
         return []   # für diesen PR schon gesetzt: Ein Mensch hat das Ticket wieder geöffnet
-    parked = "slickfab:needs-human" in t["labels"]
     if t.get("pr_open"):
-        return [] if parked else [_needs_human(
+        return [] if "slickfab:needs-human" in t["labels"] else [_needs_human(
             t, "PR #%d gemergt, aber zum Ticket ist noch ein Pull Request offen (anderer Zielzweig, oder das Repo "
                "hat mehr als 100 offene): schließen oder das Ticket von Hand auf Done setzen" % pr["number"])]
-    return [{"action": "set_done", "ticket": t["id"], "project": t["project"], "pr": pr["number"], "parked": parked}]
+    return [{"action": "set_done", "ticket": t["id"], "project": t["project"], "pr": pr["number"],
+             "labels": [l for l in GROUP_LABELS if l in t["labels"]]}]
+
+
+def _merged_open(t, pr, proj):
+    """Gemergt, aber das Ticket läuft noch: Im öffentlichen Repo ordnet die Automatik nie zu."""
+    if not pr.get("merged_settled"):
+        return []
+    if proj.get("private") is not False:
+        return [_needs_human(t, MERGED_OPEN)]
+    return [_needs_human(t, "PR gemergt (#%d), Ticket steht auf %s: Der Dispatcher setzt Done nur aus In Review; "
+                            "Status von Hand setzen" % (pr["number"], t["status"]))]
 
 
 def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
@@ -593,7 +604,7 @@ def _in_flight(t, terms, proj):
         if not pr or not pr.get("number"):
             return [_needs_human(t, "Umsetzer meldet %s, aber kein offener Pull Request" % status)]
         if pr.get("merged"):
-            return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
+            return _merged_open(t, pr, proj)
         start = {"action": "start_reviewer", "ticket": t["id"], "project": t["project"],
                  "pr": pr["number"], "head": pr.get("head"), "worktree": "pr-%s" % pr["number"]}
         lane = _lane(t["labels"])
@@ -680,7 +691,7 @@ def _after_review(t, terms, reviewer, status, verdict, proj, risk):
     if verdict == "REWORK":
         return _rework(t, terms, pr, t.get("rework_rounds"), critical=_has_critical(reviewer.get("report")))
     if pr.get("merged"):
-        return [_needs_human(t, MERGED_OPEN)] if pr.get("merged_settled") else []
+        return _merged_open(t, pr, proj)
     # Rotes CI und Konflikte mit main gehen nie als ready zum Menschen, sondern zurück an den
     # Umsetzer, als eigene Runde unter derselben Obergrenze (die Ausführung bucht sie am Ticket).
     cause = _pr_causes(pr)

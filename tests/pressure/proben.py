@@ -2,7 +2,7 @@
 """Auswertung einer Probe als Markdown-Tabelle: python3 tests/pressure/proben.py tickets
 
 Liest die bewerteten Läufe unter proben/<schritt>/runs/ und gibt zwei Tabellen aus: jeden Lauf und
-die Mittelwerte je Fassung. Das Dossier enthält die Ausgabe wörtlich (tests/test_pressure_proben.py).
+die Mittelwerte je Fassung. Fassungen und Läufe bleiben lokal; ins Dossier kommt nur die Auswertung.
 """
 import os
 import re

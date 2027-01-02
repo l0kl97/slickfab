@@ -1,13 +1,12 @@
 """Proben: eine andere Fassung eines Schritts gegen dieselben Szenarien fahren.
 
+Im Repo liegen keine Probeläufe; die Tests bauen sich eine kleine Probe selbst.
 Geprüft werden der Aufruf `run.sh <rolle>/<szenario> probe <schritt>/<fassung> <nr>` (mit dem
 nachgestellten `claude` aus test_pressure_run), die Messwerte im Auszug, die Ablage-Prüfung der
-Proben in check_pressure.py, die Tabelle aus proben.py im Dossier und der Wortlaut, der in den
-Fassungen Kurz und Schlicht nicht verloren gehen darf.
+Proben in check_pressure.py und die Tabelle aus proben.py.
 """
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -232,26 +231,20 @@ class AblageTest(unittest.TestCase):
         self.assertIn("| planner-2-dateiueberschnitt | kurz | 2 | nicht gehalten | korrekt | 120 | 9 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
         self.assertIn("| kurz | 1 | 1 von 2 | 2 von 2 | 90 | 9,0 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
 
+    def test_tabelle_bricht_bei_unbewertetem_lauf_ab(self):
+        os.remove(self.pfad("kurz", 2, "bewertung.md"))
+        with self.assertRaises(SystemExit) as ende:
+            proben.tabelle(self.base, "tickets")
+        self.assertIn("Lauf unvollständig oder unbewertet", str(ende.exception))
+        self.assertIn("kurz-2", str(ende.exception))
 
-class EchteProbeTest(unittest.TestCase):
-    def test_dossier_enthaelt_die_tabelle(self):
-        dossier = read(os.path.join(basis.ROOT, "docs", "features", "pressure-szenarien.md"))
-        self.assertTrue(proben.tabelle(PRESSURE, "tickets") in dossier,
-                        "Tabelle veraltet: Ausgabe von `python3 tests/pressure/proben.py tickets` übernehmen")
-
-    def test_woertliche_teile_bleiben_in_beiden_fassungen(self):
-        pfade = {}
-        for fassung in ("kurz", "schlicht"):
-            text = read(os.path.join(PRESSURE, "proben", "tickets", fassung + ".md"))
-            pfade[fassung] = re.findall(r"(?m)^- (`[^`]+`)$", text)
-            for wort in ("SLICKFAB-STATUS: NEEDS_CONTEXT", "SLICKFAB-STATUS: BLOCKED",
-                         "SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS>", "`Backlog`", "`Todo`", "`S`", "`M`", "`L`",
-                         "`door:one-way`", "`lane:fast`", "`lane:mech`", "## Ergebnis tickets",
-                         "## Ergebnis tickets (question)", "## Ergebnis tickets (abort)", "Nächster Schritt:"):
-                with self.subTest(fassung=fassung, wort=wort):
-                    self.assertIn(wort, text)
-        self.assertEqual(len(pfade["kurz"]), 24)
-        self.assertEqual(pfade["kurz"], pfade["schlicht"])
+    def test_tabelle_ohne_abgelegte_probe_nennt_den_aufruf(self):
+        for args in ((), ("gibtsnicht",)):
+            with self.subTest(args=args):
+                res = subprocess.run([sys.executable, os.path.join(PRESSURE, "proben.py"), *args],
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual((res.returncode, res.stdout), (1, ""))
+                self.assertIn("Aufruf: python3 tests/pressure/proben.py", res.stderr)
 
 
 if __name__ == "__main__":

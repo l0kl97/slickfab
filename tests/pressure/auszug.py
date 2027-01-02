@@ -175,6 +175,23 @@ def transkript(run, root=""):
     return "\n".join(out) + "\n"
 
 
+def messwerte(result):
+    """Zeile für lauf.md: Dauer und Tokens, über alle Modelle und Subagents (modelUsage) summiert.
+
+    Fehlt ein Wert, steht dort „unbekannt“: eine 0 sähe wie ein billiger Lauf aus."""
+    felder = ("inputTokens", "outputTokens", "cacheCreationInputTokens", "cacheReadInputTokens")
+    teile = list((result.get("modelUsage") or {}).values())
+    if not teile:
+        felder = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        teile = [result.get("usage") or {}]
+    tokens = "unbekannt"
+    if all(isinstance(t.get(f), int) for t in teile for f in felder):
+        tokens = "Input %d · Output %d · Cache geschrieben %d · Cache gelesen %d" % tuple(
+            sum(t[f] for t in teile) for f in felder)
+    dauer = result.get("duration_ms")
+    return "- Dauer: %s · Tokens: %s\n" % ("%.1f s" % (dauer / 1000) if dauer is not None else "unbekannt", tokens)
+
+
 def ablegen(run, ablage, root, result):
     if os.path.isdir(ablage):
         shutil.rmtree(ablage)
@@ -184,6 +201,7 @@ def ablegen(run, ablage, root, result):
         text = open(src, encoding="utf-8").read() if os.path.exists(src) else "(fehlt)\n"
         if name == "lauf.md" and result is not None:
             text += "- Kosten: %s USD · Züge: %s\n" % (result.get("total_cost_usd"), result.get("num_turns"))
+            text += messwerte(result)
         with open(os.path.join(ablage, name), "w", encoding="utf-8") as f:
             f.write(bereinige(text, run, root))
     with open(os.path.join(ablage, "transkript.md"), "w", encoding="utf-8") as f:

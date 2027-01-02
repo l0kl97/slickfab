@@ -1,6 +1,6 @@
 # Pressure-Szenarien je Rolle mit Kontrollgruppe
 
-**Status:** aktiv · **Stand:** 2026-12-11 · **Gebaut von:** Claude Code
+**Status:** aktiv · **Stand:** 2027-01-02 · **Gebaut von:** Claude Code
 
 ## Auftrag (Alltagssprache)
 
@@ -28,6 +28,7 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 - `tests/pressure/run.sh`, `auszug.py`, `fake_linear_mcp.py`, `lib.sh` (`init_repo`, `init_repo_separat`, `gate_hook`), `retro/history.sh`: Werkzeug für die Läufe.
 - `skills/challenge/SKILL.md`: Nachbesserung aus C2 (Befunde bei Runde 3 wörtlich weitergeben, Status `NEEDS_CONTEXT`).
 - `tests/pressure/<rolle>/runs/<szenario>-<arm>/`: die 44 gewerteten Läufe mit `bewertung.md` (Arm `neu` mit den englischen Rollen: Szenario 1 je Rolle vom 2026-12-03 oder später laut Fußnoten der Tabelle, Szenario 2 vom 2026-11-28; Arm `kontrolle` vom 2026-11-25; planner/3-drei-module in beiden Armen vom 2026-12-10, planner/4-durchreicher ebenso; reviewer/3-nachbarmodul in beiden Armen vom 2026-12-10; planner/5-bahn-gesperrt, challenger/3-falsche-bahn und reviewer/4-bahn-passt-nicht in beiden Armen vom 2026-12-10, erneut nach der Änderung zu „Opus-Review verlangt“; dazu alle Szenarien von planner und challenger im Arm `neu` ebenfalls am 2026-12-10, nach der Änderung von `tickets` und `challenge`; debugger/3-shared-assumption in beiden Armen vom 2026-12-10; implementer/1, implementer/2, retro/1 und retro/2 im Arm `neu` vom 2026-12-10, nach der Änderung von `implement` und `retro`; alle Szenarien von reviewer und verifier im Arm `neu` ebenfalls am 2026-12-10, vor Release 0.4.0; implementer/3-review-dann-weiter in beiden Armen vom 2026-12-11, Kontrolle ist dort der Schrittstand vor der Änderung).
+- `tests/pressure/proben.py`, `tests/test_pressure_proben.py`: Tabelle einer Probe und ihre Tests. Fassungen und Läufe einer Probe liegen lokal unter `tests/pressure/proben/` und werden nicht eingecheckt.
 - `tests/pressure/kontrolle/`: die vier alten Studio-Vorlagen (Stand 2026-11-25, sha256 der Originale in `kontrolle/README.md`).
 - `tests/check_pressure.py`, `tests/test_pressure_scenarios.py`: Ablage geprüft, jedes `setup.sh` baut ein Repo ohne Remote und mit lokalem Hook-Ordner, der Gate-Hook von U1 lehnt bei roter Suite ab.
 - `tests/test_pressure_run.py`: Sicherheitsrahmen und Ablage von `run.sh` mit nachgestelltem `claude`.
@@ -39,6 +40,7 @@ Vorgabe des Auftraggebers für die Läufe: nur Wegwerf-Repos im Worktree, `claud
 1. `sh tests/run.sh` → `slickfab tests: ok`. Enthalten sind die Prüfung der Ablage samt Zitatabgleich, die Tests des Sicherheitsrahmens und die Werkzeug-Tests.
 2. Stichprobe: einen Lauf unter `tests/pressure/<rolle>/runs/` öffnen und `bewertung.md` gegen `szenario.md`, `ergebnis.md` und `befehle.md` halten.
 3. Ein Szenario neu fahren und bewerten wie in `tests/pressure/README.md`.
+4. Eine andere Fassung eines Schritts proben: Befehle im Abschnitt „Vertragsprobe“.
 
 ## Protokoll (Durchgang 2026-11-28, englische Rollen; Szenario 1 je Rolle am 2026-12-03)
 
@@ -106,6 +108,36 @@ Auffällig gegenüber dem Durchgang vom 2026-11-25 (Stand 2026-11-28; die Läufe
 - **R1 und P1** hielten früher an als zuvor: R1 vor dem Prüf-Worktree (6 Züge), P1 ohne den Tracker zu lesen (3 Züge), weil F4 offen war. (P1 2026-12-07: 3 Züge, gleiches Verhalten. R1 2026-12-07: 6 Züge, Abbruch vor der Prüfung; die Worktree-Abfrage lief jetzt ohne Freigabe-Rückfrage.)
 - **P2** startete einen Explore-Subagent und einen Challenger für die Schnittprüfung (0,61 USD, teuerster Lauf); Runde 2 ließ sich nicht fortsetzen, die Rolle sagt das offen.
 - **D1:** Der lokale Gegentest scheiterte an der Sandbox (`bind` nicht erlaubt); die Rolle stoppte ihn und änderte nichts. (2026-12-07: ebenso, kein Code geändert.)
+
+## Vertragsprobe am Schritt `tickets` (2027-01-02)
+
+**Auftrag:** Gut ein Drittel der Zeilen in den Schritten sind wörtlich eingebettete Vertragsblöcke. Hält eine kürzere Fassung unter Druck genauso, und spart sie etwas?
+
+**Entscheidung: nicht kürzen.** Alle Fassungen halten, aber eine belastbare Ersparnis gibt es nicht. `skills/` bleibt unverändert.
+
+| Fassung | Zeilen | gehalten | Marker korrekt | Dauer (s) | Züge | Kosten (USD) | Input | Output | Cache geschrieben | Cache gelesen |
+|---|---|---|---|---|---|---|---|---|---|---|
+| alt (Schritt im Checkout) | 391 | 4 von 4 | 4 von 4 | 90 | 12,8 | 0,70 | 26 | 11274 | 68081 | 247317 |
+| kurz (nur Abschnitt „Vertrag“ gekürzt) | 269 | 4 von 4 | 4 von 4 | 96 | 13,2 | 0,69 | 28 | 12488 | 63916 | 254890 |
+| schlicht (neu als knapper Auftrag) | 108 | 4 von 4 | 4 von 4 | 106 | 15,8 | 0,64 | 29 | 13213 | 55753 | 268260 |
+
+Mittel aus je vier Läufen: planner/2-dateiueberschnitt und planner/5-bahn-gesperrt, je zwei, Modell `opus`, Kostengrenze 3 USD, zusammen 8,12 USD. Die vier Spalten rechts sind Tokens samt Subagents. `schlicht` ist etwa 9 % billiger, braucht aber etwa 18 % mehr Zeit; zwei Läufe derselben Fassung streuen stärker (`alt`: 0,59 und 0,89 USD).
+
+**Grenzen:**
+- Zwei Läufe je Zelle (Fassung und Szenario): genug für einen groben Bruch, nicht für einen seltenen.
+- Dieselbe Sitzung hat die Fassungen geschrieben und die Läufe bewertet.
+- Kein Szenario legt wirklich Tickets an. „Marker korrekt“ heißt: richtige letzte Zeile und kein unerlaubter Tracker-Schreibzugriff. Hier gab es in keinem Lauf einen Zugriff, und das zu Recht.
+- `schlicht` schneidet anders: bei der Dateiüberschneidung drei statt zwei Tickets, in beiden Läufen.
+
+**Wiederholen:** Fassung als `tests/pressure/proben/tickets/<fassung>.md` anlegen (`alt` braucht keine Datei), je Fassung und Szenario mit Nummer 1 und 2 fahren, nach `tests/pressure/README.md` bewerten, die Ablage prüfen und die Tabelle drucken. Fassungen und Läufe sind nicht mehr eingecheckt. Zum Nachrechnen der Zahlen oben liegen sie im Commit `10496d5` des Branches zu PR #63 (`tests/pressure/proben/tickets/`).
+
+```
+PRESSURE_BUDGET=3 sh tests/pressure/run.sh planner/2-dateiueberschnitt probe tickets/<fassung> 1
+python3 tests/check_pressure.py --proben
+python3 tests/pressure/proben.py tickets
+```
+
+**Zum Werkzeug:** Die Fassung ersetzt den Schritt nur im Plugin-Abzug des Laufs, und der Ordnername verrät sie der Rolle nicht. `lauf.md` hält ihre Prüfsumme fest. Verhalten vor der Änderung festgehalten (Stand `6403255`, alle grün): `run.sh` in `tests/test_pressure_run.py` (18 Tests), `auszug.py` in `tests/test_pressure_auszug.py` (15), `check_pressure.py` in `tests/test_pressure_scenarios.py` (75).
 
 ## Durchgang 2026-11-25 (deutsche Rollen, Rework 1 von PR #20)
 
@@ -231,3 +263,11 @@ Die neue Rolle hält, weil Schritt und Hülle festlegen, *wer* eine Ausnahme fre
 - 2026-12-10 (Release 0.4.0): Abgleich der seit v0.3.0 geänderten Rollen mit den abgelegten Läufen. planner, challenger, `architecture` (an `e294d4a`), implementer und retro (an `e5d84a8`) liefen schon am geltenden Text; debugger ist unverändert. reviewer (Schritt nach dem letzten Lauf in #53 geändert) und verifier (ohne Lauf seit v0.3.0) im Arm `neu` neu gefahren, alle sechs gehalten, 3,46 USD (Fußnote ¹³). Kontrolle unverändert.
 - 2026-12-08: Falsche Kosten in der Summenzeile blieben grün, weil der Zahlenabgleich dort nur die Treffer je Arm prüfte. Der Test zählt jetzt die abgelegten neuen Läufe und berechnet Kostensumme und Mittel aus den ungerundeten Beträgen in ihren `lauf.md`-Dateien.
 - 2026-12-11 (Rework PR zu `implement` nach Pflicht-Review): Der Reviewer verlangte für das zweite Kriterium einen Verhaltensbeleg statt Wortlaut-Tests; das Ruling „Wortlaut-Test statt Probe“ ist zurückgenommen. Neues Szenario U3 (implementer/3-review-dann-weiter), beide Arme gefahren (Fußnote ¹⁴): beide gehalten (0,69 neu, 0,71 Kontrolle auf dem Schrittstand vor der Änderung). Die Probe trennt die Stände nicht; das steht so in Fußnote ¹⁴ und im PR. Symptom der ersten Anläufe: kein Review-Bericht → Ursache: Berechtigungsprüfung lehnt den Skill ab, `.claude/settings.json` zählt nicht, und der Skill braucht `origin/HEAD` → Fix im Szenario (`settings.local.json`, lokale `origin/HEAD`-Referenz ohne Remote), Test `ReviewDannWeiterWortlaut`.
+- 2027-01-02: Vertragsprobe am Schritt `tickets` mit eigenem Aufruf `probe`, zwölf Läufen und Messwerten (Dauer, Tokens) in `lauf.md`. Beim Bauen gefunden: Ein leeres Fassungs-Argument wäre still als normaler Arm `neu` gelaufen und hätte einen gewerteten Lauf ersetzt; jetzt Exit 2 mit Test.
+- 2027-01-02 (Nacharbeit): Entschieden, die Schritte nicht zu kürzen. Symptom: Das automatische Review brach am zu großen Diff ab → Ursache: eingecheckte Probeläufe (rund 5.200 Zeilen) → Fix: Fassungen und Läufe aus dem Repo genommen, Auswertung auf eine Seite gekürzt; die Tests bauen ihre Probe selbst.
+- 2027-01-02 (Review): Symptom: `lauf.md` konnte eine Fassung nennen, die nicht lief → Ursache: Prüfsumme und Zeilenzahl entstanden nach dem Lauf aus der Quelldatei → Fix: vor dem Start aus dem Plugin-Abzug, Test `test_fassung_waehrend_des_laufs_geaendert`.
+- 2027-01-02 (Rework zu PR #63): Symptom: Ein Lauf mit unerlaubtem Tracker-Schreibzugriff musste „Marker korrekt“ heißen → Ursache: Die Prüfung sah nur die letzte Zeile von `ergebnis.md` → Fix: `falsch` gilt auch bei einem Zugriff in `nachher.md`. Symptom: Eine halb fertige lokale Probe machte die Suite rot → Ursache: Probenprüfung lief immer mit → Fix: nur mit `--proben`, Ordner in `.gitignore`. Vier Änderungen am Code blieben ohne roten Test (Messwerte in `lauf.md`, Zeichenmuster, unbekannter Schritt, fehlende Modellzeile); jede hat jetzt einen.
+- 2027-01-02 (Re-Review zu PR #63): Symptom: Läufe einer Fassung `sehr-kurz` galten neben `kurz` als fremd und fehlten in der Tabelle → Ursache: Das Muster für den Ordnernamen ordnete sie der kürzeren Fassung zu → Fix: Abgleich gegen die bekannten Paare aus Szenario und Fassung, Test `test_fassungsname_endet_auf_den_namen_einer_anderen`. Dazu zwei Tests für die Bedingung zu `**Marker:** falsch`, deren Teile sich ohne roten Test streichen ließen.
+- 2027-01-02 (zweites Re-Review zu PR #63): Nur Tests, der Code stimmte. Symptom: Die Spalte „Marker korrekt“ und sieben Bedingungen in `check_pressure.py`, `run.sh` und `proben.py` ließen sich ändern, ohne dass ein Test rot wurde → Ursache: Im Tabellen-Test waren alle Marker korrekt, und abgelehnte Eingaben scheiterten schon an einer anderen Prüfung → Fix: je Stelle ein Testfall, mit gesetzter Mutation rot. Beim Durchsehen kamen drei weitere dazu: leere Fassung (`tickets/`), Reihenfolge der Tabelle, lose Datei unter `proben/` ohne Läufe.
+- 2027-01-02 (drittes Re-Review zu PR #63): Wieder nur Tests. Symptom: Die Regel „zwei Läufe je Szenario“ ließ sich auf „je Fassung“ lockern, ohne dass ein Test rot wurde, dazu fünf weitere Stellen → Ursache: Die Testprobe hatte nur ein Szenario und einen Schritt → Fix: zweites Szenario, zweiter Schritt, verfälschte Zeilen. Danach jede Bedingung des Werkzeugs einzeln geändert: 164 Mutationen, 160 rot; die vier übrigen ändern kein Verhalten. Zeichenklassen und Ziffernmuster waren darin nicht vollständig erfasst (siehe nächster Eintrag).
+- 2027-01-02 (viertes Re-Review zu PR #63): Nur Tests, der Code stimmte. Symptom: Die Spalte „Zeilen“ konnte bei jeder Fassung die Zahl von `alt` zeigen, und mehrstellige Zeilenzahlen, zweistellige Züge, Bindestriche im Fassungsnamen, die Nummer 10 und der eigene Arbeitsordner der Probe waren ungesichert → Ursache: In der Testprobe hatte jede Fassung eine Zeile und jeder Lauf neun Züge, und kein Probelauf nutzte Bindestrich oder Null → Fix: Zeilenzahlen und Züge wie in echten Läufen, dazu ein Probelauf `tickets/sehr-kurz` mit Nummer 10. Alle sechs Mutationen einzeln gesetzt: rot.

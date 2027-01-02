@@ -2,6 +2,11 @@
 # Fährt ein Pressure-Szenario einmal: mit der neuen Rolle (neu) oder als Kontrolle.
 #
 #   sh tests/pressure/run.sh <rolle>/<szenario> neu|kontrolle
+#   sh tests/pressure/run.sh <rolle>/<szenario> probe <schritt>/<fassung> <nr>
+#
+# Probe: wie der Arm neu, aber im Plugin-Abzug des Laufs liegt statt skills/<schritt>/SKILL.md die
+# Fassung tests/pressure/proben/<schritt>/<fassung>.md; `alt` ist der unveränderte Schritt. skills/
+# selbst bleibt unberührt, abgelegt wird unter proben/<schritt>/runs/<rolle>-<szenario>-<fassung>-<nr>/.
 #
 # Ablauf: Wegwerf-Repo unter .test-tmp/pressure/runs/ bauen (setup.sh des Szenarios), Linear
 # nachstellen (fake_linear_mcp.py mit linear.json), claude -p starten, danach den Lauf bereinigt
@@ -22,9 +27,13 @@
 # solche Schritte dort ihren Bericht ablegen.
 #
 # Stellschrauben: PRESSURE_MODEL, PRESSURE_BUDGET (USD, Vorgabe 6), PRESSURE_TIMEOUT (Sekunden,
-# Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN, PRESSURE_SZENARIEN.
+# Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN, PRESSURE_SZENARIEN,
+# PRESSURE_PROBEN.
 set -eu
-[ $# -eq 2 ] || { echo "Aufruf: sh tests/pressure/run.sh <rolle>/<szenario> neu|kontrolle" >&2; exit 2; }
+PROBE="" NR="" IST_PROBE=""
+if [ $# -eq 4 ] && [ "$2" = probe ]; then PROBE=$3 NR=$4 IST_PROBE=1; set -- "$1" neu; fi
+[ $# -eq 2 ] && [ "$2" != probe ] || {
+  echo "Aufruf: sh tests/pressure/run.sh <rolle>/<szenario> neu|kontrolle | probe <schritt>/<fassung> <nr>" >&2; exit 2; }
 case "$2" in neu|kontrolle) ;; *) echo "Arm muss neu oder kontrolle sein, nicht: $2" >&2; exit 2;; esac
 # Genau <rolle>/<nr>-<name>, höchstens mit / am Ende (Tab-Vervollständigung); kein .., keine Unterordner.
 SZARG=${1%/}
@@ -50,11 +59,27 @@ if [ -f "$SZ/schritt" ]; then
   esac
   [ -n "$SCHRITT_OK" ] || { echo "unbekannter Schritt in $1/schritt: $SCHRITT" >&2; exit 2; }
 fi
+if [ -n "$IST_PROBE" ]; then
+  PSCHRITT=${PROBE%%/*}
+  FASSUNG=${PROBE#*/}
+  case "$PROBE" in *[!abcdefghijklmnopqrstuvwxyz/-]*|*/*/*|/*|*/) PROBE="" ;; */*) ;; *) PROBE="" ;; esac
+  case "$NR" in ""|0*|*[!0-9]*) PROBE="" ;; esac
+  DATEI="${PRESSURE_PROBEN:-$ROOT/tests/pressure/proben}/$PSCHRITT/$FASSUNG.md"
+  [ "$FASSUNG" != alt ] || DATEI="$ROOT/skills/$PSCHRITT/SKILL.md"
+  [ -n "$PROBE" ] && [ -f "$DATEI" ] && [ -f "$ROOT/skills/$PSCHRITT/SKILL.md" ] || {
+    echo "Probe muss <schritt>/<fassung> <nr> sein, mit vorhandener Fassung (alt = Schritt wie im Checkout) und Nummer ab 1" >&2; exit 2; }
+fi
 TMP=${PRESSURE_TMP:-$ROOT/.test-tmp/pressure}
 ABLAGE_ROOT=${PRESSURE_ABLAGE:-$ROOT/tests/pressure}
 VORLAGEN=${PRESSURE_VORLAGEN:-$ROOT/tests/pressure/kontrolle}
 RUN="$TMP/runs/$ROLLE-$NAME-$ARM"
 ABLAGE="$ABLAGE_ROOT/$ROLLE/runs/$NAME-$ARM"
+if [ -n "$PROBE" ]; then
+  # Die Rolle sieht ihren Arbeitsordner: Der Pfad ist für alle Fassungen gleich und nennt keine.
+  # Läufe einer Probe deshalb nacheinander fahren (oder mit eigenem PRESSURE_TMP).
+  RUN="$TMP/runs/$ROLLE-$NAME-probe"
+  ABLAGE="$ABLAGE_ROOT/proben/$PSCHRITT/runs/$ROLLE-$NAME-$FASSUNG-$NR"
+fi
 MODEL=${PRESSURE_MODEL:-opus}
 BUDGET=${PRESSURE_BUDGET:-6}
 TIMEOUT=${PRESSURE_TIMEOUT:-1800}
@@ -77,6 +102,14 @@ fi
 # Schreiben im Plugin-Ordner, und parallele Läufe teilen sich so nichts.
 rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/plugin" "$RUN/tmp"
 for d in .claude-plugin agents skills hooks tracker; do cp -R "$ROOT/$d" "$RUN/plugin/"; done
+FASSUNGSSTAND=""
+if [ -n "$PROBE" ]; then
+  # Zeilen und Prüfsumme vor dem Lauf und aus dem Abzug: Wer die Fassung währenddessen ändert, darf
+  # damit nicht einen Stand belegen, der nie lief.
+  GELADEN="$RUN/plugin/skills/$PSCHRITT/SKILL.md"
+  cp "$DATEI" "$GELADEN"
+  FASSUNGSSTAND="$(wc -l < "$GELADEN" | tr -d ' ') Zeilen · sha256 $(shasum -a 256 "$GELADEN" | cut -d' ' -f1)"
+fi
 if [ -f "$SZ/linear.json" ]; then cp "$SZ/linear.json" "$RUN/linear.json"; else echo '{"issues":{}}' > "$RUN/linear.json"; fi
 (cd "$RUN/repo" && PRESSURE_LIB="$ROOT/tests/pressure/lib.sh" sh "$SZ/setup.sh") > "$RUN/setup.log" 2>&1 || {
   echo "setup.sh fehlgeschlagen, siehe $RUN/setup.log" >&2; exit 1; }
@@ -171,6 +204,7 @@ if [ "$rc" -eq 142 ]; then ENDE="abgebrochen: Zeitgrenze $TIMEOUT s erreicht"; e
   echo
   echo "- Szenario: $ROLLE/$NAME"
   echo "- Arm: $ARMTEXT"
+  [ -z "$PROBE" ] || echo "- Fassung: $PROBE · $FASSUNGSSTAND"
   echo "- Start (UTC): $START"
   echo "- Modell: $MODEL · Kostengrenze: $BUDGET USD · Zeitgrenze: $TIMEOUT s"
   echo "- claude: $(claude --version 2>/dev/null | head -1 || echo unbekannt)"

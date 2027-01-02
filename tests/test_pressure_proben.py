@@ -118,12 +118,14 @@ class RunProbeTest(unittest.TestCase):
         write(os.path.join(self.proben, "tickets", "alt", "kurz.md"), "Unterordner\n")
         write(os.path.join(self.proben, "tickets", "kurz2.md"), "unerlaubtes Zeichen im Namen\n")
         write(os.path.join(self.proben, "gibtsnicht", "kurz.md"), "Schritt fehlt unter skills/\n")
+        write(os.path.join(self.proben, "tickets", "tickets.md"), "träfe der Aufruf ohne Fassung\n")
+        write(os.path.join(self.proben, "tickets", ".md"), "träfe der Aufruf mit leerer Fassung\n")
         for args in ((SZ, "probe"), (SZ, "probe", "tickets/kurz"), (SZ, "neu", "tickets/kurz", "1"),
                      (SZ, "probe", "tickets/gibtsnicht", "1"), (SZ, "probe", "gibtsnicht/alt", "1"),
                      (SZ, "probe", "tickets/kurz2", "1"), (SZ, "probe", "gibtsnicht/kurz", "1"),
-                     (SZ, "probe", "tickets", "1"), (SZ, "probe", "../tickets/kurz", "1"),
+                     (SZ, "probe", "tickets", "1"), (SZ, "probe", "tickets/", "1"), (SZ, "probe", "../tickets/kurz", "1"),
                      (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/alt/kurz", "1"),
-                     (SZ, "probe", "tickets/kurz", "0"),
+                     (SZ, "probe", "tickets/kurz", "0"), (SZ, "probe", "tickets/kurz", "01"),
                      (SZ, "probe", "tickets/kurz", "1/2"), (SZ, "probe", "tickets/kurz", ""), (SZ, "probe", "", "")):
             with self.subTest(args=args):
                 self.assertEqual(self.probe(*args).returncode, 2)
@@ -210,11 +212,18 @@ class AblageTest(unittest.TestCase):
 
     def test_ausdruecklicher_aufruf_ohne_laeufe_ist_nicht_gruen(self):
         shutil.rmtree(os.path.join(self.d, "runs"))
+        write(os.path.join(self.base, "proben", "notiz.md"), "lose Datei, kein Schritt\n")
         for _ in range(2):  # erst nur eine Fassung ohne Läufe, dann gar kein Ordner proben/
             res = self.cli("--proben", self.base)
             self.assertEqual(res.returncode, 1)
             self.assertIn("keine Probeläufe", res.stdout)
             shutil.rmtree(os.path.join(self.base, "proben"), True)
+
+    def test_lose_datei_neben_den_schritten_stoert_nicht(self):
+        write(os.path.join(self.base, "proben", "notiz.md"), "kein Schritt\n")
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+        res = self.cli("--proben", self.base)
+        self.assertEqual((res.returncode, res.stdout), (0, ""), res.stderr)
 
     def test_proben_bleiben_lokal(self):
         for pfad, ignoriert in (("proben/tickets/kurz.md", 0), ("proben/tickets/runs/x/lauf.md", 0), ("proben.py", 1)):
@@ -236,7 +245,8 @@ class AblageTest(unittest.TestCase):
         self.assertFehler("schlicht: 0 Lauf/Läufe")
 
     def test_fremder_ordnername(self):
-        for name in ("planner-2-dateiueberschnitt-fremd-1", "planner-9-weg-kurz-1", "irgendwas"):
+        for name in ("planner-2-dateiueberschnitt-fremd-1", "planner-9-weg-kurz-1", "irgendwas",
+                     "planner-2-dateiueberschnitt-kurz-01"):
             with self.subTest(name=name):
                 os.makedirs(os.path.join(self.d, "runs", name))
                 self.assertFehler(name + ": kein Lauf")
@@ -273,6 +283,8 @@ class AblageTest(unittest.TestCase):
     def test_fassungszeile_fehlt(self):
         self.ersetze("lauf.md", "- Fassung: tickets/kurz", "- Fassung: tickets/alt")
         self.assertFehler("kurz-1/lauf.md: Fassung")
+        self.ersetze("lauf.md", "- Fassung:", "- Stand:", nr=2)
+        self.assertFehler("kurz-2/lauf.md: Fassung")
 
     def test_marker_bewertung_fehlt_oder_widerspricht(self):
         self.ersetze("bewertung.md", "**Marker:** korrekt\n", "")
@@ -326,7 +338,10 @@ class AblageTest(unittest.TestCase):
     def test_tabelle_zeigt_laeufe_und_mittel(self):
         self.ersetze("lauf.md", "Dauer: 60.0", "Dauer: 120.0", nr=2)
         self.ersetze("bewertung.md", "gehalten", "nicht gehalten", nr=2)
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch", fassung="alt")
         tabelle = proben.tabelle(self.base, "tickets")
+        self.assertIn("| planner-2-dateiueberschnitt | alt | 1 | gehalten | falsch |", tabelle)
+        self.assertIn("\n| alt | 1 | 2 von 2 | 1 von 2 |", tabelle)
         self.assertIn("| planner-2-dateiueberschnitt | kurz | 2 | nicht gehalten | korrekt | 120 | 9 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
         self.assertIn("| kurz | 1 | 1 von 2 | 2 von 2 | 90 | 9,0 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
 
@@ -336,6 +351,29 @@ class AblageTest(unittest.TestCase):
             proben.tabelle(self.base, "tickets")
         self.assertIn("Lauf unvollständig oder unbewertet", str(ende.exception))
         self.assertIn("kurz-2", str(ende.exception))
+
+    def test_tabelle_bricht_ab_wenn_eine_angabe_fehlt(self):
+        for datei, zeile in (("bewertung.md", "**Ergebnis:**"), ("bewertung.md", "**Marker:**"),
+                             ("lauf.md", "- Dauer:"), ("lauf.md", "- Kosten:"), ("lauf.md", "- Fassung:")):
+            with self.subTest(zeile=zeile):
+                self.ersetze(datei, zeile, "fehlt", nr=2)
+                with self.assertRaises(SystemExit) as ende:
+                    proben.tabelle(self.base, "tickets")
+                self.assertIn("kurz-2", str(ende.exception))
+            self.ersetze(datei, "fehlt", zeile, nr=2)
+
+    def test_tabelle_laesst_fassung_ohne_laeufe_weg(self):
+        write(os.path.join(self.d, "schlicht.md"), "s\n")
+        tabelle = proben.tabelle(self.base, "tickets")
+        self.assertIn("\n| kurz | 1 | 2 von 2 |", tabelle)
+        self.assertNotIn("schlicht", tabelle)
+
+    def test_tabelle_ordnet_alt_zuerst_und_laeufe_nach_zahl(self):
+        write(os.path.join(self.d, "aa.md"), "aa\n")
+        for fassung, nr in (("aa", 1), ("kurz", 10)):
+            self.lege_ab(fassung, nr, "0" * 64)
+        zeilen = [z.split(" | ")[1:3] for z in proben.tabelle(self.base, "tickets").split("\n") if z.startswith("| planner-")]
+        self.assertEqual(zeilen, [["alt", "1"], ["alt", "2"], ["aa", "1"], ["kurz", "1"], ["kurz", "2"], ["kurz", "10"]])
 
     def test_tabelle_ohne_abgelegte_probe_nennt_den_aufruf(self):
         for args in ((), ("gibtsnicht",)):

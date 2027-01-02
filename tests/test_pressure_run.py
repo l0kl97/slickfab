@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUN_SH = os.path.join(HERE, "pressure", "run.sh")
 TMP_ROOT = os.path.join(ROOT, ".test-tmp")  # für test_pressure_proben (Proben ohne run.sh)
-REVIEW_GIT_ALLOW ="Bash(git -c core.hooksPath=/dev/null:*)"
+REVIEW_GIT_ALLOW = "Bash(git -c core.hooksPath=/dev/null:*)"
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys, time

@@ -229,6 +229,80 @@ class LesesperreTest(unittest.TestCase):
         res = self.run_in(root)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertGesperrt(self.settings(), os.path.join(gitdir, "HEAD"))
+        # git nennt hier den Git-Ordner statt des Checkouts; der muss trotzdem gesperrt sein.
+        self.assertGesperrt(self.settings(), os.path.join(root, "skills", "review", "SKILL.md"))
+
+    def test_unbekannter_haupt_checkout_bricht_ab(self):
+        # Bei getrenntem Git-Ordner kennt git vom verlinkten Worktree aus den Haupt-Checkout nicht.
+        # Heißt der Git-Ordner selbst .git, nennt git dessen Elternordner, der wie ein Checkout aussieht.
+        for name, gitdir in (("eins", "gitdaten"), ("zwei", "daten/.git")):
+            with self.subTest(gitdir=gitdir):
+                root = self.checkout(name)
+                os.makedirs(os.path.dirname(os.path.join(self.work, gitdir)), exist_ok=True)
+                self.git(root, "init", "-q", "--separate-git-dir", os.path.join(self.work, gitdir))
+                baum = os.path.join(self.work, name + "-baum")
+                self.git(root, "worktree", "add", "-q", baum)
+                res = self.run_in(baum)
+                self.assertEqual(res.returncode, 2, res.stderr)
+                self.assertIn("Haupt-Checkout", res.stderr)
+                self.assertFalse(os.path.exists(self.log + ".argv"), "claude lief mit offenem Haupt-Checkout")
+                # Vom Haupt-Checkout aus ist alles bekannt.
+                res = self.run_in(root)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                for ort in (root, baum):
+                    self.assertGesperrt(self.settings(), os.path.join(ort, "skills", "review", "SKILL.md"))
+                os.remove(self.log + ".argv")
+
+    def test_worktree_eines_bare_repos_laeuft(self):
+        # Ohne Haupt-Checkout gibt es auch keinen, der offen bliebe.
+        bare = os.path.join(self.work, "bare.git")
+        self.git(self.checkout("quelle"), "clone", "-q", "--bare", ".", bare)
+        baum = os.path.join(self.work, "baum")
+        self.git(bare, "worktree", "add", "-q", baum)
+        res = self.run_in(baum)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertGesperrt(self.settings(), os.path.join(bare, "HEAD"))
+        self.assertGesperrt(self.settings(), os.path.join(baum, "skills", "review", "SKILL.md"))
+
+    def skript(self, ordner, name, text):
+        os.makedirs(ordner, exist_ok=True)
+        pfad = os.path.join(ordner, name)
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(pfad, 0o755)
+
+    def test_git_startet_nicht_oder_haengt_bricht_ab(self):
+        # Nur einstellungen.py sieht das kaputte git. Liefe es danach weiter, startete claude wirklich.
+        leer, haengt = os.path.join(self.work, "leer"), os.path.join(self.work, "haengt")
+        os.makedirs(leer)
+        self.skript(haengt, "git", "#!/bin/sh\nexec /bin/sleep 20\n")
+        # Kürzt nur eine gesetzte Zeitgrenze, damit der Test keine 30 Sekunden wartet.
+        self.skript(haengt, "sitecustomize.py",
+                    "import subprocess\n"
+                    "echt = subprocess.run\n"
+                    "def run(*a, timeout=None, **k):\n"
+                    "    return echt(*a, timeout=timeout and 1, **k)\n"
+                    "subprocess.run = run\n")
+        for fall, pfad, grund in (("startet nicht", leer, "No such file"), ("hängt", haengt, "timed out")):
+            with self.subTest(fall=fall):
+                self.skript(self.bin, "python3",
+                            '#!/bin/sh\ncase "$1" in */einstellungen.py) PATH="%s" PYTHONPATH="%s"; '
+                            'export PATH PYTHONPATH ;; esac\nexec "%s" "$@"\n' % (pfad, pfad, sys.executable))
+                res = self.run_sh(SZ, "kontrolle")
+                self.assertEqual(res.returncode, 2, res.stderr)
+                self.assertIn("Worktrees", res.stderr)
+                self.assertIn(grund, res.stderr)
+                self.assertFalse(os.path.exists(self.log + ".argv"), "claude lief mit offenen Worktrees")
+
+    def test_sonderzeichen_nur_in_der_vorgabe_bricht_ab(self):
+        # Eigener PRESSURE_TMP und CLAUDE_CONFIG_DIR: Nur der Ort der anderen Laufordner hat das Zeichen.
+        home = os.path.join(self.work, "ho[m]e")
+        os.makedirs(home)
+        res = self.run_sh(SZ, "kontrolle", HOME=home, CLAUDE_CONFIG_DIR=os.path.join(self.work, "config"))
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("Sonderzeichen", res.stderr)
+        self.assertIn("slickfab-pressure", res.stderr)
+        self.assertFalse(os.path.exists(self.log + ".argv"))
 
     def test_andere_schreibweise_des_checkouts_wird_erkannt(self):
         root = self.checkout("klein")

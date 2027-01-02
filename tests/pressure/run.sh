@@ -18,9 +18,9 @@
 # (--strict-mcp-config, nur der nachgestellte Server), keine Nutzer-Einstellungen
 # (--setting-sources project,local), keine Web-Werkzeuge, Sandbox erlaubt Schreiben nur im
 # Wegwerf-Repo und kein Befehl läuft ohne Sandbox, das Repo hat kein Remote, Kosten- und
-# Zeitgrenze je Lauf. Kein Arm kann einen slickfab-Checkout oder die Regeln in einem Laufordner
-# lesen (einstellungen.py, geprüft von tests/test_pressure_lesesperre.py). Das Modell ist in beiden
-# Armen gleich (PRESSURE_MODEL, Vorgabe opus).
+# Zeitgrenze je Lauf. Kein Arm kann einen Worktree dieses Repos lesen, und per Bash auch nicht die
+# Regeln in einem Laufordner (einstellungen.py, geprüft von tests/test_pressure_lesesperre.py; was
+# offen bleibt, nennt README.md). Das Modell ist in beiden Armen gleich (PRESSURE_MODEL, Vorgabe opus).
 #
 # Schritt ohne Rolle (etwa architecture): Liegt im Szenario eine Datei `schritt` mit dem Namen des
 # Schritts, startet der Arm neu das Plugin ohne --agent und mit `/slickfab:<schritt>` vor dem

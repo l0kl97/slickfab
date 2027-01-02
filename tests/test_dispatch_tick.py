@@ -1386,6 +1386,95 @@ class PostMergeCheck(unittest.TestCase):
         self.assertNotIn("check", book_of(e))
         self.assertIn("MENSCH: Projekt alpha: Aktion post_merge_check gescheitert", r.stdout)
 
+    def main_moved_on(self, check, ci=None):
+        """GitHub meldet Commit A; bis zur Ausführung ist B (mit der Datei `neu`) gemergt. Gibt (Env, A) zurück."""
+        from dispatch_fakes import git
+        e = Env(self, check=check)
+        sha = main_sha(e)
+        other = os.path.join(e.tmp, "anderer-klon")
+        git(e.tmp, "clone", "-q", "-b", "main", os.path.join(e.tmp, "origin.git"), other)
+        with open(os.path.join(other, "neu"), "w") as f:
+            f.write("B\n")
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "--no-verify", "-m", "B")
+        git(other, "push", "-q", "origin", "HEAD:main")
+        e.gh["repos"]["o/alpha"] = repo_data(sha=sha, ci=ci)
+        return e, sha
+
+    def test_check_runs_on_the_planned_commit_although_main_moved_on(self):
+        for check, result in (('CHECK_TEST="test ! -e neu"', "green"), ('CHECK_TEST="test -e neu"', "red")):
+            with self.subTest(result=result):
+                e, sha = self.main_moved_on(check)
+                r = e.run("tick")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(book_of(e)["check"], {"sha": sha, "result": result})
+                self.assertEqual(book_of(e)["checked_sha"], sha)
+                self.assertEqual(e.worktrees(), [])
+
+    def test_check_without_compare_still_runs_on_the_planned_commit(self):
+        # Re-Review PR #65 (M3): Steht der Haupt-Checkout schon auf B, ist der Vergleich unmöglich und der
+        # Dispatcher wiederholt mit --no-compare. Auch diese Wiederholung prüft A, nicht den neuesten Stand B.
+        from dispatch_fakes import git
+        for check, result in (('CHECK_TEST="test ! -e neu"', "green"), ('CHECK_TEST="test -e neu"', "red")):
+            with self.subTest(result=result):
+                e, sha = self.main_moved_on(check)
+                git(e.repo, "pull", "-q", "--ff-only", "origin", "main")
+                self.assertNotEqual(git(e.repo, "rev-parse", "HEAD"), sha)
+                r = e.run("tick")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("Post-Merge-Prüfung alpha ohne Vergleich der Testanzahl (--no-compare)", e.log())
+                self.assertEqual(book_of(e)["check"], {"sha": sha, "result": result})
+                self.assertEqual(book_of(e)["checked_sha"], sha)
+                self.assertEqual(e.worktrees(), [])
+
+    def test_debugger_works_on_the_planned_commit_although_main_moved_on(self):
+        from dispatch_fakes import git
+        e, sha = self.main_moved_on('CHECK_TEST="true"', ci="FAILURE")
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        t = one(self, started(e), **{"studio.role": "debug", "studio.issue": "alpha"})
+        self.assertEqual(git(t["cwd"], "rev-parse", "HEAD"), sha)
+        self.assertEqual(book_of(e)["debugged_sha"], sha)
+
+    def test_debugger_without_compare_still_works_on_the_planned_commit(self):
+        # Wie oben, aber der Haupt-Checkout steht schon auf B: worktree_add() wiederholt mit --no-compare
+        # und muss dabei die Zusatzargumente (--sha) behalten.
+        from dispatch_fakes import git
+        e, sha = self.main_moved_on('CHECK_TEST="true"', ci="FAILURE")
+        git(e.repo, "pull", "-q", "--ff-only", "origin", "main")
+        self.assertNotEqual(git(e.repo, "rev-parse", "HEAD"), sha)
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ohne Vergleich der Testanzahl (--no-compare)", e.log())
+        t = one(self, started(e), **{"studio.role": "debug", "studio.issue": "alpha"})
+        self.assertEqual(git(t["cwd"], "rev-parse", "HEAD"), sha)
+        self.assertEqual(book_of(e)["debugged_sha"], sha)
+
+    def test_red_result_is_booked_for_the_commit_that_was_checked(self):
+        # Das Ergebnis trägt die SHA aus der Antwort von add, nicht die geplante Angabe (hier ein Tag).
+        e = Env(self, check='CHECK_TEST="false"')
+        e.gh["repos"]["o/alpha"] = repo_data(sha="m2", ci=None)
+        self.assertEqual(e.run("tick").returncode, 0)
+        self.assertEqual(book_of(e)["check"], {"sha": main_sha(e), "result": "red"})
+
+    def test_failed_install_that_mentions_a_red_baseline_is_no_result(self):
+        from dispatch_fakes import git
+        e = Env(self)
+        with open(os.path.join(e.repo, "package-lock.json"), "w") as f:
+            f.write("{}\n")
+        git(e.repo, "add", "-A")
+        git(e.repo, "commit", "-q", "--no-verify", "-m", "lock")
+        git(e.repo, "push", "-q", "origin", "main")
+        npm = os.path.join(e.bin, "npm")
+        with open(npm, "w") as f:
+            f.write("#!/bin/sh\necho 'Baseline rot'\necho 'BASELINE-ROT %s'\nexit 1\n" % ("a" * 40))
+        os.chmod(npm, 0o755)
+        e.gh["repos"]["o/alpha"] = repo_data(sha=main_sha(e), ci=None)
+        r = e.run("tick")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertNotIn("check", book_of(e))
+        self.assertIn("MENSCH: Projekt alpha: Aktion post_merge_check gescheitert", r.stdout)
+
 
 class GithubCi(unittest.TestCase):
     """Bei `ignore` zählen GitHub-Checks auf main und am PR als nicht vorhanden."""
@@ -1917,6 +2006,30 @@ class Watch(unittest.TestCase):
         todo(e, "EX-1")
         e.hc.update(events=0, events_sleep=30, events_close=True)
         self.assert_fallback_cadence(e)
+
+    def test_constant_stream_of_events_does_not_stall_the_next_tick(self):
+        # /dev/zero hat immer etwas zu lesen. Eine Pipe taugt hier nicht: Der Leser leert sie schneller, als
+        # ein Fake schreibt, und die Schleife endet auch ohne Frist.
+        import importlib.util
+        import signal
+        import time
+        import types
+        from importlib.machinery import SourceFileLoader
+        loader = SourceFileLoader("slickfab_dispatch_wait", SCRIPT)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+
+        def stuck(*_):
+            raise AssertionError("Dauerstrom hält den nächsten tick auf")
+        before = signal.signal(signal.SIGALRM, stuck)
+        self.addCleanup(signal.signal, signal.SIGALRM, before)
+        self.addCleanup(signal.alarm, 0)
+        with open("/dev/zero", "rb", buffering=0) as stream:
+            events = types.SimpleNamespace(stdout=stream)
+            start = time.monotonic()
+            signal.alarm(20)
+            self.assertIs(mod._wait(events, 3600, self.fail), events)
+            self.assertGreaterEqual(time.monotonic() - start, mod.EVENT_SETTLE)   # gesammelt wird weiter
 
     def test_heartbeats_alone_trigger_no_tick_but_with_an_event_they_do(self):
         for events, ticks in ((0, 1), (1, 2)):   # nur Herzschläge: nur der Start-tick

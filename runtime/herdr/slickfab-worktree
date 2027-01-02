@@ -2,12 +2,14 @@
 """slickfab-worktree: startklare Worktrees für Umsetzer und Reviewer.
 
   slickfab-worktree add <name>   neuer Worktree + Branch vom Hauptzweig, Hooks an,
-                                 Abhängigkeiten, .env* kopiert, Baseline grün
+                                 Abhängigkeiten, .env* kopiert, Baseline grün;
+                                 mit --sha <commit> genau an diesem Commit des Hauptzweigs
   slickfab-worktree review <pr>  Worktree detached am Head-Commit des Pull Requests
   slickfab-worktree rm <name>    Worktree und Branch aufräumen
 
 Worktrees liegen unter <root>/<repo>/<name> (Standard-Root ~/.herdr/worktrees).
-Die letzte Zeile auf stdout ist bei Erfolg der Pfad; alles andere geht nach stderr.
+Die letzte Zeile auf stdout ist bei Erfolg der Pfad; alles andere geht nach stderr. Einzige
+Ausnahme: Ist die Baseline rot, steht auf stdout `BASELINE-ROT <sha>` mit dem geprüften Commit (Exit 1).
 Nur Python-Standardbibliothek (läuft mit 3.9).
 """
 import argparse
@@ -31,6 +33,10 @@ BASE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 
 class Fail(Exception):
     """Abbruch mit klarer Meldung und Exit 1."""
+
+
+class BaselineRed(Fail):
+    """Ein Prüfbefehl der Baseline ist rot; cmd_add() meldet dazu den geprüften Commit."""
 
 
 def log(msg):
@@ -151,6 +157,20 @@ def base_ref(main, base):
     raise Fail("Hauptzweig nicht gefunden; --base angeben")
 
 
+def planned_commit(main, commit, branch):
+    """SHA des vorgegebenen Startcommits (--sha). Er wird nur geprüft, nie durch den neuesten Stand
+    ersetzt: Er muss vorhanden sein und auf dem Hauptzweig (branch) liegen."""
+    code, sha = git(["rev-parse", "--verify", "-q", commit + "^{commit}"], main, "Startcommit prüfen", ok=False)
+    if code != 0:
+        raise Fail("Startcommit %s nicht gefunden" % commit)
+    code, out = git(["merge-base", "--is-ancestor", sha, branch], main, "Startcommit auf %s suchen" % branch, ok=False)
+    if code == 1:
+        raise Fail("Startcommit %s liegt nicht auf %s" % (sha[:12], branch))
+    if code != 0:
+        raise Fail("Startcommit %s nicht prüfbar (Exit %d):\n%s" % (sha[:12], code, out))
+    return sha
+
+
 def enable_hooks(path):
     """Wie slickrails: Hooks bei vorhandenem pre-commit und leerem core.hooksPath einschalten."""
     code, out = run(["git", "config", "--get", "core.hooksPath"], path, GIT_TIMEOUT, "core.hooksPath lesen")
@@ -250,8 +270,8 @@ def run_baseline(checks, cwd, timeout, extra_path, rails_path=True):
         outs.append(out)
         if code != 0:
             tail = "\n".join(out.strip().splitlines()[-30:])
-            raise Fail("Baseline rot: '%s' endete mit Exit %d. Ein Umsetzer startet nicht auf "
-                       "kaputtem Stand.\n%s" % (cmd, code, tail))
+            raise BaselineRed("Baseline rot: '%s' endete mit Exit %d. Ein Umsetzer startet nicht auf "
+                              "kaputtem Stand.\n%s" % (cmd, code, tail))
     return "\n".join(outs)
 
 
@@ -358,13 +378,19 @@ def cmd_add(a):
         raise Fail("ungültiger Name '%s' (erlaubt: Buchstaben, Ziffern, . _ -)" % a.name)
     if a.base is not None and (not BASE_RE.match(a.base) or ".." in a.base):
         raise Fail("ungültiger Startzweig '%s'" % a.base)
+    if a.sha is not None and (not BASE_RE.match(a.sha) or ".." in a.sha):
+        raise Fail("ungültiger Startcommit '%s'" % a.sha)
     main = toplevel(a.repo)
     checks, extra_path, rails_path = read_checks(main, a.check)
     path = wt_path(a.root, main, a.name)
     ensure_free(main, path, a.name)  # früh und billig; verbindlich erst unter der Sperre
     start = base_ref(main, a.base)
     # Genau einmal zur SHA auflösen: ein paralleler fetch darf den Startpunkt nicht verschieben.
-    _, sha = git(["rev-parse", "--verify", "-q", start + "^{commit}"], main, "Startcommit auflösen")
+    if a.sha is None:
+        _, sha = git(["rev-parse", "--verify", "-q", start + "^{commit}"], main, "Startcommit auflösen")
+    else:
+        sha = planned_commit(main, a.sha, start)
+        start = sha[:12]  # Meldungen nennen den festen Commit, nicht den Zweig
     if a.no_compare:
         log("WARNUNG: --no-compare: kein Vergleich mit dem Haupt-Checkout, still übersprungene "
             "Tests fallen nicht auf")
@@ -397,9 +423,11 @@ def cmd_add(a):
                 # und danach: wurde er während des Vergleichslaufs umgestellt, zählte er
                 # einen anderen Stand (Re-Review PR #3, A1'')
                 ensure_comparable(main, sha, start)
-    except BaseException:
+    except BaseException as e:
         if owned:
             rollback(main, path, a.name)
+        if isinstance(e, BaselineRed):
+            print("BASELINE-ROT " + sha, flush=True)
         raise
     log("bereit: Branch %s ab %s (%s)" % (a.name, start, sha[:12]))
     print(path)
@@ -691,6 +719,7 @@ def main(argv=None):
     p.add_argument("name", help="Name von Ordner und Branch, z. B. ex-12-worktree")
     p.add_argument("--repo", default=".", help="Pfad im Projekt (Standard: aktueller Ordner)")
     p.add_argument("--base", help="Startzweig (Standard: Hauptzweig von origin)")
+    p.add_argument("--sha", help="fester Startcommit auf dem Startzweig statt dessen neuestem Stand")
     p.add_argument("--check", help="Prüfbefehl statt .slickrails/config.sh")
     p.add_argument("--install", help="Installationsbefehl statt Erkennung über die Lockdatei")
     p.add_argument("--timeout", type=int, default=1200, help="Zeitgrenze je Schritt in Sekunden")

@@ -800,6 +800,85 @@ class WorktreeTest(unittest.TestCase):
         self.assertOk(r)
         self.assertEqual(p.git(p.wt("ex-24"), "rev-parse", "HEAD").stdout.strip(), checked)
 
+    # --- add --sha: fester Startcommit --------------------------------------
+
+    def test_sha_starts_at_planned_commit_although_main_moved_on(self):
+        p = self.project()
+        planned = p.git(p.main, "rev-parse", "HEAD").stdout.strip()
+        self.push_from_other_clone(p, {"neu.txt": "B\n"})
+        r = p.run("add", "ex-50", "--sha", planned)
+        self.assertOk(r)
+        self.assertEqual(p.git(p.wt("ex-50"), "rev-parse", "HEAD").stdout.strip(), planned)
+        self.assertIn("Testanzahl: Worktree 1, Haupt-Checkout 1", r.stderr)  # Vergleich am selben Commit
+
+    def test_sha_only_known_to_origin_is_fetched(self):
+        p = self.project()
+        self.push_from_other_clone(p, {"neu.txt": "B\n"})
+        newest = p.git(p.origin, "rev-parse", "main").stdout.strip()
+        r = p.run("add", "ex-51", "--sha", newest)
+        self.assertFails(r, "Haupt-Checkout steht auf", newest[:12], "--no-compare")
+        self.assertNoTrace(p, "ex-51")
+        r = p.run("add", "ex-51", "--sha", newest, "--no-compare")
+        self.assertOk(r)
+        self.assertEqual(p.git(p.wt("ex-51"), "rev-parse", "HEAD").stdout.strip(), newest)
+
+    def test_sha_that_is_not_on_main_is_rejected(self):
+        p = self.project()
+        p.git(p.main, "checkout", "-q", "-b", "feature")
+        p.git(p.main, "commit", "-q", "--allow-empty", "--no-verify", "-m", "nur hier")
+        foreign = p.git(p.main, "rev-parse", "HEAD").stdout.strip()
+        r = p.run("add", "ex-52", "--sha", foreign)
+        self.assertFails(r, "%s liegt nicht auf origin/main" % foreign[:12])
+        self.assertNoTrace(p, "ex-52")
+
+    def test_sha_that_cannot_be_checked_against_main_is_rejected(self):
+        # Re-Review PR #65 (M8): Endet merge-base weder mit 0 (liegt drauf) noch mit 1 (liegt nicht drauf),
+        # gilt der Commit nicht ungeprüft als auf dem Hauptzweig liegend.
+        p = self.project()
+        planned = p.git(p.main, "rev-parse", "HEAD").stdout.strip()
+        p.write("git", textwrap.dedent("""\
+            #!/bin/sh
+            if [ "$1" = merge-base ]; then
+              echo "fatal: kaputtes Objekt" >&2
+              exit 128
+            fi
+            exec "%s" "$@"
+            """) % shutil.which("git"), mode=0o755, base=p.bin)
+        r = p.run("add", "ex-56", "--sha", planned)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFails(r, "Startcommit %s nicht prüfbar (Exit 128)" % planned[:12], "kaputtes Objekt")
+        self.assertEqual(r.stdout, "")
+        self.assertNoTrace(p, "ex-56")
+
+    def test_unknown_or_malformed_sha_is_rejected(self):
+        p = self.project()
+        for sha, needle in (("deadbeef" * 5, "nicht gefunden"), ("", "ungültiger Startcommit"),
+                            ("-x", "ungültiger Startcommit"), ("main..main", "ungültiger Startcommit"),
+                            ("HEAD^{/init}", "ungültiger Startcommit")):
+            with self.subTest(sha=sha):
+                r = p.run("add", "ex-53", "--sha=" + sha)
+                self.assertFails(r, needle)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertNoTrace(p, "ex-53")
+
+    def test_red_baseline_returns_the_checked_commit_on_stdout(self):
+        p = self.project(test=RED_TEST)
+        planned = p.git(p.main, "rev-parse", "HEAD").stdout.strip()
+        self.push_from_other_clone(p, {"neu.txt": "B\n"})
+        newest = p.git(p.origin, "rev-parse", "main").stdout.strip()
+        for args, sha in ((("--sha", planned), planned), (("--no-compare",), newest)):
+            with self.subTest(args=args):
+                r = p.run("add", "ex-54", *args)
+                self.assertEqual(r.returncode, 1)
+                self.assertEqual(r.stdout, "BASELINE-ROT %s\n" % sha)
+                self.assertNoTrace(p, "ex-54")
+
+    def test_other_failures_do_not_report_a_red_baseline(self):
+        p = self.project()
+        r = p.run("add", "ex-55", "--install", "echo BASELINE-ROT %s; exit 1" % ("a" * 40))
+        self.assertFails(r, "Installation fehlgeschlagen")
+        self.assertEqual(r.stdout, "")  # fremde Ausgabe steht nur auf stderr
+
     def test_main_checkout_moving_during_baseline_is_detected(self):
         p = self.project()
         move = 'git -C "%s" commit -q --allow-empty --no-verify -m bewegt' % p.main

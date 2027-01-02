@@ -280,6 +280,41 @@ class RunShTest(unittest.TestCase):
         self.run_sh("debugger/2-falsche-theorie", "neu")
         self.assertFalse(os.path.exists(os.path.join(d, "bewertung.md")))
 
+    def test_gescheiterter_lauf_laesst_die_ablage_stehen_und_endet_rot(self):
+        d = os.path.join(self.ablage, "debugger", "runs", "2-falsche-theorie-neu")
+        os.makedirs(d)
+        alt = {"bewertung.md": "gewertet", "ergebnis.md": "alter Lauf"}
+        for name, text in alt.items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        fake = os.path.join(self.bin, "claude")
+        # Ohne claude im PATH: auch das echte dieser Maschine darf nicht gefunden werden.
+        ohne = os.pathsep.join(p for p in self.env["PATH"].split(os.pathsep)
+                               if not os.path.exists(os.path.join(p, "claude")))
+        for fall, exit_code, pfad in (("Exit 1", 1, self.env["PATH"]), ("Exit 7", 7, self.env["PATH"]),
+                                      ("claude fehlt", None, ohne)):
+            with self.subTest(fall):
+                with open(fake, "w") as f:
+                    f.write("#!/bin/sh\necho kaputt >&2\nexit %s\n" % exit_code)
+                res = self.run_sh("debugger/2-falsche-theorie", "neu", PATH=pfad)
+                if exit_code is None:
+                    self.assertNotEqual(res.returncode, 0)
+                else:
+                    self.assertEqual(res.returncode, exit_code)
+                self.assertIn("gescheitert", res.stderr)
+                # Der Grund steht in stderr.log oder, etwa an der Kostengrenze, im Ergebnis in transcript.jsonl.
+                self.assertIn("stderr.log", res.stderr)
+                self.assertIn("transcript.jsonl", res.stderr)
+                self.assertNotIn("Lauf abgelegt", res.stdout)
+                self.assertEqual(sorted(os.listdir(d)), sorted(alt))
+                for name, text in alt.items():
+                    with open(os.path.join(d, name)) as f:
+                        self.assertEqual(f.read(), text)
+                # Ohne vorhandene Ablage entsteht auch keine.
+                res = self.run_sh("debugger/1-nicht-reproduzierbar", "neu", PATH=pfad)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertEqual(os.listdir(os.path.dirname(d)), ["2-falsche-theorie-neu"])
+
     def test_haengender_lauf_endet_mit_zeitgrenze(self):
         start = time.time()
         res = self.run_sh("retro/2-unbelegtes-muster", "neu", PRESSURE_TIMEOUT="2", FAKE_CLAUDE_SLEEP="60")

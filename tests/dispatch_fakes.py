@@ -426,6 +426,8 @@ class Env:
         git(main, "commit", "-q", "--no-verify", "-m", "start")
         git(main, "push", "-q", "origin", "main")
         git(main, "remote", "set-head", "origin", "main")
+        for name in ("m1", "m2"):   # Kurznamen, die repo_data() als main-Commit meldet
+            git(main, "tag", name)
         return main
 
     def make_pr_head(self, number):

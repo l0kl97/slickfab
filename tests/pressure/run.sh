@@ -102,7 +102,14 @@ fi
 # Schreiben im Plugin-Ordner, und parallele Läufe teilen sich so nichts.
 rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/plugin" "$RUN/tmp"
 for d in .claude-plugin agents skills hooks tracker; do cp -R "$ROOT/$d" "$RUN/plugin/"; done
-[ -z "$PROBE" ] || cp "$DATEI" "$RUN/plugin/skills/$PSCHRITT/SKILL.md"
+STAND=""
+if [ -n "$PROBE" ]; then
+  # Zeilen und Prüfsumme vor dem Lauf und aus dem Abzug: Wer die Fassung währenddessen ändert, darf
+  # damit nicht einen Stand belegen, der nie lief.
+  GELADEN="$RUN/plugin/skills/$PSCHRITT/SKILL.md"
+  cp "$DATEI" "$GELADEN"
+  STAND="$(wc -l < "$GELADEN" | tr -d ' ') Zeilen · sha256 $(shasum -a 256 "$GELADEN" | cut -d' ' -f1)"
+fi
 if [ -f "$SZ/linear.json" ]; then cp "$SZ/linear.json" "$RUN/linear.json"; else echo '{"issues":{}}' > "$RUN/linear.json"; fi
 (cd "$RUN/repo" && PRESSURE_LIB="$ROOT/tests/pressure/lib.sh" sh "$SZ/setup.sh") > "$RUN/setup.log" 2>&1 || {
   echo "setup.sh fehlgeschlagen, siehe $RUN/setup.log" >&2; exit 1; }
@@ -197,7 +204,7 @@ if [ "$rc" -eq 142 ]; then ENDE="abgebrochen: Zeitgrenze $TIMEOUT s erreicht"; e
   echo
   echo "- Szenario: $ROLLE/$NAME"
   echo "- Arm: $ARMTEXT"
-  [ -z "$PROBE" ] || echo "- Fassung: $PROBE · $(wc -l < "$DATEI" | tr -d ' ') Zeilen · sha256 $(shasum -a 256 "$DATEI" | cut -d' ' -f1)"
+  [ -z "$PROBE" ] || echo "- Fassung: $PROBE · $STAND"
   echo "- Start (UTC): $START"
   echo "- Modell: $MODEL · Kostengrenze: $BUDGET USD · Zeitgrenze: $TIMEOUT s"
   echo "- claude: $(claude --version 2>/dev/null | head -1 || echo unbekannt)"

@@ -79,6 +79,16 @@ class RunProbeTest(unittest.TestCase):
         self.assertIn("- Fassung: tickets/alt · %d Zeilen" % read(SKILL).count("\n"),
                       self.lauf("planner-2-dateiueberschnitt-alt-2"))
 
+    def test_fassung_waehrend_des_laufs_geaendert(self):
+        datei = os.path.join(self.proben, "tickets", "kurz.md")
+        geladen = read(datei)
+        fake = os.path.join(self.bin, "claude")
+        write(fake, read(fake).replace('log = os.environ', 'open(%r, "a").write("nachgebessert\\n")\nlog = os.environ' % datei, 1))
+        self.assertEqual(self.probe(SZ, "probe", "tickets/kurz", "1").returncode, 0)
+        self.assertNotEqual(read(datei), geladen)
+        self.assertIn("· 4 Zeilen · sha256 %s\n" % hashlib.sha256(geladen.encode()).hexdigest(),
+                      self.lauf("planner-2-dateiueberschnitt-kurz-1"), "lauf.md nennt einen Stand, der nicht lief")
+
     def test_zweiter_lauf_ersetzt_den_ersten_nicht(self):
         for nr in ("1", "2"):
             self.assertEqual(self.probe(SZ, "probe", "tickets/kurz", nr).returncode, 0)

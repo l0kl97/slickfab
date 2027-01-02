@@ -368,8 +368,8 @@ def read_github(cfg, github):
         target = repo["defaultBranchRef"]["target"]
         main = {"sha": target["oid"], "ci": _ci(target.get("statusCheckRollup")),
                 "private": repo.get("isPrivate") is True,   # nicht lesbar = öffentlich
-                # Branches mit offenem PR, auch gegen andere Zielzweige; None = Liste unvollständig
-                "open": None if repo["open"]["pageInfo"]["hasNextPage"] else
+                # Branches mit offenem PR, auch gegen andere Zielzweige; None = Liste nicht sicher vollständig
+                "open": None if (repo["open"].get("pageInfo") or {}).get("hasNextPage") is not False else
                         {p["headRefName"].lower() for p in repo["open"]["nodes"] if not p["isCrossRepository"]}}
         prs = {}
         for p in repo["open"]["nodes"] + repo["pullRequests"]["nodes"]:

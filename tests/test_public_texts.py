@@ -33,6 +33,14 @@ def run_main(env, root=ROOT):
     return code, out.getvalue()
 
 
+def git(root, *args):
+    r = subprocess.run(["git", "-C", root, "-c", "user.name=Example", "-c", "user.email=example@example.com",
+                        "-c", "commit.gpgsign=false", *args], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise AssertionError(r.stderr)
+    return r.stdout.strip()
+
+
 class TextsTest(unittest.TestCase):
     def test_hit_in_branch_name(self):
         hits = cpt.scan_texts([("Branchname", "feat/" + TICKET.lower() + "-scrub")])
@@ -42,6 +50,10 @@ class TextsTest(unittest.TestCase):
         hits = cpt.scan_texts([("PR-Titel", "Fix für " + TICKET),
                                ("PR-Text", "Zeile eins\r\nZeile zwei\n\nvon " + NAME)])
         self.assertEqual(hits, [("PR-Titel", 1, TICKET_PATTERN), ("PR-Text", 4, NAME_PATTERN)])
+
+    def test_single_carriage_return_ends_a_line(self):
+        hits = cpt.scan_texts([("PR-Text", "Zeile eins\r" + TICKET)])
+        self.assertEqual(hits, [("PR-Text", 2, TICKET_PATTERN)])
 
     def test_clean_text_has_no_hits(self):
         hits = cpt.scan_texts([("Branchname", "scrub-commit-texts"),
@@ -191,11 +203,7 @@ class CommitRangeTest(unittest.TestCase):
         self.git("init", "-q")
 
     def git(self, *args):
-        r = subprocess.run(["git", "-C", self.repo, "-c", "user.name=Example",
-                            "-c", "user.email=example@example.com", "-c", "commit.gpgsign=false", *args],
-                           capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return r.stdout.strip()
+        return git(self.repo, *args)
 
     def commit(self, message):
         self.git("commit", "-q", "--allow-empty", "-m", message)
@@ -282,6 +290,74 @@ class CommitRangeTest(unittest.TestCase):
                 if "fehlt" in label:
                     self.assertIn("fehlt", out)
 
+    def test_push_run_on_main_does_not_advise_a_force_push(self):
+        base = self.commit("Start")
+        bad = self.commit("für " + TICKET)
+        for event, force in (("push", False), ("pull_request", True)):
+            with self.subTest(event):
+                env = dict(self.env(base, bad), GITHUB_EVENT_NAME=event)
+                code, out = run_main(env, root=self.repo)
+                self.assertEqual(code, 1, out)
+                self.assertEqual("--force-with-lease" in out, force, out)
+        # Auch neben einem ungültigen Bereich: kein Rat, die Historie von main umzuschreiben.
+        env = dict(self.env("", bad), GITHUB_EVENT_NAME="push", SCRUB_TITLE=NAME)
+        code, out = run_main(env, root=self.repo)
+        self.assertEqual(code, 2, out)
+        self.assertIn("Ausweg: Der Commit liegt schon auf main", out)
+        self.assertNotRegex(out, "force|rebase|reword")
+
+    def failing_git(self, command, error):
+        """Ersetzt subprocess.run: nur `git <command>` scheitert mit error, alles andere läuft echt."""
+        real, calls = subprocess.run, []
+
+        def run(args, **kw):
+            calls.append((args[3], kw.get("timeout")))
+            if args[3] == command:
+                raise error
+            return real(args, **kw)
+        return unittest.mock.patch.object(cpt.subprocess, "run", run), calls
+
+    def test_git_timeout_is_red_at_every_call(self):
+        base = self.commit("Start")
+        head = self.commit("neu")
+        for command in ("cat-file", "rev-list", "log"):
+            with self.subTest(command):
+                patch, calls = self.failing_git(command, subprocess.TimeoutExpired("git", 60))
+                with patch:
+                    code, out = run_main(self.env(base, head), root=self.repo)
+                self.assertEqual(code, 2, out)
+                self.assertIn("git %s: keine Antwort nach 60 Sekunden" % command, out)
+                self.assertEqual(calls[-1][0], command)
+                self.assertEqual({t for _, t in calls}, {60})
+
+    def test_git_that_cannot_start_is_red_and_keeps_text_hits(self):
+        base = self.commit("Start")
+        head = self.commit("neu")
+        for error in (FileNotFoundError(2, "No such file", "git"), PermissionError(13, "denied", "git")):
+            with self.subTest(type(error).__name__):
+                patch, _ = self.failing_git("cat-file", error)
+                with patch:
+                    code, out = run_main(dict(self.env(base, head), SCRUB_TITLE=NAME), root=self.repo)
+                self.assertEqual(code, 2, out)
+                self.assertIn("git cat-file: nicht startbar (%s)" % type(error).__name__, out)
+                self.assertIn("PR-Titel", out)
+
+    def test_sha256_repo_is_checked(self):
+        self.repo = tempfile.mkdtemp(prefix="scrub-texts-256-", dir=os.path.dirname(self.repo))
+        self.addCleanup(shutil.rmtree, self.repo)
+        self.git("init", "-q", "--object-format=sha256")
+        base = self.commit("Start")
+        bad = self.commit("für " + TICKET)
+        self.assertEqual(len(bad), 64)
+        self.assertEqual(cpt.scan_commits(self.repo, base, bad), [("Commit " + bad[:12], 1, TICKET_PATTERN)])
+
+    def test_other_lengths_are_no_full_checksum(self):
+        head = self.commit("Start")
+        for length in (39, 41, 63, 65):
+            with self.subTest(length):
+                with self.assertRaisesRegex(cpt.RangeError, "keine volle Commit-Prüfsumme"):
+                    cpt.commit_messages(self.repo, head, "a" * length)
+
     def test_invalid_range_still_reports_text_hits(self):
         code, out = run_main({"SCRUB_TITLE": NAME, "SCRUB_BASE": "", "SCRUB_HEAD": ""}, root=self.repo)
         self.assertEqual(code, 2, out)
@@ -326,12 +402,14 @@ class WorkflowTest(unittest.TestCase):
         self.assertIsNotNone(m, self.text)
         self.assertTrue(1 <= int(m.group(1)) <= 10, m.group(1))
 
-    def test_full_history_without_stored_credentials(self):
-        self.assertRegex(self.text, r"uses: actions/checkout@\S+\n\s+with:\n\s+fetch-depth: 0\n\s+persist-credentials: false")
+    def test_shallow_checkout_without_stored_credentials(self):
+        # fetch-depth: 0 holt alle Branches und druckt jeden Namen ins öffentliche Log.
+        self.assertRegex(self.text, r"uses: actions/checkout@\S+\n\s+with:\n\s+fetch-depth: 1( #.*)?\n\s+persist-credentials: false")
+        self.assertNotIn("fetch-depth: 0", self.text)
 
     def test_untrusted_values_only_via_env(self):
         cmds = run_lines(self.text)
-        self.assertEqual(cmds, ["python3 -I tests/check_public_texts.py"])
+        self.assertEqual(cmds[-1], "python3 -I tests/check_public_texts.py")
         self.assertFalse([c for c in cmds if "${{" in c], cmds)
         expected = {
             "SCRUB_BASE": "${{ github.event.pull_request.base.sha || github.event.before }}",
@@ -339,8 +417,9 @@ class WorkflowTest(unittest.TestCase):
         }
         for key, value in expected.items():
             with self.subTest(key):
-                self.assertIn("          %s: %s\n" % (key, value), self.text)
-        # Jeder ${{ }}-Ausdruck steht in einer env-Zuweisung des Prüfschritts oder in concurrency.
+                # Zweimal: im Schritt, der die Historie holt, und im Prüfschritt.
+                self.assertEqual(self.text.count("          %s: %s\n" % (key, value)), 2)
+        # Jeder ${{ }}-Ausdruck steht in einer env-Zuweisung eines der beiden Schritte oder in concurrency.
         for line in self.text.splitlines():
             if "${{" in line and not line.lstrip().startswith("#"):
                 self.assertRegex(line, r"^          SCRUB_(BASE|HEAD): |^  group: |^  cancel-in-progress: ", line)
@@ -364,6 +443,67 @@ class WorkflowTest(unittest.TestCase):
             other = f.read()
         for action in re.findall(r"uses: (actions/checkout@\S+)", self.text):
             self.assertIn(action, other)
+
+
+class FetchStepTest(unittest.TestCase):
+    """Der Schritt vor der Prüfung holt base und head nach; hier läuft er gegen ein eigenes origin."""
+
+    BRANCH = "geheimer-branchname"
+
+    def setUp(self):
+        with open(WorkflowTest.PATH, encoding="utf-8") as f:
+            self.script = "\n".join(run_lines(f.read())[:-1])
+        self.assertIn("git fetch", self.script, "kein Schritt, der die Historie holt")
+        self.dir = tempfile.mkdtemp(prefix="scrub-fetch-")
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.origin = os.path.join(self.dir, "origin")
+        self.clone = os.path.join(self.dir, "clone")
+        git(self.dir, "init", "-q", self.origin)
+        git(self.origin, "checkout", "-q", "-b", "main")
+        git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")  # wie GitHub
+        self.commits = [self.commit("c%d" % i) for i in range(4)]
+
+    def commit(self, message):
+        git(self.origin, "commit", "-q", "--allow-empty", "-m", message)
+        return git(self.origin, "rev-parse", "HEAD")
+
+    def fetch(self, checked_out, base, head):
+        """Flacher Stand wie nach actions/checkout, dann der Schritt aus dem Workflow."""
+        git(self.dir, "init", "-q", self.clone)
+        git(self.clone, "remote", "add", "origin", "file://" + self.origin)
+        git(self.clone, "fetch", "-q", "--no-tags", "--depth=1", "origin", checked_out)
+        git(self.clone, "checkout", "-q", "--detach", checked_out)
+        return subprocess.run(["bash", "-e", "-c", self.script], cwd=self.clone, capture_output=True, text=True,
+                              timeout=30, env=dict(os.environ, SCRUB_BASE=base, SCRUB_HEAD=head))
+
+    def shas(self, base, head):
+        return [s for s, _ in cpt.commit_messages(self.clone, base, head)]
+
+    def test_pull_request_gets_the_whole_range_and_prints_no_branch_name(self):
+        git(self.origin, "checkout", "-q", "-b", self.BRANCH, self.commits[1])
+        own = [self.commit("p%d" % i) for i in range(3)]
+        git(self.origin, "checkout", "-q", "--detach", "main")
+        git(self.origin, "merge", "-q", "--no-ff", "-m", "Merge", own[-1])
+        merge = git(self.origin, "rev-parse", "HEAD")
+        r = self.fetch(merge, self.commits[-1], own[-1])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout + r.stderr, "")
+        self.assertEqual(self.shas(self.commits[-1], own[-1]), own[::-1])
+        self.assertNotIn(self.BRANCH, git(self.clone, "for-each-ref"))
+
+    def test_push_of_several_commits_gets_all_of_them(self):
+        # Beim Push ist head selbst der flache Commit; ohne --unshallow fehlten seine Vorgänger still.
+        r = self.fetch(self.commits[-1], self.commits[0], self.commits[-1])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.shas(self.commits[0], self.commits[-1]), self.commits[:0:-1])
+
+    def test_all_zero_base_fetches_only_head(self):
+        r = self.fetch(self.commits[-1], "0" * 40, self.commits[-1])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.shas("0" * 40, self.commits[-1]), [self.commits[-1]])
+
+    def test_unknown_base_is_red(self):
+        self.assertNotEqual(self.fetch(self.commits[-1], "1" * 40, self.commits[-1]).returncode, 0)
 
 
 if __name__ == "__main__":

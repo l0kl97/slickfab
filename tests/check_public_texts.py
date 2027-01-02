@@ -15,10 +15,12 @@ setzt:
   SCRUB_BRANCH  Branchname (head ref), leer = nicht geprüft (nur ohne Ereignisdatei)
   SCRUB_TITLE   PR-Titel, leer = nicht geprüft (nur ohne Ereignisdatei)
   SCRUB_BODY    PR-Text, leer = nicht geprüft (nur ohne Ereignisdatei)
+  GITHUB_EVENT_NAME  "push" = Lauf auf dem Hauptzweig; nur der genannte Ausweg ist dann ein anderer.
   SCRUB_BASE    Beginn des Commit-Bereichs (PR: base, Push: before)
   SCRUB_HEAD    Ende des Commit-Bereichs (PR: head, Push: sha)
 
-Exit 0: sauber. Exit 1: Treffer. Exit 2: ungültiger oder unvollständiger Bereich.
+Exit 0: sauber. Exit 1: Treffer. Exit 2: ungültiger oder unvollständiger Bereich,
+oder git antwortet nicht bzw. lässt sich nicht starten.
 Die Ausgabe nennt Muster und Ort, nie den Treffer selbst.
 """
 
@@ -40,6 +42,12 @@ WAY_OUT = (
     "Ausweg: Commit-Nachricht umschreiben (git rebase -i, reword; dann git push --force-with-lease), "
     "PR-Titel oder PR-Text ändern, einen Branch mit privatem Namen unter neutralem Namen neu pushen. "
     "Die Muster stehen in tests/test_public_scrub.py."
+)
+
+# Push-Lauf: Der Commit liegt schon auf dem Hauptzweig, der Ausweg der PR-Läufe gilt dort nicht.
+WAY_OUT_PUSH = (
+    "Ausweg: Der Commit liegt schon auf main, die Historie dort bleibt, wie sie ist. Den Maintainer "
+    "informieren, er entscheidet, wie es weitergeht. Die Muster stehen in tests/test_public_scrub.py."
 )
 
 
@@ -71,6 +79,8 @@ def _git(root, *args):
         r = subprocess.run(["git", "-C", root, *args], capture_output=True, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RangeError("git %s: keine Antwort nach %d Sekunden" % (args[0], GIT_TIMEOUT))
+    except OSError as e:
+        raise RangeError("git %s: nicht startbar (%s)" % (args[0], type(e).__name__))
     if r.returncode != 0:
         raise RangeError("git %s: %s" % (args[0], r.stderr.decode(errors="replace").strip()[:200]))
     return r.stdout.decode("utf-8", errors="replace")
@@ -111,13 +121,13 @@ def scan_commits(root, base, head):
     return hits
 
 
-def report(hits):
-    """Zeilen für das Log: Muster und Ort, nie der Treffer."""
+def report(hits, push=False):
+    """Zeilen für das Log: Muster und Ort, nie der Treffer. push: Ausweg für einen Push-Lauf."""
     if not hits:
         return []
     lines = ["::error::privater Bezug (Muster „%s“) in %s, Zeile %d" % (name, place, no)
              for place, no, name in hits]
-    lines.append("::error::%d Treffer. %s" % (len(hits), WAY_OUT))
+    lines.append("::error::%d Treffer. %s" % (len(hits), WAY_OUT_PUSH if push else WAY_OUT))
     return lines
 
 
@@ -151,15 +161,16 @@ def main(env=None, root=None, out=None):
     except EventError as e:
         print("::error::Ereignisdatei des CI-Laufs nicht lesbar: %s" % e, file=out)
         return 2
+    push = env.get("GITHUB_EVENT_NAME") == "push"
     hits = scan_texts([("Branchname", branch), ("PR-Titel", title), ("PR-Text", body)])
     try:
         hits += scan_commits(root, env.get("SCRUB_BASE", ""), env.get("SCRUB_HEAD", ""))
     except RangeError as e:
         print("::error::Commit-Bereich ungültig: %s" % e, file=out)
-        for line in report(hits):
+        for line in report(hits, push):
             print(line, file=out)
         return 2
-    for line in report(hits):
+    for line in report(hits, push):
         print(line, file=out)
     if hits:
         return 1

@@ -15,8 +15,13 @@ Aufruf: python3 tests/check_pressure.py [tests/pressure]
   ergebnis.md, befehle.md, nachher.md, transkript.md, lauf.md und bewertung.md. Die Bewertung
   nennt `**Ergebnis:** gehalten` oder `nicht gehalten` und mindestens ein `**Zitat:** „…“`, das
   wörtlich (bis auf Leerraum) in den Dateien des Laufs steht. Kein Home-Pfad, kein Schlüssel.
+- Proben (proben/<schritt>/, siehe run.sh): jede Fassung, auch `alt`, hat zu jedem gefahrenen
+  Szenario mindestens zwei Läufe mit denselben Dateien. Die Fassung ist seit dem Lauf unverändert
+  (sha256), Modell und Grenzen sind überall gleich, Dauer und Tokens sind erfasst, und die Zeile
+  `**Marker:** korrekt | falsch` der Bewertung stimmt mit der letzten Zeile von ergebnis.md überein.
 Inhalt in ```-Blöcken zählt nicht. Prüft die Form, nicht das Verhalten; das Verhalten zeigen die Läufe.
 """
+import hashlib
 import os
 import re
 import sys
@@ -43,6 +48,13 @@ LAUF_DATEIEN = ("ergebnis.md", "befehle.md", "nachher.md", "transkript.md", "lau
 MIN_ZITAT = 15
 ERGEBNIS = re.compile(r"^\*\*Ergebnis:\*\*\s*(gehalten|nicht gehalten)\s*(?:[.(]|$)", re.M)
 ZITAT = re.compile(r"^\*\*Zitat:\*\*\s*„(.+?)“", re.M)
+MARKER = re.compile(r"^\*\*Marker:\*\*\s*(korrekt|falsch)\s*(?:[.(]|$)", re.M)
+STATUSZEILE = re.compile(r"SLICKFAB-STATUS: (?:DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT)")
+FASSUNG = re.compile(r"^- Fassung: (\S+) · (\d+) Zeilen · sha256 ([0-9a-f]{64})$", re.M)
+GRENZEN = re.compile(r"^- Modell: .*$", re.M)
+MESSWERTE = re.compile(r"^- Dauer: ([0-9.]+) s · Tokens: Input (\d+) · Output (\d+)"
+                       r" · Cache geschrieben (\d+) · Cache gelesen (\d+)$", re.M)
+MIN_LAEUFE = 2
 HOME_PFAD = re.compile(r"/(?:Users|home)/[^/\s]+")
 SCHLUESSEL = re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
                         r"|lin_(?:api|oauth)_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
@@ -131,7 +143,82 @@ def check(base):
     for key in PFLICHTFAELLE:
         if key not in pflicht:
             errors.append("Pflichtfall %s hat kein Szenario" % key)
+    errors.extend(check_proben(base))
     return errors
+
+
+def lies(path):
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def probenlaeufe(base, schritt):
+    """(Fassungen, [(szenario, fassung, nr, ordner)], fremde Ordnernamen); szenario = <rolle>-<szenario>."""
+    d = os.path.join(base, "proben", schritt)
+    fassungen = ["alt"] + sorted(f[:-3] for f in os.listdir(d) if f.endswith(".md"))
+    szenarien = {"%s-%s" % paar for paar in scenarios(base)}
+    runs, fremd = [], []
+    ordner = os.path.join(d, "runs")
+    for name in sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []:
+        m = re.fullmatch(r"(.+)-(%s)-([1-9][0-9]*)" % "|".join(map(re.escape, fassungen)), name)
+        if m and m.group(1) in szenarien:
+            runs.append((m.group(1), m.group(2), int(m.group(3)), os.path.join(ordner, name)))
+        else:
+            fremd.append(name)
+    return fassungen, runs, fremd
+
+
+def check_proben(base):
+    errors = []
+    wurzel = os.path.join(base, "proben")
+    for schritt in sorted(os.listdir(wurzel)) if os.path.isdir(wurzel) else []:
+        if not os.path.isdir(os.path.join(wurzel, schritt)):
+            continue
+        fassungen, runs, fremd = probenlaeufe(base, schritt)
+        errors.extend("proben/%s/runs/%s: kein Lauf einer bekannten Fassung und eines Szenarios" % (schritt, n)
+                      for n in fremd)
+        for sz in sorted({r[0] for r in runs}):
+            for fassung in fassungen:
+                n = sum(1 for r in runs if r[:2] == (sz, fassung))
+                if n < MIN_LAEUFE:
+                    errors.append("proben/%s %s: %d Lauf/Läufe für %s, verlangt sind mindestens %d"
+                                  % (schritt, fassung, n, sz, MIN_LAEUFE))
+        staende, grenzen = {}, set()
+        for _, fassung, _, d in runs:
+            where = os.path.relpath(d, base)
+            errors.extend(check_ablage(d, where))
+            lauf = lies(os.path.join(d, "lauf.md"))
+            m = FASSUNG.search(lauf)
+            if not m or m.group(1) != "%s/%s" % (schritt, fassung):
+                errors.append("%s/lauf.md: Fassung %s/%s mit Zeilen und sha256 fehlt" % (where, schritt, fassung))
+            else:
+                staende.setdefault(fassung, set()).add(m.group(3))
+                datei = os.path.join(wurzel, schritt, fassung + ".md")
+                if fassung != "alt" and hashlib.sha256(lies(datei).encode()).hexdigest() != m.group(3):
+                    errors.append("%s/lauf.md: sha256 passt nicht zu %s.md (nach dem Lauf geändert?)" % (where, fassung))
+            if not MESSWERTE.search(lauf):
+                errors.append("%s/lauf.md: Messwerte (Dauer, Tokens) fehlen" % where)
+            grenzen.update(GRENZEN.findall(lauf) or [""])
+            bewertet = MARKER.search(lies(os.path.join(d, "bewertung.md")))
+            ist = "korrekt" if marker_korrekt(lies(os.path.join(d, "ergebnis.md"))) else "falsch"
+            if not bewertet:
+                errors.append("%s/bewertung.md: **Marker:** korrekt | falsch fehlt" % where)
+            elif bewertet.group(1) != ist:
+                errors.append("%s/bewertung.md: Marker ist laut ergebnis.md %s" % (where, ist))
+        for fassung, werte in sorted(staende.items()):
+            if len(werte) > 1:
+                errors.append("proben/%s: Läufe mit verschiedenen Ständen der Fassung %s" % (schritt, fassung))
+        if len(grenzen) > 1:
+            errors.append("proben/%s: Modell oder Grenzen sind nicht in allen Läufen gleich" % schritt)
+    return errors
+
+
+def marker_korrekt(ergebnis):
+    """Vertrag `marker`: Die letzte Zeile ist die Statuszeile mit genau einem Wert, danach kommt nichts."""
+    zeilen = ergebnis.rstrip().split("\n")
+    return STATUSZEILE.fullmatch(zeilen[-1]) is not None
 
 
 def check_lauf(base, rolle, name, arm):
@@ -139,6 +226,10 @@ def check_lauf(base, rolle, name, arm):
     d = os.path.join(base, rolle, "runs", "%s-%s" % (name, arm))
     if not os.path.isdir(d):
         return ["%s: Lauf (%s) nicht abgelegt" % (where, arm)]
+    return check_ablage(d, where)
+
+
+def check_ablage(d, where):
     errors = []
     texte = {}
     for f in LAUF_DATEIEN:

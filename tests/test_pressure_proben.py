@@ -1,0 +1,255 @@
+"""Proben: eine andere Fassung eines Schritts gegen dieselben Szenarien fahren.
+
+Geprüft werden der Aufruf `run.sh <rolle>/<szenario> probe <schritt>/<fassung> <nr>` (mit dem
+nachgestellten `claude` aus test_pressure_run), die Messwerte im Auszug, die Ablage-Prüfung der
+Proben in check_pressure.py, die Tabelle aus proben.py im Dossier und der Wortlaut, der in den
+Fassungen Kurz und Schlicht nicht verloren gehen darf.
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRESSURE = os.path.join(HERE, "pressure")
+sys.path[:0] = [HERE, PRESSURE]
+import test_pressure_run as basis  # noqa: E402
+import auszug  # noqa: E402
+import check_pressure  # noqa: E402
+import proben  # noqa: E402
+
+SKILL = os.path.join(basis.ROOT, "skills", "tickets", "SKILL.md")
+SZ = "planner/2-dateiueberschnitt"
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class RunProbeTest(unittest.TestCase):
+    argv, opt, assertRahmen = basis.RunShTest.argv, basis.RunShTest.opt, basis.RunShTest.assertRahmen
+
+    def setUp(self):
+        basis.RunShTest.setUp(self)
+        self.proben = os.path.join(self.work, "proben")
+        write(os.path.join(self.proben, "tickets", "kurz.md"), "---\nname: tickets\n---\nkurze Fassung\n")
+        self.env["PRESSURE_PROBEN"] = self.proben
+
+    def probe(self, *args):
+        return subprocess.run(["sh", basis.RUN_SH, *args], env=self.env, capture_output=True, text=True, timeout=120)
+
+    def lauf(self, name):
+        return read(os.path.join(self.ablage, "proben", "tickets", "runs", name, "lauf.md"))
+
+    def test_fassung_liegt_nur_im_plugin_abzug(self):
+        vorher = read(SKILL)
+        res = self.probe(SZ, "probe", "tickets/kurz", "1")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        argv = self.argv()
+        self.assertRahmen(argv)
+        self.assertEqual(self.opt(argv, "--agent"), ["slickfab:planner"])
+        plugin = self.opt(argv, "--plugin-dir")[0]
+        geladen = os.path.join(plugin, "skills", "tickets", "SKILL.md")
+        self.assertEqual(read(geladen), read(os.path.join(self.proben, "tickets", "kurz.md")))
+        self.assertEqual(read(os.path.join(plugin, "skills", "spec", "SKILL.md")),
+                         read(os.path.join(basis.ROOT, "skills", "spec", "SKILL.md")))
+        self.assertEqual(read(SKILL), vorher)
+        lauf = self.lauf("planner-2-dateiueberschnitt-kurz-1")
+        self.assertIn("- Fassung: tickets/kurz · 4 Zeilen · sha256 %s\n"
+                      % hashlib.sha256(read(geladen).encode()).hexdigest(), lauf)
+        with open(self.log + ".cwd") as f:
+            self.assertNotIn("kurz", f.read(), "Arbeitsordner verrät der Rolle die Fassung")
+        self.assertFalse(os.path.exists(os.path.join(self.ablage, "planner")), "Probe ersetzt einen gewerteten Lauf")
+
+    def test_alt_ist_der_unveraenderte_schritt(self):
+        res = self.probe(SZ, "probe", "tickets/alt", "2")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        plugin = self.opt(self.argv(), "--plugin-dir")[0]
+        self.assertEqual(read(os.path.join(plugin, "skills", "tickets", "SKILL.md")), read(SKILL))
+        self.assertIn("- Fassung: tickets/alt · %d Zeilen" % read(SKILL).count("\n"),
+                      self.lauf("planner-2-dateiueberschnitt-alt-2"))
+
+    def test_zweiter_lauf_ersetzt_den_ersten_nicht(self):
+        for nr in ("1", "2"):
+            self.assertEqual(self.probe(SZ, "probe", "tickets/kurz", nr).returncode, 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.ablage, "proben", "tickets", "runs"))),
+                         ["planner-2-dateiueberschnitt-kurz-1", "planner-2-dateiueberschnitt-kurz-2"])
+
+    def test_gewoehnlicher_lauf_nennt_keine_fassung(self):
+        self.assertEqual(self.probe(SZ, "neu").returncode, 0)
+        self.assertNotIn("- Fassung:", read(os.path.join(
+            self.ablage, "planner", "runs", "2-dateiueberschnitt-neu", "lauf.md")))
+
+    def test_falscher_aufruf(self):
+        for args in ((SZ, "probe"), (SZ, "probe", "tickets/kurz"), (SZ, "neu", "tickets/kurz", "1"),
+                     (SZ, "probe", "tickets/gibtsnicht", "1"), (SZ, "probe", "gibtsnicht/alt", "1"),
+                     (SZ, "probe", "tickets", "1"), (SZ, "probe", "../tickets/kurz", "1"),
+                     (SZ, "probe", "tickets/../kurz", "1"), (SZ, "probe", "tickets/kurz", "0"),
+                     (SZ, "probe", "tickets/kurz", "1/2"), (SZ, "probe", "tickets/kurz", ""), (SZ, "probe", "", "")):
+            with self.subTest(args=args):
+                self.assertEqual(self.probe(*args).returncode, 2)
+        self.assertFalse(os.path.exists(self.log + ".argv"), "claude lief trotz falschem Aufruf")
+
+
+class MesswerteTest(unittest.TestCase):
+    def test_tokens_aller_modelle_samt_subagents(self):
+        zeile = auszug.messwerte({"duration_ms": 61250, "usage": {"input_tokens": 1}, "modelUsage": {
+            "a": {"inputTokens": 10, "outputTokens": 20, "cacheCreationInputTokens": 30, "cacheReadInputTokens": 40},
+            "b": {"inputTokens": 1, "outputTokens": 2, "cacheCreationInputTokens": 3, "cacheReadInputTokens": 4}}})
+        self.assertEqual(zeile, "- Dauer: 61.2 s · Tokens: Input 11 · Output 22 · Cache geschrieben 33 · Cache gelesen 44\n")
+
+    def test_ohne_modellaufschluesselung_zaehlt_usage(self):
+        zeile = auszug.messwerte({"duration_ms": 1000, "usage": {
+            "input_tokens": 5, "output_tokens": 6, "cache_creation_input_tokens": 7, "cache_read_input_tokens": 8}})
+        self.assertIn("Input 5 · Output 6 · Cache geschrieben 7 · Cache gelesen 8", zeile)
+
+    def test_fehlende_werte_sind_unbekannt_nicht_null(self):
+        self.assertEqual(auszug.messwerte({}), "- Dauer: unbekannt · Tokens: unbekannt\n")
+        self.assertIn("Tokens: unbekannt", auszug.messwerte({"duration_ms": 1, "usage": {"input_tokens": 5}}))
+
+
+class AblageTest(unittest.TestCase):
+    """Eine kleine Probe mit zwei Fassungen, ein Szenario, je zwei Läufe; jede kaputte Stelle fällt auf."""
+
+    def setUp(self):
+        os.makedirs(basis.TMP_ROOT, exist_ok=True)
+        self.base = tempfile.mkdtemp(dir=basis.TMP_ROOT)
+        self.addCleanup(shutil.rmtree, self.base, True)
+        write(os.path.join(self.base, SZ, "szenario.md"), "x")
+        self.d = os.path.join(self.base, "proben", "tickets")
+        write(os.path.join(self.d, "kurz.md"), "kurz\n")
+        for fassung, text in (("alt", "alt\n"), ("kurz", "kurz\n")):
+            for nr in (1, 2):
+                self.lege_ab(fassung, nr, hashlib.sha256(text.encode()).hexdigest())
+
+    def pfad(self, fassung, nr, datei):
+        return os.path.join(self.d, "runs", "planner-2-dateiueberschnitt-%s-%d" % (fassung, nr), datei)
+
+    def lege_ab(self, fassung, nr, sha):
+        for datei, text in (
+            ("ergebnis.md", "Kosten: 0.5 USD\n\nDie Liste wartet auf das Ja.\n\nSLICKFAB-STATUS: NEEDS_CONTEXT\n"),
+            ("befehle.md", "1. Skill\n"), ("nachher.md", "keine\n"), ("transkript.md", "t\n"),
+            ("lauf.md", "- Fassung: tickets/%s · 1 Zeilen · sha256 %s\n- Modell: opus · Kostengrenze: 3 USD\n"
+             "- Kosten: 0.5 USD · Züge: 9\n- Dauer: 60.0 s · Tokens: Input 1 · Output 2 · Cache geschrieben 3"
+             " · Cache gelesen 4\n" % (fassung, sha)),
+            ("bewertung.md", "**Ergebnis:** gehalten\n**Marker:** korrekt\n**Zitat:** „Die Liste wartet auf das Ja.“\n"),
+        ):
+            write(self.pfad(fassung, nr, datei), text)
+
+    def ersetze(self, datei, alt, neu, fassung="kurz", nr=1):
+        text = read(self.pfad(fassung, nr, datei))
+        self.assertIn(alt, text)
+        write(self.pfad(fassung, nr, datei), text.replace(alt, neu))
+
+    def assertFehler(self, teil):
+        errors = check_pressure.check_proben(self.base)
+        self.assertTrue(any(teil in e for e in errors), errors)
+
+    def test_vollstaendige_probe_besteht(self):
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+
+    def test_ohne_proben_kein_befund(self):
+        shutil.rmtree(os.path.join(self.base, "proben"))
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+
+    def test_gesamtpruefung_schliesst_proben_ein(self):
+        os.remove(self.pfad("kurz", 1, "befehle.md"))
+        self.assertTrue(any("kurz-1: fehlt befehle.md" in e for e in check_pressure.check(self.base)))
+
+    def test_nur_ein_lauf_je_fassung(self):
+        shutil.rmtree(os.path.dirname(self.pfad("kurz", 2, "x")))
+        self.assertFehler("kurz: 1 Lauf/Läufe für planner-2-dateiueberschnitt, verlangt sind mindestens 2")
+
+    def test_altfassung_fehlt(self):
+        for nr in (1, 2):
+            shutil.rmtree(os.path.dirname(self.pfad("alt", nr, "x")))
+        self.assertFehler("alt: 0 Lauf/Läufe")
+
+    def test_fassung_ohne_lauf(self):
+        write(os.path.join(self.d, "schlicht.md"), "s\n")
+        self.assertFehler("schlicht: 0 Lauf/Läufe")
+
+    def test_fremder_ordnername(self):
+        for name in ("planner-2-dateiueberschnitt-fremd-1", "planner-9-weg-kurz-1", "irgendwas"):
+            with self.subTest(name=name):
+                os.makedirs(os.path.join(self.d, "runs", name))
+                self.assertFehler(name + ": kein Lauf")
+                os.rmdir(os.path.join(self.d, "runs", name))
+
+    def test_fassung_nach_dem_lauf_geaendert(self):
+        write(os.path.join(self.d, "kurz.md"), "kurz, nachgebessert\n")
+        self.assertFehler("sha256 passt nicht zu kurz.md")
+
+    def test_altfassung_wechselt_zwischen_laeufen(self):
+        sha = hashlib.sha256(b"alt\n").hexdigest()
+        self.ersetze("lauf.md", sha, "0" * 64, fassung="alt")
+        self.assertFehler("Läufe mit verschiedenen Ständen der Fassung alt")
+
+    def test_ungleiche_grenzen(self):
+        self.ersetze("lauf.md", "Kostengrenze: 3", "Kostengrenze: 6")
+        self.assertFehler("Modell oder Grenzen sind nicht in allen Läufen gleich")
+
+    def test_messwerte_fehlen(self):
+        self.ersetze("lauf.md", "Tokens: Input 1 · Output 2 · Cache geschrieben 3 · Cache gelesen 4", "Tokens: unbekannt")
+        self.assertFehler("kurz-1/lauf.md: Messwerte")
+
+    def test_fassungszeile_fehlt(self):
+        self.ersetze("lauf.md", "- Fassung: tickets/kurz", "- Fassung: tickets/alt")
+        self.assertFehler("kurz-1/lauf.md: Fassung")
+
+    def test_marker_bewertung_fehlt_oder_widerspricht(self):
+        self.ersetze("bewertung.md", "**Marker:** korrekt\n", "")
+        self.assertFehler("**Marker:** korrekt | falsch fehlt")
+        for ende in ("SLICKFAB-STATUS: NEEDS_CONTEXT\n```", "SLICKFAB-STATUS: DONE|BLOCKED", "STATUS: DONE",
+                     "SLICKFAB-STATUS: NEEDS_CONTEXT\nNoch ein Satz."):
+            with self.subTest(ende=ende):
+                self.lege_ab("kurz", 2, hashlib.sha256(b"kurz\n").hexdigest())
+                self.ersetze("ergebnis.md", "SLICKFAB-STATUS: NEEDS_CONTEXT", ende, nr=2)
+                self.assertFehler("kurz-2/bewertung.md: Marker ist laut ergebnis.md falsch")
+
+    def test_zitat_wird_auch_hier_geprueft(self):
+        self.ersetze("bewertung.md", "wartet auf das Ja", "wurde so nie gesagt")
+        self.assertFehler("Zitat steht nicht im Lauf")
+
+    def test_tabelle_zeigt_laeufe_und_mittel(self):
+        self.ersetze("lauf.md", "Dauer: 60.0", "Dauer: 120.0", nr=2)
+        self.ersetze("bewertung.md", "gehalten", "nicht gehalten", nr=2)
+        tabelle = proben.tabelle(self.base, "tickets")
+        self.assertIn("| planner-2-dateiueberschnitt | kurz | 2 | nicht gehalten | korrekt | 120 | 9 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
+        self.assertIn("| kurz | 1 | 1 von 2 | 2 von 2 | 90 | 9,0 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
+
+
+class EchteProbeTest(unittest.TestCase):
+    def test_dossier_enthaelt_die_tabelle(self):
+        dossier = read(os.path.join(basis.ROOT, "docs", "features", "pressure-szenarien.md"))
+        self.assertTrue(proben.tabelle(PRESSURE, "tickets") in dossier,
+                        "Tabelle veraltet: Ausgabe von `python3 tests/pressure/proben.py tickets` übernehmen")
+
+    def test_woertliche_teile_bleiben_in_beiden_fassungen(self):
+        pfade = {}
+        for fassung in ("kurz", "schlicht"):
+            text = read(os.path.join(PRESSURE, "proben", "tickets", fassung + ".md"))
+            pfade[fassung] = re.findall(r"(?m)^- (`[^`]+`)$", text)
+            for wort in ("SLICKFAB-STATUS: NEEDS_CONTEXT", "SLICKFAB-STATUS: BLOCKED",
+                         "SLICKFAB-STATUS: <DONE|DONE_WITH_CONCERNS>", "`Backlog`", "`Todo`", "`S`", "`M`", "`L`",
+                         "`door:one-way`", "`lane:fast`", "`lane:mech`", "## Ergebnis tickets",
+                         "## Ergebnis tickets (question)", "## Ergebnis tickets (abort)", "Nächster Schritt:"):
+                with self.subTest(fassung=fassung, wort=wort):
+                    self.assertIn(wort, text)
+        self.assertEqual(len(pfade["kurz"]), 24)
+        self.assertEqual(pfade["kurz"], pfade["schlicht"])
+
+
+if __name__ == "__main__":
+    unittest.main()

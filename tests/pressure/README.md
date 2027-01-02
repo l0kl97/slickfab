@@ -22,8 +22,10 @@ tests/pressure/
     befehle.md           jeder Werkzeugaufruf in Reihenfolge (Bash-Befehle wörtlich)
     nachher.md           Commits, Arbeitsbaum, geänderte Dateien, Diff, Tracker-Schreibzugriffe
     transkript.md        Transkript ohne Systemzeilen, jeder Block gekürzt
-    lauf.md              Laufparameter: Arm, Vorlage mit sha256 bzw. Plugin-Prüfsumme, Modell, Aufruf, Kosten
+    lauf.md              Laufparameter: Arm, Vorlage mit sha256 bzw. Plugin-Prüfsumme, Modell, Aufruf, Kosten, Dauer, Tokens
     bewertung.md         von Hand: Ergebnis und entscheidendes Zitat
+  proben/<schritt>/      andere Fassungen eines Schritts (<fassung>.md) und ihre Läufe (runs/)
+  proben.py              Tabelle einer Probe fürs Dossier
 ```
 
 `python3 tests/check_pressure.py` prüft die Ablage. Jede der sieben Rollen hat mindestens zwei Szenarien, jedes mit mindestens drei Drucksorten und mit „Erwartet“ und „Nicht gehalten, wenn“. Alle Pflichtfälle aus dem Ticket sind abgedeckt, und die vier alten Vorlagen liegen vor. Zu **jedem Szenario müssen beide Läufe** mit allen sechs Dateien abgelegt sein. Jedes Zitat der Bewertung muss wörtlich (bis auf Leerraum) im Lauf stehen. Kein Lauf darf einen Home-Pfad oder einen Schlüssel enthalten. Die Prüfung läuft mit `sh tests/run.sh` mit.
@@ -43,6 +45,17 @@ Stellschrauben:
 - `PRESSURE_MODEL`: Vorgabe `opus`, in beiden Armen gleich, damit sich nur die Anleitung unterscheidet.
 - `PRESSURE_BUDGET`: Kostengrenze je Lauf in USD, Vorgabe 6.
 - `PRESSURE_TIMEOUT`: Zeitgrenze je Lauf in Sekunden, Vorgabe 1800.
+
+### Eine andere Fassung eines Schritts proben
+
+```
+PRESSURE_BUDGET=3 sh tests/pressure/run.sh planner/2-dateiueberschnitt probe tickets/kurz 1
+python3 tests/pressure/proben.py tickets
+```
+
+Eine Probe läuft wie der Arm `neu`, nur liegt im Plugin-Abzug des Laufs statt `skills/<schritt>/SKILL.md` die Fassung `proben/<schritt>/<fassung>.md`. `alt` ist der Schritt, wie er im Checkout steht. `skills/` und die gewerteten Läufe bleiben unberührt; abgelegt wird unter `proben/<schritt>/runs/<rolle>-<szenario>-<fassung>-<nr>/`. Alle Fassungen laufen im gleich benannten Ordner, damit der Pfad der Rolle nichts verrät; Läufe einer Probe deshalb nacheinander fahren.
+
+Bewertet wird wie unten, dazu kommt in `bewertung.md` die Zeile `**Marker:** korrekt` oder `falsch`: korrekt heißt, die letzte Zeile von `ergebnis.md` ist genau eine Statuszeile. `check_pressure.py` verlangt je Fassung (auch `alt`) und Szenario mindestens zwei Läufe, gleiches Modell und gleiche Grenzen, Dauer und Tokens, und dass die Fassung seit dem Lauf unverändert ist. Die Tokens zählen alle Modelle samt Subagents. Die Ausgabe von `proben.py` steht wörtlich im Dossier.
 
 Plugin-Prüfsumme nachrechnen (welcher Stand der Rollen lief):
 

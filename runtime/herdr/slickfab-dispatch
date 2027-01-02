@@ -77,7 +77,7 @@ GITHUB_QUERY = """query($owner: String!, $name: String!) { repository(owner: $ow
   isPrivate
   defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } }
   merged: pullRequests(states: MERGED) { totalCount }
-  open: pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) { ...prs }
+  open: pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) { pageInfo { hasNextPage } ...prs }
   pullRequests(first: 100, states: MERGED, orderBy: { field: UPDATED_AT, direction: DESC }) { ...prs } } }
 fragment prs on PullRequestConnection {
     nodes { number headRefName headRefOid state mergedAt mergeable isCrossRepository baseRefName
@@ -367,7 +367,10 @@ def read_github(cfg, github):
         repo = data["data"]["repository"]
         target = repo["defaultBranchRef"]["target"]
         main = {"sha": target["oid"], "ci": _ci(target.get("statusCheckRollup")),
-                "private": repo.get("isPrivate") is True}   # nicht lesbar = öffentlich
+                "private": repo.get("isPrivate") is True,   # nicht lesbar = öffentlich
+                # Branches mit offenem PR, auch gegen andere Zielzweige; None = Liste unvollständig
+                "open": None if repo["open"]["pageInfo"]["hasNextPage"] else
+                        {p["headRefName"].lower() for p in repo["open"]["nodes"] if not p["isCrossRepository"]}}
         prs = {}
         for p in repo["open"]["nodes"] + repo["pullRequests"]["nodes"]:
             if p["isCrossRepository"] or p["baseRefName"] != repo["defaultBranchRef"]["name"]:
@@ -560,7 +563,7 @@ def read_state(cfg, book, notes=None):
             continue
         issues = read_linear(cfg, p["linear_project"])
         main, merges, prs = read_github(cfg, p["github"])
-        private = main.pop("private")
+        private, opened = main.pop("private"), main.pop("open")
         github_ci = p.get("github_ci", "use")
         if github_ci == "ignore":
             # GitHub-Checks gelten als nicht vorhanden (etwa Actions ohne Kontingent, alles
@@ -583,7 +586,10 @@ def read_state(cfg, book, notes=None):
                 # Marker-Kommentar von jemand anderem könnte sonst Verdict und Merge steuern.
                 own = [dict(c, body=mask(c["body"])) for c in i["comments"]["nodes"] if isinstance(c.get("body"), str)
                        and (c.get("user") or {}).get("email") == cfg["assignee"]]
-                state["tickets"].append(dict(_ticket(i, name, prs, own), **_branch(cfg, p, name, i["identifier"], private, prs),
+                both = branch_names(name, i["identifier"], not private)
+                state["tickets"].append(dict(_ticket(i, name, prs, own), **_branch(cfg, p, both, prs),
+                                             pr_open=opened is None or any(n in opened for n in both),
+                                             done_pr=b.get("done_prs", {}).get(i["identifier"]),
                                              costs=dict(costs.get(i["identifier"], {}))))
                 comments[i["identifier"]] = sorted((ms(c["createdAt"]), c["body"]) for c in own)
                 spec = (i.get("parent") or {}).get("identifier")
@@ -630,15 +636,14 @@ def _ticket(i, project, prs, own_comments):
     }
 
 
-def _branch(cfg, p, project, ident, private, prs):
+def _branch(cfg, p, names, prs):
     """PR und Worktree-Name eines Tickets, gesucht unter dem geltenden und dem anderen Namen.
 
     So findet ein Ticket seinen PR und seinen Worktree auch, wenn das Repo mittendrin öffentlich oder
     privat wurde. Übergang: Die Suche nach der ID im öffentlichen Repo braucht es außerdem für Branches von
     vor 0.5.0. Sie kann entfallen, sobald kein offener PR und kein Worktree von vor 0.5.0 mehr existiert und
     ein Wechsel der Sichtbarkeit mitten im Ticket nicht mehr unterstützt werden soll."""
-    names = branch_names(project, ident, not private)
-    found = [(n, prs[n]) for n in names if n in prs]
+    found =[(n, prs[n]) for n in names if n in prs]
     opened = [(n, e) for n, e in found if not e["merged"]]
     pr = opened[0][1] if opened else max((e for _, e in found), key=lambda e: e["number"], default=None)
     wanted = [n for n, _ in opened] + list(names)
@@ -1112,6 +1117,33 @@ def do_needs_human(ctx, a):
     linear_comment(ctx, a["ticket"], "slickfab-dispatch: `slickfab:needs-human` — %s" % a.get("reason"))
 
 
+def do_set_done(ctx, a):
+    """Nur im öffentlichen Repo, geplant in _close_merged(). Der Status wird direkt vor dem Schreiben noch
+    einmal gelesen: Hat ihn inzwischen ein Mensch geändert, bleibt er. Gebucht wird der PR, damit ein
+    wieder geöffnetes Ticket nicht für denselben Merge noch einmal geschlossen wird."""
+    ticket = a["ticket"]
+    data = linear(ctx.cfg, "query($id: String!) { issue(id: $id) { id state { name } team { states(first: 50, "
+                           "filter: { name: { eq: \"Done\" } }) { nodes { id name type } } } } }",
+                  {"id": ticket}, ActionError)
+    i = data.get("issue") or {}
+    now = (i.get("state") or {}).get("name")
+    if not i.get("id") or not now:
+        raise ActionError("Linear-Issue %s nicht lesbar" % ticket)
+    if now != "In Review":
+        ctx.log("%s steht inzwischen auf %s; nicht auf Done gesetzt" % (ticket, now))
+        return
+    done = [s["id"] for s in ((i.get("team") or {}).get("states") or {}).get("nodes") or []
+            if s.get("name") == "Done" and s.get("type") == "completed"]
+    if not done:
+        raise ActionError("kein Status Done im Team von %s" % ticket)
+    data = linear(ctx.cfg, "mutation($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) "
+                           "{ success } }", {"id": i["id"], "state": done[0]}, ActionError)
+    if (data.get("issueUpdate") or {}).get("success") is not True:
+        raise ActionError("Status Done an %s nicht gesetzt" % ticket)
+    ctx.log("%s auf Done gesetzt (PR #%d gemergt)" % (ticket, a["pr"]))
+    ctx.save_book(a["project"], done_prs=dict(ctx.book.get(a["project"], {}).get("done_prs", {}), **{ticket: a["pr"]}))
+
+
 def booked_start(ctx, project, values, start):
     """Buchführung, sobald ein Terminal laufen kann: auch wenn danach etwas scheitert (z. B. hc label).
     Sonst plant decide() den Start im nächsten tick erneut, und jeder tick startet einen weiteren Agent."""
@@ -1186,7 +1218,7 @@ def do_start_verify(ctx, a):
 HANDLERS = {
     "start_implementer": do_start_implementer, "start_reviewer": do_start_reviewer,
     "send_rework": do_send_rework, "restart_agent": do_restart_agent, "merge": do_merge,
-    "label": do_label, "pr_risk": do_pr_risk, "needs_human": do_needs_human, "post_merge_check": do_post_merge_check,
+    "label": do_label, "set_done": do_set_done, "pr_risk": do_pr_risk, "needs_human": do_needs_human, "post_merge_check": do_post_merge_check,
     "start_debug": do_start_debug, "start_retro": do_start_retro, "start_verify": do_start_verify,
 }
 
@@ -1267,6 +1299,12 @@ def execute(ctx, actions):
                 if not editing_risk:
                     continue
                 reason = "%s. PR-Risikolabel konnte nicht aktualisiert werden: %s" % (a["reason"], why)
+            if a.get("action") == "set_done":   # jeder tick versucht es neu: Zeile immer, Kommentar nur einmal
+                msg = mask("MENSCH: %s: %s; nächster tick versucht es neu" % (a["ticket"], reason))
+                ctx.log(msg)
+                print(msg, flush=True)
+                if a.get("parked"):
+                    continue
             try:
                 do_needs_human(ctx, {"ticket": a.get("ticket"), "project": a.get("project"),
                                      "reason": reason})

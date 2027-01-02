@@ -168,7 +168,8 @@ if cmd == "api graphql":
     every = (repo.get("pullRequests") or {}).get("nodes") or []
     for alias, n, states in re.findall(r"(?:(\w+): )?pullRequests\(first: (\d+), states: \[?([A-Z, ]+)\]?", query):
         wanted = [s.strip() for s in states.split(",")]
-        repo[alias or "pullRequests"] = {"nodes": [dict(p) for p in every if p.get("state") in wanted][:int(n)]}
+        hits = [dict(p) for p in every if p.get("state") in wanted]
+        repo[alias or "pullRequests"] = {"nodes": hits[:int(n)], "pageInfo": {"hasNextPage": len(hits) > int(n)}}
     for conn in [v for v in repo.values() if isinstance(v, dict) and isinstance(v.get("nodes"), list)]:
         for node in conn["nodes"]:
             for key in ("comments", "reviews"):   # Fenster wie GitHub: first = älteste, last = neueste
@@ -263,6 +264,9 @@ class Linear:
         self.requests = []
         self.echo_message = ""    # echo_at: Fehlermeldung, {auth} steht für den gespiegelten Schlüssel
         self.label_nodes = None   # eigene Bahn-Labels für die Label-Suche, sonst lane:fast/lane:mech ohne Gruppe
+        self.states = [{"id": "S-canceled", "name": "Canceled", "type": "canceled"},
+                       {"id": "S-done", "name": "Done", "type": "completed"}]
+        self.issue_now = {}       # was sich am Issue seit dem Lesen aller Issues geändert hat
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -321,6 +325,12 @@ class Linear:
         if q.lstrip().startswith("mutation"):
             if self.mode == "fail_writes" or (self.mode == "fail_comments" and "commentCreate" in q):
                 return 200, {"errors": [{"message": "keine Rechte"}]}
+            if "issueUpdate" in q:   # wirkt wie in Linear: Der nächste tick liest den neuen Status
+                if self.mode == "refuse_update":
+                    return 200, {"data": {"issueUpdate": {"success": False}}}
+                [i] = [i for nodes in self.issues.values() for i in nodes if "uuid-" + i["identifier"] == v["id"]]
+                i["state"] = next({"name": s["name"], "type": s["type"]} for s in self.states if s["id"] == v["state"])
+                return 200, {"data": {"issueUpdate": {"success": True}}}
             name = next(n for n in ("commentCreate", "issueRemoveLabel", "issueAddLabel") if n in q)
             return 200, {"data": {name: {"success": True}}}
         if "issueLabels" in q:
@@ -338,6 +348,10 @@ class Linear:
             found = [i for nodes in self.issues.values() for i in nodes if i["identifier"] == v["id"]]
             nodes, info = self.slice(found[0]["comments"]["nodes"], v.get("after"))
             return 200, {"data": {"issue": {"comments": {"pageInfo": info, "nodes": nodes}}}}
+        if "issue(" in q and "states(" in q:
+            [i] = [i for nodes in self.issues.values() for i in nodes if i["identifier"] == v["id"]]
+            return 200, {"data": {"issue": dict({"id": "uuid-" + v["id"], "state": i["state"],
+                                                 "team": {"states": {"nodes": self.states}}}, **self.issue_now)}}
         if "issue(" in q:
             return 200, {"data": {"issue": {"id": "uuid-" + v["id"], "team": {"id": "team1"}}}}
         return 400, {"errors": [{"message": "unbekannte Abfrage"}]}
@@ -365,6 +379,10 @@ class Linear:
     def labels_set(self):
         return [(r["variables"]["id"], r["variables"]["label"]) for r in self.writes()
                 if "issueAddLabel" in r["query"]]
+
+    def states_set(self):
+        return [(r["variables"]["id"], r["variables"]["state"]) for r in self.writes()
+                if "issueUpdate" in r["query"]]
 
 
 def git(cwd, *args):

@@ -2,7 +2,7 @@
 
 The autopilot is built but not yet live (see `docs/operating-modes.md`, section "Autopilot"). This page describes how to set it up: the commands, the factory configuration with every field, and where the dispatcher keeps its state. It needs [Herdr](https://herdr.dev/), `gh` signed in, and a Linear API key.
 
-It also needs the Linear GitHub integration with its automation that moves an issue to `Done` when its pull request is merged. The dispatcher never sets `Done` itself. If a pull request has been merged for more than ten minutes and its ticket is still open, the ticket gets `slickfab:needs-human` ("PR merged, ticket still open: check the Linear-GitHub automation").
+It also needs the Linear GitHub integration with its automation that moves an issue to `Done` when its pull request is merged. The dispatcher never sets `Done` itself, with one exception: in a public repository, where the pull request names no ticket (see [Branch names and public repositories](#branch-names-and-public-repositories)). If a pull request has been merged for more than ten minutes and its ticket is still open, the ticket gets `slickfab:needs-human` ("PR merged, ticket still open: check the Linear-GitHub automation").
 
 ## Commands
 
@@ -188,6 +188,8 @@ In a private repository, branch and worktree carry the ticket ID in lower case, 
 
 The dispatcher looks for the pull request and the worktree under both names, so a repository that becomes public or private in the middle of a ticket keeps its one worktree. Two open pull requests under both names go to you (`slickfab:needs-human`): close one of them. Renaming a project in the configuration changes its `fab-…` names, so let open tickets finish first.
 
+Without the ID, the Linear GitHub integration cannot match the merge to the ticket. So in a public repository the dispatcher sets the ticket to `Done` itself, ten minutes after GitHub reports the merge of the ticket's pull request into the default branch (never a fork's). It does so only while the ticket is in `In Review`, whatever its slickfab label, and only once per pull request: if you change the status or reopen the ticket, it stays as you set it. If another pull request of the ticket is still open, or the repository has more than 100 open ones, the ticket goes to you instead. If setting `Done` fails, you get a `MENSCH:` line, a comment and `slickfab:needs-human`; every tick tries again. Verify starts one tick after the last `Done`.
+
 The hash is not a secret: ticket IDs are short, and anyone who knows the project name can try them out. The only goal is that no ID stands in the public text.
 
 ## Check commands
@@ -204,7 +206,7 @@ Everything the dispatcher keeps lives in `state_dir`, never in a repo:
 
 - `dispatch.lock`: only one tick at a time.
 - `dispatch.log`: every plan and every action (rotation: "Log rotation" above).
-- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
+- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, for which merged pull request a ticket was set to `Done` (`done_prs`, public repositories only), and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
 
 Linear stays the single source of truth for plan and ticket state; the bookkeeping only remembers what Linear cannot hold.
 

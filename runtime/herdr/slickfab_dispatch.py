@@ -249,6 +249,10 @@ def _ticket_error(t):
     both = t.get("pr_conflict")
     if both is not None and not (isinstance(both, list) and len(both) == 2 and all(_is_int(n) for n in both)):
         return "pr_conflict ist kein Paar aus PR-Nummern"
+    if not isinstance(t.get("pr_open", False), bool):
+        return "pr_open ist nicht true/false"
+    if not (t.get("done_pr") is None or _is_int(t["done_pr"])):
+        return "done_pr ist keine PR-Nummer"
     costs = t.get("costs", {})
     if not isinstance(costs, dict) or not all(isinstance(k, str) and (v is None or is_usd(v))
                                               for k, v in costs.items()):
@@ -384,6 +388,26 @@ def _without_github_ci(t):
     return t
 
 
+def _close_merged(t, proj):
+    """Gemergter PR im öffentlichen Repo: Der PR trägt dort keine Ticket-ID, die Linear-GitHub-Automatik
+    findet das Ticket also nicht, und der Dispatcher setzt selbst Done. Einzige Ausnahme von „nie Done“.
+
+    None: gilt hier nicht, es geht weiter wie sonst. Labels halten es nicht auf, der Merge ist die
+    Entscheidung; `parked` sagt der Ausführung, dass ein Fehlschlag am Ticket schon gemeldet ist."""
+    pr = t.get("pr") or {}
+    if (proj.get("private") is not False or t["status"] != "In Review"
+            or not (pr.get("merged") and pr.get("merged_settled"))):
+        return None
+    if t.get("done_pr") == pr["number"]:
+        return []   # für diesen PR schon gesetzt: Ein Mensch hat das Ticket wieder geöffnet
+    parked = "slickfab:needs-human" in t["labels"]
+    if t.get("pr_open"):
+        return [] if parked else [_needs_human(
+            t, "PR #%d gemergt, aber zum Ticket ist noch ein Pull Request offen (anderer Zielzweig, oder das Repo "
+               "hat mehr als 100 offene): schließen oder das Ticket von Hand auf Done setzen" % pr["number"])]
+    return [{"action": "set_done", "ticket": t["id"], "project": t["project"], "pr": pr["number"], "parked": parked}]
+
+
 def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
     actions, mine, ready = [], [], []
     for t in tickets:
@@ -398,9 +422,13 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
             actions.append(_needs_human(t, "Ticket unlesbar: " + err))
             continue
         labels = t["labels"]
+        closing = _close_merged(t, proj)
+        if closing is not None:
+            actions.extend(closing)
+            continue
         if "slickfab:needs-human" in labels:
             continue
-        group = [l for l in GROUP_LABELS if l in labels]
+        group =[l for l in GROUP_LABELS if l in labels]
         if len(group) > 1:
             actions.append(_needs_human(t, "widersprüchliche Labels: " + ", ".join(group)))
             continue

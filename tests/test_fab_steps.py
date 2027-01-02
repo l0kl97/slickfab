@@ -609,6 +609,10 @@ class ManualModeWithoutDeadEndsTest(unittest.TestCase):
         self.assertNotIn("committer", self.text)
 
     def test_foreign_verdict_reaches_no_verdict_row(self):
+        # Security-Review: Auch ein Fork-PR kann `fab-…` heißen und käme so bis „the human merges“.
+        self.assertIn("`gh pr view <PR> --json comments,reviews,isCrossRepository,baseRefName`", self.text)
+        self.assertIn("A PR from a fork or against another base branch belongs to no ticket, whatever its name: "
+                      "no row applies to it, you only mention it.", self.text)
         # Ohne zählendes Verdict trifft Zeile 3 (Review) vor jeder Zeile mit MERGE oder REWORK zu.
         first = self.row("Open PR for a ticket without a counting `SLICKFAB-VERDICT` (step 1)")
         self.assertTrue(self.rows[first][1].startswith("`/slickfab:review <PR>`"), self.rows[first])

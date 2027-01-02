@@ -32,6 +32,7 @@ slickfab soll öffentlich werden. Vorher kommt alles Private aus dem Arbeitsstan
 - Der Test kennt nur die Muster seiner Liste. Ein neuer privater Wert (neues internes Projekt, neue Terminal-Adresse) muss dort ergänzt werden.
 - Der GitHub-Login des Maintainers steht weiter in Testdaten (`pr_comment_authors`) und in der Repo-Adresse der Manifeste; beides ändert sich mit dem Repo-Umzug.
 - Die Git-Historie enthält die alten Stände weiter; das betrifft den Umzug des Repos, nicht diesen Stand.
+- Branchname, Commit-Nachrichten und PR-Text prüft seit 2027-01-02 der CI-Check `Public scrub` mit derselben Musterliste (`docs/features/oeffentlicher-scrub-texte.md`).
 
 ## Historie
 - 2026-11-27: angelegt

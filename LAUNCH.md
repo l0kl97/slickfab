@@ -25,6 +25,9 @@ Done:
 - Each feature has a dossier with its decisions, test path and limits (`docs/features/`).
 - CI on pull requests: PR size guard at 800 changed lines and a security scan (`.github/workflows/pr-size.yml`,
   `.github/workflows/security.yml`).
+- CI public scrub for the texts around a change: branch name, commit messages (PR base..head, push before..sha), PR
+  title and PR text, with the pattern list of `tests/test_public_scrub.py` (`.github/workflows/public-scrub.yml`,
+  `docs/features/oeffentlicher-scrub-texte.md`).
 - The test suite (`sh tests/run.sh`) runs in GitHub Actions on every pull request and on pushes to `main`, with
   Python 3.9 and the current 3.x (`.github/workflows/test.yml`, `docs/features/ci-tests.md`). Its runs on `main` have
   been green since the workflow was merged (checked with `gh run list --workflow test.yml` on 2026-11-28). The test

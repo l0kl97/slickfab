@@ -5,6 +5,7 @@ Externes auf und verändert die Eingabe nicht. Gleicher Zustand ergibt dieselben
 Aktionen in derselben Reihenfolge. Form von `state` und `actions`:
 docs/features/slickfab-dispatch.md. Nur Python-Standardbibliothek (3.9).
 """
+import hashlib
 import re
 
 import slickfab_models as models
@@ -73,6 +74,20 @@ def _num(ticket_id):
     return (str(ticket_id).rsplit("-", 1)[0], int(m.group(1)) if m else 0, str(ticket_id))
 
 
+def branch_names(project, ticket_id, public):
+    """(geltender, anderer) Name für Branch und Worktree eines Tickets.
+
+    Im öffentlichen Repo steht die Ticket-ID in keinem öffentlichen Text, auch nicht im Branch. Der Name
+    wird nur berechnet, nie gespeichert. Er ist kein Geheimnis: Kurze IDs lassen sich durchprobieren."""
+    neutral = "fab-" + hashlib.sha256((project + ticket_id).encode("utf-8")).hexdigest()[:10]
+    return (neutral, ticket_id.lower()) if public else (ticket_id.lower(), neutral)
+
+
+def _worktree(t):
+    """Branch und Worktree des Tickets: den Namen liefert das Lesen (`worktree`), sonst die ID klein."""
+    return t.get("worktree") or t["id"].lower()
+
+
 def _size(labels):
     found = [l for l in labels if l in SIZES]
     return found[0] if len(found) == 1 else None
@@ -89,7 +104,7 @@ def _has_critical(report):
 def _fallback(t, why, **extra):
     """Frischer Opus-Umsetzer statt der Bahn; die Ausführung nimmt zuerst das Bahn-Label ab."""
     a = {"action": "start_implementer", "ticket": t["id"], "project": t["project"], "model": models.FALLBACK_MODEL,
-         "effort": None, "worktree": t["id"].lower(), "fresh": True, "fallback": why,
+         "effort": None, "worktree": _worktree(t), "fresh": True, "fallback": why,
          "drop_lane": models.lane_label(_lane(t["labels"]))}
     a.update(extra)
     return a
@@ -229,6 +244,11 @@ def _ticket_error(t):
         return "rework_rounds ist keine Zahl"
     if not _opt(t.get("spec"), str):
         return "spec ist kein Text"
+    if not _opt(t.get("worktree"), str):
+        return "worktree ist kein Text"
+    both = t.get("pr_conflict")
+    if both is not None and not (isinstance(both, list) and len(both) == 2 and all(_is_int(n) for n in both)):
+        return "pr_conflict ist kein Paar aus PR-Nummern"
     costs = t.get("costs", {})
     if not isinstance(costs, dict) or not all(isinstance(k, str) and (v is None or is_usd(v))
                                               for k, v in costs.items()):
@@ -384,6 +404,10 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
         if len(group) > 1:
             actions.append(_needs_human(t, "widersprüchliche Labels: " + ", ".join(group)))
             continue
+        if t.get("pr_conflict") and group != ["slickfab:replan"]:
+            actions.append(_needs_human(t, "zwei offene Pull Requests zu diesem Ticket (#%d und #%d, alter und "
+                                           "neuer Branchname): einen davon schließen" % tuple(t["pr_conflict"])))
+            continue
         if group == ["slickfab:ready"] and _size(labels) is not None:
             ready.append(t)  # wartet auf den Menschen; nur dessen PR-Kommentare holen es zurück (Review A1)
             continue
@@ -423,7 +447,7 @@ def _project_tickets(name, proj, me, tickets, by_issue, bad_issues, foreign):
                         "model": models.FALLBACK_MODEL if t.get("fallback") else models.model_for(
                             "implementer", _size(t["labels"]), _lane(t["labels"])),
                         "effort": None,
-                        "worktree": t["id"].lower(), "fresh": False})
+                        "worktree": _worktree(t), "fresh": False})
         busy_files |= files
         running += 1
     watched = [(t, False) for t in active] + [(t, True) for t in ready if by_issue.get(t["id"])]
@@ -656,7 +680,7 @@ def _rework(t, terms, pr, n, cause=None, comments=None, critical=False):
     # Nach einem Rückfall bleibt es bei Opus, auch ohne Bahn-Label (Merker am Ticket, Zweitmeinung)
     base = models.FALLBACK_MODEL if t.get("fallback") else models.model_for("implementer", _size(labels), lane)
     start = {"action": "start_implementer", "ticket": t["id"], "project": t["project"], "model": base,
-             "effort": None, "worktree": t["id"].lower(), "fresh": True, "round": n, "pr": pr.get("number")}
+             "effort": None, "worktree": _worktree(t), "fresh": True, "round": n, "pr": pr.get("number")}
     extra = {"cause": cause} if cause else {}
     if comments:
         extra["comments"] = comments

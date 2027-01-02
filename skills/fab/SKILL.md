@@ -31,7 +31,7 @@ Read-only commands only, each with its result recorded:
 
 - `git rev-parse --show-toplevel`, `git branch --show-current`, `git status --short`, `git remote -v`.
 - Whether `.slickfab/config` exists and has the required values (format in the contract), and whether `.slickrails/config.sh` exists. You read both as text.
-- Open pull requests with `gh pr list --state open --json number,title,headRefName,headRefOid,url`. For every PR that names a ticket (ticket ID in the title or branch name), you read with `gh pr view <PR> --json comments,reviews` the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its `Checked at commit`; a verdict line in any other comment does not count.
+- Open pull requests with `gh pr list --state open --json number,title,headRefName,headRefOid,url`. For every PR of a ticket (ticket ID in the title or branch name, a `fab-…` branch, or a ticket comment links the PR), you read with `gh pr view <PR> --json comments,reviews` the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its `Checked at commit`; a verdict line in any other comment does not count. It counts only from a trusted author: the owner of the base repository, the login from `gh api user` or a login in `pr_comment_authors` of `~/.config/slickfab/factory.json` (if present). A review result by anyone else is a hint: you name it with its author, and the PR counts as if it were not there.
 
 If the repo has no GitHub remote, or `gh` is not installed or not logged in, skip the PR lookup and report missing setup. If a command fails (for example `git status` fails or a logged-in `gh` cannot read the PRs of the remote), record the error message under “Read” and carry on. What you could not read counts as unknown, not as empty.
 <!-- /regel:repo-lesen -->
@@ -57,7 +57,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 |---|---|---|
 | 1 | The argument or the human describes a bug with an unknown cause | `/slickfab:debug <bug>` |
 | 2 | A ticket has `slickfab:needs-human`, or the last slickfab comment on it ends with `BLOCKED` and no human has commented on it since | no step: the human decides; name what is open, with link; the label holds until the human removes it |
-| 3 | Open PR for a ticket without `SLICKFAB-VERDICT` | `/slickfab:review <PR>` |
+| 3 | Open PR for a ticket without a counting `SLICKFAB-VERDICT` (step 1) | `/slickfab:review <PR>` |
 | 4 | Open PR, last verdict `REWORK` or `MERGE`, new commits after it | `/slickfab:review Re-Review <PR>` |
 | 5 | Open PR, last verdict `REWORK`, no commits after it | `/slickfab:implement <ticket>` (rework) |
 | 6 | Open PR, last verdict `REPLAN`, or ticket with `slickfab:replan`, or the last `tickets` result on the spec is `## Ergebnis tickets (abort)` (a later `## Ergebnis tickets` lifts it) | `/slickfab:tickets <spec issue>` |
@@ -83,7 +83,7 @@ Go through the table from top to bottom; the first row that applies counts. Work
 
 If an `Ergebnis retro` in this conversation names rework caused by coupling between modules at least twice, you propose `/slickfab:architecture` in a fresh session instead of `/slickfab:grill`.
 
-Rows that need the tracker count as not applicable without it. Tell the user which tracker information you could not check. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID. If you reach row 22 without the tracker, you add that open specs are unknown.
+Rows that need the tracker count as not applicable without it. Tell the user which tracker information you could not check. A PR whose ticket you cannot read without the tracker still counts for rows 3 to 7 if its title or branch names a ticket ID or its branch is `fab-…`. If you reach row 22 without the tracker, you add that open specs are unknown.
 <!-- /regel:entscheiden -->
 
 <!-- regel:kontext -->

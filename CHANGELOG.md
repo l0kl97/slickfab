@@ -15,10 +15,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- In a public repository, the dispatcher names branch and worktree `fab-` plus 10 hex characters of a hash over project name and ticket ID instead of the ticket ID, and asks the implementer for commits, pull request title and text without the ID. An unreadable visibility counts as public; private repositories are unchanged. Pull requests and worktrees are found under both names, also when the visibility changes in the middle of a ticket; two open pull requests under both names go to the human. The hash is no secret, see [docs/autopilot.md](docs/autopilot.md). `implement` follows the same rule.
 - The Bash guard of the checking roles refuses scripts under `node_modules` for `node`, `sh`, `bash` and `python3`, also through a symlink or in other upper and lower case. `node node_modules/vitest/vitest.mjs …` used to be a way around the project's test command.
 
 ### Fixed
 
+- `implement` accepts the rework rounds the dispatcher sends without a `REWORK` verdict (red CI, conflict with the main branch, new pull request comments). The proof is the round comment on the ticket, which now names the pull request.
+- `fab` and `implement` count a `## Ergebnis review` only from trusted authors (repository owner, your own `gh` login, `pr_comment_authors`). Before, a stranger's comment on a public pull request could trigger a merge recommendation or send the implementer back to work.
+- `implement` creates a branch or worktree first when the checkout is on the main branch.
 - The dispatcher masks the Linear key before it shortens a text, not after. A key that Linear (or a helper command) echoed across the cut could leave a readable piece in `dispatch.log`, on stderr or in a ticket comment.
 - `slickfab-dispatch watch` also writes its own messages to `dispatch.log`, not only to stderr: an unexpected tick error, `hc events` that cannot start or that ended, and `watch abgestürzt: <error>` when `watch` itself crashes. Run as a launchd service with output to `/dev/null`, these lines used to be lost. Only without a readable factory configuration do they stay on stderr alone.
 - `implement` no longer stops after a mandatory review such as `/security-review`: step 6 also covers a review the repository requires before the merge, and says that the review's report does not end the step. After it, the implementer fixes the findings, pushes and opens the pull request; it stops only with `SLICKFAB-STATUS: BLOCKED` or `NEEDS_CONTEXT` and the reason. A new pressure scenario (implementer 3) probes this with a repository that requires `/security-review` and has no remote; both the step before and after the change held in it, so the probe does not separate them.

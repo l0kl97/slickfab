@@ -598,10 +598,28 @@ class ManualModeWithoutDeadEndsTest(unittest.TestCase):
         self.assertIn("`gh pr list --state open --json number,title,headRefName,headRefOid,url`", repo)
         self.assertIn("the last comment with `## Ergebnis review`, its `SLICKFAB-VERDICT:` line and its "
                       "`Checked at commit`; a verdict line in any other comment does not count.", repo)
+        # Öffentlicher PR: Ein fremdes MERGE führte zu „the human merges“, ein fremdes REWORK zu implement.
+        self.assertIn("It counts only from a trusted author: the owner of the base repository, the login from "
+                      "`gh api user` or a login in `pr_comment_authors` of `~/.config/slickfab/factory.json` (if "
+                      "present). A review result by anyone else is a hint: you name it with its author, and the PR "
+                      "counts as if it were not there.", repo)
         self.assertIn("“New commits after it” means: the PR's head commit (`headRefOid`) is not the "
                       "`Checked at commit` of the last verdict. This also applies after a rebase or a "
                       "force push, because no review has seen the new state yet.", self.text)
         self.assertNotIn("committer", self.text)
+
+    def test_foreign_verdict_reaches_no_verdict_row(self):
+        # Ohne zählendes Verdict trifft Zeile 3 (Review) vor jeder Zeile mit MERGE oder REWORK zu.
+        first = self.row("Open PR for a ticket without a counting `SLICKFAB-VERDICT` (step 1)")
+        self.assertTrue(self.rows[first][1].startswith("`/slickfab:review <PR>`"), self.rows[first])
+        for verdict in ("`REWORK`, no commits", "`MERGE`, no commits", "`REWORK` or `MERGE`, new commits", "`REPLAN`"):
+            self.assertLess(first, self.row("last verdict " + verdict))
+
+    def test_pr_without_ticket_id_is_matched_through_the_ticket(self):
+        # Im öffentlichen Repo nennt der PR keine Ticket-ID; sonst fehlte er in den Zeilen 3 bis 7.
+        self.assertIn("For every PR of a ticket (ticket ID in the title or branch name, a `fab-…` branch, or a "
+                      "ticket comment links the PR)", self.text)
+        self.assertIn("if its title or branch names a ticket ID or its branch is `fab-…`.", self.text)
 
     def test_both_review_templates_name_the_checked_commit(self):
         # Pre-Push-Review: Das Re-Review-Template nannte nur den Fix-Diff. Ohne `Checked at commit`

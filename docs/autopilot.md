@@ -182,6 +182,14 @@ Save this as `~/Library/LaunchAgents/dev.slickfab.dispatch.plist` and replace `/
 
 This keeps seven old files of at most 10 MB each, compressed with bzip2 (`J`). The flag `N` is required: without it, newsyslog sends a signal to the system log daemon after rotating. `sudo newsyslog -nv` shows what it would do. The bookkeeping (`bookkeeping.json`) is not a log: never rotate or delete it, it holds the booked costs.
 
+## Branch names and public repositories
+
+In a private repository, branch and worktree carry the ticket ID in lower case, and the dispatcher finds the pull request through that branch name. In a public repository, no ticket ID may appear in public text. There the name is `fab-` plus the first 10 hex characters of sha256 over the project name (its key under `projects`) and the ticket ID, and the implementer's task asks for commits, pull request title and text without the ID. The link between the two is the branch name and the comment with the pull request link on the ticket. If the visibility cannot be read, the repository counts as public.
+
+The dispatcher looks for the pull request and the worktree under both names, so a repository that becomes public or private in the middle of a ticket keeps its one worktree. Two open pull requests under both names go to you (`slickfab:needs-human`): close one of them. Renaming a project in the configuration changes its `fab-…` names, so let open tickets finish first.
+
+The hash is not a secret: ticket IDs are short, and anyone who knows the project name can try them out. The only goal is that no ID stands in the public text.
+
 ## Check commands
 
 The baseline of a new worktree and the post-merge check of the main branch both run through `runtime/herdr/slickfab-worktree`. It takes the check commands `CHECK_TYPECHECK` and `CHECK_TEST` from the repo's `.slickrails/config.sh` (see `docs/project-config.md`). A red post-merge check makes the dispatcher start a debugger. If a post-merge check ends without a result, the next tick runs it again.
@@ -202,4 +210,4 @@ Linear stays the single source of truth for plan and ticket state; the bookkeepi
 
 ## Releasing a parked ticket
 
-A ticket with `slickfab:needs-human` stays parked until you release it. Removing the label alone is not enough: the agent's old `BLOCKED` report is still the last word of its terminal and parks the ticket again. To release it: write your decision as a comment on the ticket, close the agent's Herdr terminal, remove its worktree with `slickfab-worktree rm <ticket ID in lower case>`, set the ticket to `Todo`, and only then remove the label. The next tick starts a fresh implementer that reads your comment.
+A ticket with `slickfab:needs-human` stays parked until you release it. Removing the label alone is not enough: the agent's old `BLOCKED` report is still the last word of its terminal and parks the ticket again. To release it: write your decision as a comment on the ticket, close the agent's Herdr terminal, remove its worktree with `slickfab-worktree rm <name>` (the ticket ID in lower case, or the `fab-…` name in a public repository), set the ticket to `Todo`, and only then remove the label. The next tick starts a fresh implementer that reads your comment.

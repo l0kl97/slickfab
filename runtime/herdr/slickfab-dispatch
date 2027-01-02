@@ -33,7 +33,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from slickfab_models import LANE_PREFIX  # noqa: E402
-from slickfab_dispatch import (CLOSED_STATUSES, SIZES, _num, cost_text, decide, is_report, is_usd,  # noqa: E402
+from slickfab_dispatch import (CLOSED_STATUSES, SIZES, _num, branch_names, cost_text, decide, is_report, is_usd,  # noqa: E402
                                parse_marker)
 
 RUN = os.path.join(HERE, "slickfab-run")
@@ -74,6 +74,7 @@ ISSUES_QUERY = ("query($project: String!, $after: String) { issues(first: 100, a
                 "filter: { project: { name: { eq: $project } } }) "
                 "{ pageInfo { hasNextPage endCursor } nodes { %s } } }" % ISSUE_FIELDS)
 GITHUB_QUERY = """query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+  isPrivate
   defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } } } }
   merged: pullRequests(states: MERGED) { totalCount }
   open: pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) { ...prs }
@@ -365,7 +366,8 @@ def read_github(cfg, github):
     try:
         repo = data["data"]["repository"]
         target = repo["defaultBranchRef"]["target"]
-        main = {"sha": target["oid"], "ci": _ci(target.get("statusCheckRollup"))}
+        main = {"sha": target["oid"], "ci": _ci(target.get("statusCheckRollup")),
+                "private": repo.get("isPrivate") is True}   # nicht lesbar = öffentlich
         prs = {}
         for p in repo["open"]["nodes"] + repo["pullRequests"]["nodes"]:
             if p["isCrossRepository"] or p["baseRefName"] != repo["defaultBranchRef"]["name"]:
@@ -558,6 +560,7 @@ def read_state(cfg, book, notes=None):
             continue
         issues = read_linear(cfg, p["linear_project"])
         main, merges, prs = read_github(cfg, p["github"])
+        private = main.pop("private")
         github_ci = p.get("github_ci", "use")
         if github_ci == "ignore":
             # GitHub-Checks gelten als nicht vorhanden (etwa Actions ohne Kontingent, alles
@@ -566,7 +569,7 @@ def read_state(cfg, book, notes=None):
         b = book.setdefault(name, {})
         b.setdefault("retro_at", merges)   # erste Sicht: keine Retro für Merges von früher
         state["projects"][name] = {
-            "enabled": True, "auto_merge": p.get("auto_merge", False) is True,
+            "enabled": True, "private": private, "auto_merge": p.get("auto_merge", False) is True,
             "max_parallel": p.get("max_parallel", 3), "merges": merges, "retro_at": b["retro_at"],
             "comment_authors": list(cfg["pr_comment_authors"]), "github_ci": github_ci,
             "max_cost_per_ticket": dict(p.get("max_cost_per_ticket", {})),
@@ -580,7 +583,7 @@ def read_state(cfg, book, notes=None):
                 # Marker-Kommentar von jemand anderem könnte sonst Verdict und Merge steuern.
                 own = [dict(c, body=mask(c["body"])) for c in i["comments"]["nodes"] if isinstance(c.get("body"), str)
                        and (c.get("user") or {}).get("email") == cfg["assignee"]]
-                state["tickets"].append(dict(_ticket(i, name, prs, own),
+                state["tickets"].append(dict(_ticket(i, name, prs, own), **_branch(cfg, p, name, i["identifier"], private, prs),
                                              costs=dict(costs.get(i["identifier"], {}))))
                 comments[i["identifier"]] = sorted((ms(c["createdAt"]), c["body"]) for c in own)
                 spec = (i.get("parent") or {}).get("identifier")
@@ -624,8 +627,25 @@ def _ticket(i, project, prs, own_comments):
         "fallback": fallback,
         "blockers": [{"id": r["issue"]["identifier"], "state_type": r["issue"]["state"]["type"]}
                      for r in i["inverseRelations"]["nodes"] if r.get("type") == "blocks"],
-        "pr": prs.get(i["identifier"].lower()),
     }
+
+
+def _branch(cfg, p, project, ident, private, prs):
+    """PR und Worktree-Name eines Tickets, gesucht unter dem geltenden und dem anderen Namen.
+
+    So findet ein Ticket seinen PR und seinen Worktree auch, wenn das Repo mittendrin öffentlich oder
+    privat wurde. Übergang: Die Suche nach der ID im öffentlichen Repo braucht es außerdem für Branches von
+    vor 0.5.0. Sie kann entfallen, sobald kein offener PR und kein Worktree von vor 0.5.0 mehr existiert und
+    ein Wechsel der Sichtbarkeit mitten im Ticket nicht mehr unterstützt werden soll."""
+    names = branch_names(project, ident, not private)
+    found = [(n, prs[n]) for n in names if n in prs]
+    opened = [(n, e) for n, e in found if not e["merged"]]
+    pr = opened[0][1] if opened else max((e for _, e in found), key=lambda e: e["number"], default=None)
+    wanted = [n for n, _ in opened] + list(names)
+    out = {"pr": pr, "worktree": next((n for n in wanted if os.path.isdir(worktree_path(cfg, p, n))), wanted[0])}
+    if len(opened) == 2:
+        out["pr_conflict"] = sorted(e["number"] for _, e in opened)
+    return out
 
 
 # --- Aktionen ausführen --------------------------------------------------------------------------
@@ -635,6 +655,7 @@ class Ctx:
         self.cfg, self.log, self.book = cfg, log, book
         self.terms = {t["address"]: t for t in raw_terms}
         self.refs = {}
+        self.private = set()  # Projekte mit sicher privatem Repo, setzt tick; alle anderen gelten als öffentlich
         self.read_ms = None   # Zeitpunkt des Lesens (ms), setzt tick
 
     def project(self, a):
@@ -652,20 +673,24 @@ def now_ms():
     return int(time.time() * 1000)
 
 
-def wt_root(ctx):
+def wt_root(cfg):
     """Root für alle Worktrees. Geht immer ausdrücklich als --root an slickfab-worktree, damit dessen
     SLICKFAB_WORKTREE_ROOT aus der Umgebung nie einen anderen Ort ergibt als wt_path()."""
-    return os.path.abspath(os.path.expanduser(ctx.cfg.get("worktree_root") or os.path.join("~", ".herdr", "worktrees")))
+    return os.path.abspath(os.path.expanduser(cfg.get("worktree_root") or os.path.join("~", ".herdr", "worktrees")))
 
 
 def wt_root_args(ctx):
-    return ["--root", wt_root(ctx)]
+    return ["--root", wt_root(ctx.cfg)]
 
 
 def wt_path(ctx, p, name):
+    return worktree_path(ctx.cfg, p, name)
+
+
+def worktree_path(cfg, p, name):
     """Wie slickfab-worktree: <root>/<Ordnername des Repos>/<name>."""
     repo = os.path.abspath(os.path.expanduser(p["repo"]))
-    return os.path.join(wt_root(ctx), os.path.basename(repo), name)
+    return os.path.join(wt_root(cfg), os.path.basename(repo), name)
 
 
 def worktree(ctx, p, *args, timeout=WORKTREE_TIMEOUT):
@@ -765,6 +790,14 @@ def report_hint(ticket):
             "aus tracker/linear.md (letzte Zeile SLICKFAB-STATUS: …)." % ticket)
 
 
+def id_rule(ctx, a):
+    """(Zusatz zum Pull Request, Satz zu öffentlichen Texten) für Aufträge an den Umsetzer."""
+    if a["project"] in ctx.private:
+        return " mit der Ticket-ID", ""
+    return "", (" Das Repo ist öffentlich: Die Ticket-ID steht nicht in Branch, Commits, PR-Titel und PR-Text; "
+                "den Link zum Pull Request kommentierst du am Linear-Ticket.")
+
+
 CAUSE_TEXT = {  # Nachbesserung ohne REWORK-Verdict, Anlass aus decide()
     "ci": "Das CI des Pull Requests ist rot: Finde die Ursache, behebe sie und bring die Checks auf grün.",
     "conflict": ("Der Pull Request hat Konflikte mit dem Hauptzweig: Bring ihn auf main (rebase oder merge "
@@ -816,8 +849,8 @@ def book_round(ctx, a):
     gegebenenfalls `slickfab:ready` abnehmen."""
     unready = a.get("unlabel") == "slickfab:ready"
     if a.get("cause") or unready:   # nie Label ab ohne Markierung am Ticket
-        linear_comment(ctx, a["ticket"], "slickfab-dispatch: Nachbesserung Runde %d ohne Review-Urteil (%s).\n\n%s%d%s"
-                       % (int(a["round"]), ", ".join(a.get("cause") or ["comment"]), ROUND_LINE, int(a["round"]),
+        linear_comment(ctx, a["ticket"], "slickfab-dispatch: Nachbesserung Runde %d an Pull Request #%s ohne Review-Urteil (%s).\n\n%s%d%s"
+                       % (int(a["round"]), a.get("pr"), ", ".join(a.get("cause") or ["comment"]), ROUND_LINE, int(a["round"]),
                           "\n" + GATE_LINE if unready else ""))
     # Review A1: Kommentar an einem ready-Ticket holt es zurück; erst nach Auftrag und Buchung,
     # damit es nie ohne Nachbesserung aus dem Halt kommt.
@@ -838,6 +871,7 @@ def fallback_line(a):
 
 def do_start_implementer(ctx, a):
     p, ticket = ctx.project(a), a["ticket"]
+    with_id, public = id_rule(ctx, a)
     if a.get("drop_lane"):
         # Erst das Label ab, dann starten: scheitert der Start, läuft das Ticket ohne Bahn weiter und
         # kommt beim nächsten Stopp zum Menschen, statt endlos neue Umsetzer zu bekommen.
@@ -851,9 +885,10 @@ def do_start_implementer(ctx, a):
         if not a.get("round"):
             task = ("%sÜbernimm Linear %s (Repo %s) frisch: Lies das Ticket mit allen Kommentaren, besonders den "
                     "letzten Bericht. Arbeite im Worktree %s auf dem vorhandenen Branch weiter, push den Branch, "
-                    "öffne einen Pull Request gegen den Hauptzweig mit der Ticket-ID, falls noch keiner offen ist, "
-                    "und setze das Ticket auf In Review.%s %s"
-                    % (fallback_line(a), ticket, p["github"], folder, links_text(a), report_hint(ticket)))
+                    "öffne einen Pull Request gegen den Hauptzweig%s, falls noch keiner offen ist, "
+                    "und setze das Ticket auf In Review.%s%s %s"
+                    % (fallback_line(a), ticket, p["github"], folder, with_id, public, links_text(a),
+                       report_hint(ticket)))
             start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
                        {"slickfab.seq": handed_seq(ctx)})
             return
@@ -863,17 +898,17 @@ def do_start_implementer(ctx, a):
             raise ActionError("Worktree für die Nachbesserung fehlt: %s" % folder)
         task = ("%sNachbesserung Runde %s an Linear %s (Repo %s, Pull Request #%s). Du übernimmst frisch: Lies das "
                 "Ticket mit allen Kommentaren. %s Bessere im Worktree %s auf dem vorhandenen Branch nach; push in "
-                "denselben Pull Request. %s"
+                "denselben Pull Request.%s %s"
                 % (fallback_line(a) if a.get("drop_lane") else "", a["round"], ticket, p["github"], a.get("pr"),
-                   rework_text(a, ticket), folder, report_hint(ticket)))
+                   rework_text(a, ticket), folder, public, report_hint(ticket)))
         start_role(ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort"),
                    {"slickfab.seq": handed_seq(ctx)})
         book_round(ctx, a)
         return
     folder = worktree_add(ctx, p, a["worktree"], ticket)
     task = ("Baue Linear %s im Repo %s. Du arbeitest im Worktree %s auf Branch %s. Push den Branch, öffne einen "
-            "Pull Request gegen den Hauptzweig mit der Ticket-ID und setze das Ticket auf In Review. %s"
-            % (ticket, p["github"], folder, a["worktree"], report_hint(ticket)))
+            "Pull Request gegen den Hauptzweig%s und setze das Ticket auf In Review.%s %s"
+            % (ticket, p["github"], folder, a["worktree"], with_id, public, report_hint(ticket)))
     start_or_roll_back(ctx, p, a["worktree"], lambda: start_role(
         ctx, p, "implementer", ticket, folder, task, ticket, a["model"], a.get("effort")))
 
@@ -987,7 +1022,8 @@ def do_send_rework(ctx, a):
         ctx.log("%s (%s) ist %s; Nachbesserung nicht gesendet, nächster tick" % (t["address"], ticket, status))
         return
     text = ("Nachbesserung Runde %s an Pull Request #%s (Linear %s). %s Bessere nach und push in denselben "
-            "Pull Request. %s" % (a["round"], a.get("pr"), ticket, rework_text(a, ticket), report_hint(ticket)))
+            "Pull Request.%s %s" % (a["round"], a.get("pr"), ticket, rework_text(a, ticket), id_rule(ctx, a)[1],
+                                     report_hint(ticket)))
     # Ohne --if: Herdr meldet nach einem Turn `done`, nicht `idle`. Ohne --force: hc tippt nie in eine
     # offene Berechtigungsabfrage, auch wenn sie seit dem Lesen aufgegangen ist.
     call_ok(["hc", "send", t["address"], text], ctx.cfg["timeout"], "hc send")
@@ -1049,7 +1085,8 @@ def do_merge(ctx, a):
             ctx.cfg["timeout"] * 2, "gh pr merge")
     ctx.log("gemergt: %s PR #%d @ %s" % (a["ticket"], number, a["head"]))
     worktree_rm(ctx, p, "pr-%d" % number)
-    worktree_rm(ctx, p, a["ticket"].lower())
+    for name in branch_names(a["project"], a["ticket"], True):   # unter welchem Namen er auch angelegt wurde
+        worktree_rm(ctx, p, name)
 
 
 def do_pr_risk(ctx, a):
@@ -1285,6 +1322,7 @@ def tick(config_path, dry):
             return 1
         ctx = Ctx(cfg, log, book, raw_terms)
         ctx.read_ms = read_ms
+        ctx.private = {n for n, q in state["projects"].items() if q.get("private")}
         failed = execute(ctx, with_lane(actions, state))
         log("tick fertig: %d von %d Aktion(en) gescheitert" % (failed, len(actions)))
         return 3 if failed else 0

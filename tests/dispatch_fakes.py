@@ -234,7 +234,7 @@ def pr(number, branch, head="h1", state="OPEN", ci="SUCCESS", paths=("src/app.py
 
 
 def repo_data(sha="m1", ci="SUCCESS", merged=0, prs=()):
-    return {"defaultBranchRef": {"name": "main", "target":{"oid": sha, "statusCheckRollup": {"state": ci} if ci else None}},
+    return {"isPrivate": True, "defaultBranchRef": {"name": "main", "target":{"oid": sha, "statusCheckRollup": {"state": ci} if ci else None}},
             "merged": {"totalCount": merged}, "pullRequests": {"nodes": list(prs)}}
 
 

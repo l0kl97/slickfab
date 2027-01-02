@@ -1,0 +1,46 @@
+# Public scrub for the texts around a change: branch name, commit messages (PR base..head, push before..sha),
+# PR title and PR text. Tracked files are checked by tests/test_public_scrub.py; this uses the same pattern list.
+# The log names the pattern and the place, never the match.
+# Branch, title and text are read by the script from the event file (GITHUB_EVENT_PATH), never through ${{ }}:
+# GitHub prints a step's env values in the log, so they are not passed as env either. Only the SHAs are.
+name: Public scrub
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A PR run checks the whole PR, so a newer one may replace it. A push run checks only before..sha,
+  # so each push gets its own group and is never cancelled.
+  group: public-scrub-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  texts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1 # 0 would fetch every branch and print each name, also the one under test, in the public log
+          persist-credentials: false
+      # Only base and head, by SHA and quiet. --unshallow: on a push, head itself is the shallow commit and its
+      # parents would be missing without an error. An all-zero base (first push of a branch) is not fetched.
+      - name: Fetch the history of base and head
+        env:
+          SCRUB_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCRUB_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -- "$SCRUB_HEAD"
+          case "$SCRUB_BASE" in *[!0]*) set -- "$SCRUB_BASE" "$@" ;; esac
+          git fetch --quiet --no-tags --unshallow -- origin "$@"
+      - name: Scan branch name, commit messages and PR text
+        env:
+          SCRUB_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCRUB_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 -I tests/check_public_texts.py

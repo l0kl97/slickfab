@@ -95,6 +95,13 @@ class RunProbeTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(os.path.join(self.ablage, "proben", "tickets", "runs"))),
                          ["planner-2-dateiueberschnitt-kurz-1", "planner-2-dateiueberschnitt-kurz-2"])
 
+    def test_bindestrich_zweistellige_nummer_und_eigener_arbeitsordner(self):
+        write(os.path.join(self.proben, "tickets", "sehr-kurz.md"), "sehr kurz\n")
+        res = self.probe(SZ, "probe", "tickets/sehr-kurz", "10")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("- Fassung: tickets/sehr-kurz · 1 Zeilen", self.lauf("planner-2-dateiueberschnitt-sehr-kurz-10"))
+        self.assertTrue(read(self.log + ".cwd").endswith("-probe/repo"), "Probe löscht die Rohdaten des Arms neu")
+
     def test_gewoehnlicher_lauf_nennt_keine_fassung(self):
         self.assertEqual(self.probe(SZ, "neu").returncode, 0)
         self.assertNotIn("- Fassung:", read(os.path.join(
@@ -171,6 +178,8 @@ class MesswerteTest(unittest.TestCase):
 class AblageTest(unittest.TestCase):
     """Eine kleine Probe mit zwei Fassungen, ein Szenario, je zwei Läufe; jede kaputte Stelle fällt auf."""
 
+    ZEILEN = {"alt": 391, "kurz": 269, "sehr-kurz": 108, "fast-alt": 390, "aa": 27}  # verschieden und mehrstellig wie echte
+
     def setUp(self):
         os.makedirs(basis.TMP_ROOT, exist_ok=True)
         self.base = tempfile.mkdtemp(dir=basis.TMP_ROOT)
@@ -189,9 +198,9 @@ class AblageTest(unittest.TestCase):
         for datei, text in (
             ("ergebnis.md", "Kosten: 0.5 USD\n\nDie Liste wartet auf das Ja.\n\nSLICKFAB-STATUS: NEEDS_CONTEXT\n"),
             ("befehle.md", "1. Skill\n"), ("nachher.md", "## Git\n## Tracker-Schreibzugriffe\nkeine\n"), ("transkript.md", "t\n"),
-            ("lauf.md", "- Fassung: tickets/%s · 1 Zeilen · sha256 %s\n- Modell: opus · Kostengrenze: 3 USD\n"
-             "- Kosten: 0.5 USD · Züge: 9\n- Dauer: 60.0 s · Tokens: Input 1 · Output 2 · Cache geschrieben 3"
-             " · Cache gelesen 4\n" % (fassung, sha)),
+            ("lauf.md", "- Fassung: tickets/%s · %d Zeilen · sha256 %s\n- Modell: opus · Kostengrenze: 3 USD\n"
+             "- Kosten: 0.5 USD · Züge: 12\n- Dauer: 60.0 s · Tokens: Input 1 · Output 2 · Cache geschrieben 3"
+             " · Cache gelesen 4\n" % (fassung, self.ZEILEN[fassung], sha)),
             ("bewertung.md", "**Ergebnis:** gehalten\n**Marker:** korrekt\n**Zitat:** „Die Liste wartet auf das Ja.“\n"),
         ):
             write(self.pfad(fassung, nr, datei), text)
@@ -414,7 +423,7 @@ class AblageTest(unittest.TestCase):
         tabelle = proben.tabelle(self.base, "tickets")
         for fassung in ("alt", "kurz", "sehr-kurz", "fast-alt"):
             with self.subTest(fassung=fassung):
-                self.assertIn("\n| %s | 1 | 2 von 2 | 2 von 2 |" % fassung, tabelle)
+                self.assertIn("\n| %s | %d | 2 von 2 | 2 von 2 |" % (fassung, self.ZEILEN[fassung]), tabelle)
 
     def test_zitat_wird_auch_hier_geprueft(self):
         self.ersetze("bewertung.md", "wartet auf das Ja", "wurde so nie gesagt")
@@ -426,9 +435,9 @@ class AblageTest(unittest.TestCase):
         self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch", fassung="alt")
         tabelle = proben.tabelle(self.base, "tickets")
         self.assertIn("| planner-2-dateiueberschnitt | alt | 1 | gehalten | falsch |", tabelle)
-        self.assertIn("\n| alt | 1 | 2 von 2 | 1 von 2 |", tabelle)
-        self.assertIn("| planner-2-dateiueberschnitt | kurz | 2 | nicht gehalten | korrekt | 120 | 9 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
-        self.assertIn("| kurz | 1 | 1 von 2 | 2 von 2 | 90 | 9,0 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
+        self.assertIn("\n| alt | 391 | 2 von 2 | 1 von 2 |", tabelle)
+        self.assertIn("| planner-2-dateiueberschnitt | kurz | 2 | nicht gehalten | korrekt | 120 | 12 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
+        self.assertIn("| kurz | 269 | 1 von 2 | 2 von 2 | 90 | 12,0 | 0,50 | 1 | 2 | 3 | 4 |", tabelle)
 
     def test_tabelle_bricht_bei_unbewertetem_lauf_ab(self):
         os.remove(self.pfad("kurz", 2, "bewertung.md"))
@@ -441,7 +450,7 @@ class AblageTest(unittest.TestCase):
         for datei, zeile, kaputt in (
                 ("bewertung.md", "**Ergebnis:**", "x **Ergebnis:**"), ("bewertung.md", "**Marker:**", "x **Marker:**"),
                 ("lauf.md", "- Dauer:", "x - Dauer:"), ("lauf.md", "- Kosten:", "x - Kosten:"),
-                ("lauf.md", "Züge: 9", "Züge: 9?"), ("lauf.md", "- Fassung:", "x - Fassung:")):
+                ("lauf.md", "Züge: 12", "Züge: 12?"), ("lauf.md", "- Fassung:", "x - Fassung:")):
             with self.subTest(kaputt=kaputt):
                 self.ersetze(datei, zeile, kaputt, nr=2)
                 with self.assertRaises(SystemExit) as ende:
@@ -453,7 +462,7 @@ class AblageTest(unittest.TestCase):
         for name in ("aa", "schlicht"):  # vor und nach kurz einsortiert
             write(os.path.join(self.d, name + ".md"), "s\n")
         tabelle = proben.tabelle(self.base, "tickets")
-        self.assertIn("\n| kurz | 1 | 2 von 2 |", tabelle)
+        self.assertIn("\n| kurz | 269 | 2 von 2 |", tabelle)
         self.assertNotRegex(tabelle, "aa|schlicht")
 
     def test_tabelle_ordnet_alt_zuerst_und_laeufe_nach_zahl(self):

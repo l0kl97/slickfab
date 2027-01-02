@@ -260,7 +260,7 @@ Answer in the user's language.
 | `Backlog` → `Todo` | only the human (this is the approval to build) |
 | `Todo` → `In Progress` | the implementer at the start |
 | `In Progress` → `In Review` | the implementer, once the pull request is open |
-| `In Review` → `Done` | after the merge |
+| `In Review` → `Done` | after the merge: the Linear-GitHub automation; in a public repository the dispatcher, because the pull request names no ticket there (without the dispatcher: the human) |
 
 No step sets a ticket to `Todo` by itself.
 

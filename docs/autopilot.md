@@ -2,7 +2,7 @@
 
 The autopilot is built but not yet live (see `docs/operating-modes.md`, section "Autopilot"). This page describes how to set it up: the commands, the factory configuration with every field, and where the dispatcher keeps its state. It needs [Herdr](https://herdr.dev/), `gh` signed in, and a Linear API key.
 
-It also needs the Linear GitHub integration with its automation that moves an issue to `Done` when its pull request is merged. The dispatcher never sets `Done` itself. If a pull request has been merged for more than ten minutes and its ticket is still open, the ticket gets `slickfab:needs-human` ("PR merged, ticket still open: check the Linear-GitHub automation").
+It also needs the Linear GitHub integration with its automation that moves an issue to `Done` when its pull request is merged. The dispatcher never sets `Done` itself, with one exception: in a public repository, where the pull request names no ticket (see [Branch names and public repositories](#branch-names-and-public-repositories)). If a pull request has been merged for more than ten minutes and its ticket is still open, the ticket gets `slickfab:needs-human` ("PR merged, ticket still open: check the Linear-GitHub automation").
 
 ## Commands
 
@@ -182,6 +182,16 @@ Save this as `~/Library/LaunchAgents/dev.slickfab.dispatch.plist` and replace `/
 
 This keeps seven old files of at most 10 MB each, compressed with bzip2 (`J`). The flag `N` is required: without it, newsyslog sends a signal to the system log daemon after rotating. `sudo newsyslog -nv` shows what it would do. The bookkeeping (`bookkeeping.json`) is not a log: never rotate or delete it, it holds the booked costs.
 
+## Branch names and public repositories
+
+In a private repository, branch and worktree carry the ticket ID in lower case, and the dispatcher finds the pull request through that branch name. In a public repository, no ticket ID may appear in public text. There the name is `fab-` plus the first 10 hex characters of sha256 over the project name (its key under `projects`) and the ticket ID, and the implementer's task asks for commits, pull request title and text without the ID. The link between the two is the branch name and the comment with the pull request link on the ticket. If the visibility cannot be read, the repository counts as public.
+
+The dispatcher looks for the pull request and the worktree under both names, so a repository that becomes public or private in the middle of a ticket keeps its one worktree. Two open pull requests under both names go to you (`slickfab:needs-human`): close one of them. Renaming a project in the configuration changes its `fab-…` names, so let open tickets finish first.
+
+Without the ID, the Linear GitHub integration cannot match the merge to the ticket. So in a public repository the dispatcher sets the ticket to `Done` itself, ten minutes after GitHub reports the merge of the ticket's pull request into the default branch (never a fork's). So far this is tested only against a simulated Linear, not the real one; the real check comes with the first supervised run. It does so only while the ticket is in `In Review`, whatever its slickfab label (the label stays, and the log names it), and only once per pull request: if you change the status or reopen the ticket, it stays as you set it. If another pull request of the ticket is still open, or the repository has more than 100 open ones, the ticket goes to you instead. If setting `Done` fails, you get a `MENSCH:` line, a comment and `slickfab:needs-human`; every tick tries again. Verify starts one tick after the last `Done`.
+
+The hash is not a secret: ticket IDs are short, and anyone who knows the project name can try them out. The only goal is that no ID stands in the public text.
+
 ## Check commands
 
 The baseline of a new worktree and the post-merge check of the main branch both run through `runtime/herdr/slickfab-worktree`. It takes the check commands `CHECK_TYPECHECK` and `CHECK_TEST` from the repo's `.slickrails/config.sh` (see `docs/project-config.md`). A red post-merge check makes the dispatcher start a debugger. If a post-merge check ends without a result, the next tick runs it again.
@@ -196,10 +206,10 @@ Everything the dispatcher keeps lives in `state_dir`, never in a repo:
 
 - `dispatch.lock`: only one tick at a time.
 - `dispatch.log`: every plan and every action (rotation: "Log rotation" above).
-- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
+- `bookkeeping.json`: per project the last checked and debugged commit of the main branch, when the last retro ran, which specs are verified for which child tickets, for which merged pull request a ticket was set to `Done` (`done_prs`, public repositories only), and the cost of each role terminal per ticket (`costs`). A new fix ticket under a verified spec starts one more verify once all its tickets are closed.
 
 Linear stays the single source of truth for plan and ticket state; the bookkeeping only remembers what Linear cannot hold.
 
 ## Releasing a parked ticket
 
-A ticket with `slickfab:needs-human` stays parked until you release it. Removing the label alone is not enough: the agent's old `BLOCKED` report is still the last word of its terminal and parks the ticket again. To release it: write your decision as a comment on the ticket, close the agent's Herdr terminal, remove its worktree with `slickfab-worktree rm <ticket ID in lower case>`, set the ticket to `Todo`, and only then remove the label. The next tick starts a fresh implementer that reads your comment.
+A ticket with `slickfab:needs-human` stays parked until you release it. Removing the label alone is not enough: the agent's old `BLOCKED` report is still the last word of its terminal and parks the ticket again. To release it: write your decision as a comment on the ticket, close the agent's Herdr terminal, remove its worktree with `slickfab-worktree rm <name>` (the ticket ID in lower case, or the `fab-…` name in a public repository), set the ticket to `Todo`, and only then remove the label. The next tick starts a fresh implementer that reads your comment.

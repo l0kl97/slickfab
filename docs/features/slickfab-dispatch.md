@@ -296,6 +296,16 @@ Auto-Merge erfordert außerdem `SLICKFAB-RISK: LOW` direkt über dem Urteil `MER
 - Die Baseline des Umsetzers läuft bewusst zusätzlich zu seiner eigenen Prüfung: Sie belegt den Stand, auf dem er startet.
 - Ab 2000 Linear-Issues je Projekt bricht der tick mit Lesefehler ab (nichts ausgeführt).
 
+## Charakterisierung (gemergter PR bei offenem Ticket, 2027-01-02)
+
+Festgehalten gegen den unveränderten Stand (Commit e84b4e6), bevor der Dispatcher im öffentlichen Repo selbst `Done` setzt:
+
+- Gemergter PR und offenes Ticket gehen nach 10 Minuten an den Menschen → `test_dispatch.MergeRule.test_merged_pr_with_open_ticket_needs_human`, `test_dispatch_tick.Reading.test_merged_pr_goes_to_human_only_after_the_grace_period`.
+- Eine gescheiterte Aktion meldet sich am Ticket, die übrigen laufen weiter → `test_dispatch_tick.SingleActionFails`.
+- Befehl: `cd tests && python3 -m unittest` mit diesen drei Zielen → `Ran 16 tests in 32.959s`, `OK`.
+
+Alle Tests gab es schon; der Charakterisierungs-Commit trägt nur diesen Nachweis.
+
 ## Historie
 
 - 2026-12-04: Ein formal mergebarer PR konnte trotz fachlichem Risiko automatisch durchgehen, weil die bisherigen Regeln dieses Risiko nicht erfassten. Das Review begründet jetzt die Einstufung. Auto-Merge verlangt `LOW`. Der Dispatcher setzt das passende PR-Label. Auf Wunsch dokumentiert `REQUESTED_BY="true"` den bestätigten GitHub-Login des Auftraggebers in Commits und im PR. Testweg: `test_dispatch.MergeRule`, `test_dispatch.GithubCiIgnore`, `test_dispatch_risk`, `test_check_steps.ReviewStepTest` und `test_build_steps.RequestedByTest`.

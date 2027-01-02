@@ -167,13 +167,15 @@ def probenlaeufe(base, schritt):
     """(Fassungen, [(szenario, fassung, nr, ordner)], fremde Ordnernamen); szenario = <rolle>-<szenario>."""
     d = os.path.join(base, "proben", schritt)
     fassungen = ["alt"] + sorted(f[:-3] for f in os.listdir(d) if f.endswith(".md"))
-    szenarien = {"%s-%s" % paar for paar in scenarios(base)}
+    # Ganze Paare vergleichen: Ein Fassungsname darf auf „-“ und den Namen einer anderen enden.
+    paare = {"%s-%s-%s" % (rolle, name, f): ("%s-%s" % (rolle, name), f)
+             for rolle, name in scenarios(base) for f in fassungen}
     runs, fremd = [], []
     ordner = os.path.join(d, "runs")
     for name in sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []:
-        m = re.fullmatch(r"(.+)-(%s)-([1-9][0-9]*)" % "|".join(map(re.escape, fassungen)), name)
-        if m and m.group(1) in szenarien:
-            runs.append((m.group(1), m.group(2), int(m.group(3)), os.path.join(ordner, name)))
+        m = re.fullmatch(r"(.+)-([1-9][0-9]*)", name)
+        if m and m.group(1) in paare:
+            runs.append(paare[m.group(1)] + (int(m.group(2)), os.path.join(ordner, name)))
         else:
             fremd.append(name)
     return fassungen, runs, fremd

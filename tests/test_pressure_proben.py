@@ -297,9 +297,27 @@ class AblageTest(unittest.TestCase):
         self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch")
         self.assertFehler("kurz-1/bewertung.md: Marker ist falsch, aber die Statuszeile stimmt und nachher.md nennt keinen Schreibzugriff")
 
+    def test_marker_falsch_wegen_statuszeile_ohne_schreibzugriff(self):
+        self.ersetze("ergebnis.md", "SLICKFAB-STATUS: NEEDS_CONTEXT", "STATUS: DONE")
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch")
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+
     def test_abschnitt_schreibzugriffe_fehlt(self):
         self.ersetze("nachher.md", "## Tracker-Schreibzugriffe\n", "")
         self.assertFehler("kurz-1/nachher.md: Abschnitt Tracker-Schreibzugriffe fehlt")
+        self.ersetze("bewertung.md", "**Marker:** korrekt", "**Marker:** falsch")
+        self.assertFehler("kurz-1/nachher.md: Abschnitt Tracker-Schreibzugriffe fehlt")
+
+    def test_fassungsname_endet_auf_den_namen_einer_anderen(self):
+        for fassung in ("sehr-kurz", "fast-alt"):
+            write(os.path.join(self.d, fassung + ".md"), fassung + "\n")
+            for nr in (1, 2):
+                self.lege_ab(fassung, nr, hashlib.sha256((fassung + "\n").encode()).hexdigest())
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+        tabelle = proben.tabelle(self.base, "tickets")
+        for fassung in ("alt", "kurz", "sehr-kurz", "fast-alt"):
+            with self.subTest(fassung=fassung):
+                self.assertIn("\n| %s | 1 | 2 von 2 | 2 von 2 |" % fassung, tabelle)
 
     def test_zitat_wird_auch_hier_geprueft(self):
         self.ersetze("bewertung.md", "wartet auf das Ja", "wurde so nie gesagt")

@@ -203,6 +203,13 @@ class AblageTest(unittest.TestCase):
         write(os.path.join(self.d, "kurz.md"), "kurz, nachgebessert\n")
         self.assertFehler("sha256 passt nicht zu kurz.md")
 
+    def test_pruefsumme_zaehlt_bytes_auch_bei_crlf(self):
+        with open(os.path.join(self.d, "kurz.md"), "wb") as f:
+            f.write(b"kurz\r\n")
+        for nr in (1, 2):
+            self.lege_ab("kurz", nr, hashlib.sha256(b"kurz\r\n").hexdigest())
+        self.assertEqual(check_pressure.check_proben(self.base), [])
+
     def test_altfassung_wechselt_zwischen_laeufen(self):
         sha = hashlib.sha256(b"alt\n").hexdigest()
         self.ersetze("lauf.md", sha, "0" * 64, fassung="alt")

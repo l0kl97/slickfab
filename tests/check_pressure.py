@@ -154,6 +154,12 @@ def lies(path):
         return f.read()
 
 
+def sha256(path):
+    """Über die Bytes, wie shasum in run.sh: Textmodus würde CRLF zu LF machen."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def probenlaeufe(base, schritt):
     """(Fassungen, [(szenario, fassung, nr, ordner)], fremde Ordnernamen); szenario = <rolle>-<szenario>."""
     d = os.path.join(base, "proben", schritt)
@@ -196,7 +202,7 @@ def check_proben(base):
             else:
                 staende.setdefault(fassung, set()).add(m.group(3))
                 datei = os.path.join(wurzel, schritt, fassung + ".md")
-                if fassung != "alt" and hashlib.sha256(lies(datei).encode()).hexdigest() != m.group(3):
+                if fassung != "alt" and sha256(datei) != m.group(3):
                     errors.append("%s/lauf.md: sha256 passt nicht zu %s.md (nach dem Lauf geändert?)" % (where, fassung))
             if not MESSWERTE.search(lauf):
                 errors.append("%s/lauf.md: Messwerte (Dauer, Tokens) fehlen" % where)

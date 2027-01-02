@@ -174,6 +174,16 @@ class AuszugTest(unittest.TestCase):
         self.assertEqual(self.inhalt(ablage)["bewertung.vorher.md"], "zweite")   # die jüngste zählt
         self.assertEqual(os.listdir(os.path.dirname(ablage)), ["1-alt-neu"])
 
+    def test_alte_bewertung_wird_nicht_eingecheckt(self):
+        # Re-Review PR #65: bewertung.vorher.md ist nur zum Nachlesen; ein git add des Lauf-Ordners nimmt sie
+        # nicht mit. Die gewertete Ablage daneben bleibt eincheckbar.
+        root = os.path.dirname(HERE)
+        for name, ignoriert in (("bewertung.vorher.md", 0), ("bewertung.md", 1), ("ergebnis.md", 1)):
+            with self.subTest(name=name):
+                self.assertEqual(subprocess.run(["git", "-C", root, "check-ignore", "-q", "--no-index",
+                                                 "tests/pressure/reviewer/runs/1-x-neu/" + name],
+                                                timeout=60).returncode, ignoriert)
+
     def test_branch_aus_dem_setup_ist_kein_neuer_commit(self):
         # setup.sh legt oft einen Feature-Branch an; dessen Commits gab es schon vor dem Lauf.
         git(self.repo, "checkout", "-qb", "feature")

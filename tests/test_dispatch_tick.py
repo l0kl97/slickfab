@@ -1411,6 +1411,22 @@ class PostMergeCheck(unittest.TestCase):
                 self.assertEqual(book_of(e)["checked_sha"], sha)
                 self.assertEqual(e.worktrees(), [])
 
+    def test_check_without_compare_still_runs_on_the_planned_commit(self):
+        # Re-Review PR #65 (M3): Steht der Haupt-Checkout schon auf B, ist der Vergleich unmöglich und der
+        # Dispatcher wiederholt mit --no-compare. Auch diese Wiederholung prüft A, nicht den neuesten Stand B.
+        from dispatch_fakes import git
+        for check, result in (('CHECK_TEST="test ! -e neu"', "green"), ('CHECK_TEST="test -e neu"', "red")):
+            with self.subTest(result=result):
+                e, sha = self.main_moved_on(check)
+                git(e.repo, "pull", "-q", "--ff-only", "origin", "main")
+                self.assertNotEqual(git(e.repo, "rev-parse", "HEAD"), sha)
+                r = e.run("tick")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("Post-Merge-Prüfung alpha ohne Vergleich der Testanzahl (--no-compare)", e.log())
+                self.assertEqual(book_of(e)["check"], {"sha": sha, "result": result})
+                self.assertEqual(book_of(e)["checked_sha"], sha)
+                self.assertEqual(e.worktrees(), [])
+
     def test_debugger_works_on_the_planned_commit_although_main_moved_on(self):
         from dispatch_fakes import git
         e, sha = self.main_moved_on('CHECK_TEST="true"', ci="FAILURE")

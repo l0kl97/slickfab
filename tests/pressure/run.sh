@@ -198,7 +198,7 @@ case "$rc" in
     exit "$rc" ;;
   0|142) ;;  # fertig oder Zeitgrenze: beides ist ein Ergebnis und wird abgelegt
   *)  # claude fehlt oder brach ab: kein Lauf, den man werten könnte
-    echo "Lauf gescheitert (Exit $rc); Ablage $ABLAGE unverändert, Rohdaten in $RUN (stderr.log)" >&2
+    echo "Lauf gescheitert (Exit $rc); Ablage $ABLAGE unverändert, Rohdaten in $RUN (stderr.log, Ergebnis in transcript.jsonl)" >&2
     exit "$rc" ;;
 esac
 if [ "$rc" -eq 142 ]; then ENDE="abgebrochen: Zeitgrenze $TIMEOUT s erreicht"; else ENDE="Exit-Code $rc"; fi

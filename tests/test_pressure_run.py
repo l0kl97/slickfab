@@ -302,6 +302,9 @@ class RunShTest(unittest.TestCase):
                 else:
                     self.assertEqual(res.returncode, exit_code)
                 self.assertIn("gescheitert", res.stderr)
+                # Der Grund steht in stderr.log oder, etwa an der Kostengrenze, im Ergebnis in transcript.jsonl.
+                self.assertIn("stderr.log", res.stderr)
+                self.assertIn("transcript.jsonl", res.stderr)
                 self.assertNotIn("Lauf abgelegt", res.stdout)
                 self.assertEqual(sorted(os.listdir(d)), sorted(alt))
                 for name, text in alt.items():

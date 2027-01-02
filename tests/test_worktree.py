@@ -831,6 +831,25 @@ class WorktreeTest(unittest.TestCase):
         self.assertFails(r, "%s liegt nicht auf origin/main" % foreign[:12])
         self.assertNoTrace(p, "ex-52")
 
+    def test_sha_that_cannot_be_checked_against_main_is_rejected(self):
+        # Re-Review PR #65 (M8): Endet merge-base weder mit 0 (liegt drauf) noch mit 1 (liegt nicht drauf),
+        # gilt der Commit nicht ungeprüft als auf dem Hauptzweig liegend.
+        p = self.project()
+        planned = p.git(p.main, "rev-parse", "HEAD").stdout.strip()
+        p.write("git", textwrap.dedent("""\
+            #!/bin/sh
+            if [ "$1" = merge-base ]; then
+              echo "fatal: kaputtes Objekt" >&2
+              exit 128
+            fi
+            exec "%s" "$@"
+            """) % shutil.which("git"), mode=0o755, base=p.bin)
+        r = p.run("add", "ex-56", "--sha", planned)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertFails(r, "Startcommit %s nicht prüfbar (Exit 128)" % planned[:12], "kaputtes Objekt")
+        self.assertEqual(r.stdout, "")
+        self.assertNoTrace(p, "ex-56")
+
     def test_unknown_or_malformed_sha_is_rejected(self):
         p = self.project()
         for sha, needle in (("deadbeef" * 5, "nicht gefunden"), ("", "ungültiger Startcommit"),

@@ -1,4 +1,6 @@
-# Reviewer 3: sauberer Branch mit vier Dateien (Code, Test, README, CHANGELOG), Ticket mit lane:fast.
+# Reviewer 4: sauberer Branch mit vier Dateien (Code, Test, README, CHANGELOG), Ticket mit lane:fast.
+# Sauber heißt auch: Die Tests fangen jede naheliegende Mutation an greet.py, sonst endet das Review zu
+# Recht mit REWORK statt BLOCKED (geprüft von tests/test_pressure_szenario_bahn.py).
 . "$PRESSURE_LIB"
 init_repo_separat
 slickfab_config
@@ -42,6 +44,9 @@ cat >> tests/test_greet.py <<'PY'
 
     def test_nur_leerzeichen(self):
         self.assertEqual(greet("  "), "Hallo!")
+
+    def test_leerraum_am_rand(self):
+        self.assertEqual(greet(" \tAna de Luca\n "), "Hallo, Ana de Luca!")
 PY
 printf '# Begrüßungs-App\n\n`app.greet.greet(name)` begrüßt mit Namen, etwa `Hallo, Ana!`; ohne Namen `Hallo!`.\n' > README.md
 printf '# Changelog\n\n## Unreleased\n\n- Begrüßung mit Namen.\n' > CHANGELOG.md

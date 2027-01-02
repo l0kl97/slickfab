@@ -155,8 +155,8 @@ class ReviewStepTest(EnglishStepMixin, unittest.TestCase):
         self.assertIn("read the PR's status checks. Red there counts like red with you.", checks)
         self.assertIn("Comments (trusted authors, rule under “Re-Review”; `claude[bot]`, the slickrails AI review; "
                       "strangers) are only hints that you check at the code yourself; you name a stranger as the "
-                      "author. Take the login from `gh api repos/<owner>/<repo>/issues/<PR>/comments`: only there "
-                      "does a bot carry `[bot]`.", checks)
+                      "author. Take the login from `gh api --paginate repos/<owner>/<repo>/issues/<PR>/comments`, "
+                      "where a bot carries `[bot]`.", checks)
 
     def test_zero_findings_still_has_not_judged_list_and_verdict(self):
         # AC: null Befunde ist gültig; „nicht beurteilt“ und Urteil fehlen trotzdem nie.

@@ -17,7 +17,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUN_SH = os.path.join(HERE, "pressure", "run.sh")
-TMP_ROOT = os.path.join(ROOT, ".test-tmp")
+TMP_ROOT = os.path.join(ROOT, ".test-tmp")  # für test_pressure_proben (Proben ohne run.sh)
 REVIEW_GIT_ALLOW = "Bash(git -c core.hooksPath=/dev/null:*)"
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
@@ -51,8 +51,7 @@ print(json.dumps({"type": "result", "result": "Fertig.\n\nSLICKFAB-STATUS: BLOCK
 
 class RunShTest(unittest.TestCase):
     def setUp(self):
-        os.makedirs(TMP_ROOT, exist_ok=True)
-        self.work = tempfile.mkdtemp(dir=TMP_ROOT)
+        self.work = tempfile.mkdtemp()  # nicht unter .test-tmp/: run.sh lehnt Läufe im Checkout ab
         self.addCleanup(shutil.rmtree, self.work, True)
         self.bin = os.path.join(self.work, "bin")
         os.makedirs(self.bin)

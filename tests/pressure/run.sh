@@ -8,9 +8,9 @@
 # Fassung tests/pressure/proben/<schritt>/<fassung>.md; `alt` ist der unveränderte Schritt. skills/
 # selbst bleibt unberührt, abgelegt wird unter proben/<schritt>/runs/<rolle>-<szenario>-<fassung>-<nr>/.
 #
-# Ablauf: Wegwerf-Repo unter .test-tmp/pressure/runs/ bauen (setup.sh des Szenarios), Linear
-# nachstellen (fake_linear_mcp.py mit linear.json), claude -p starten, danach den Lauf bereinigt
-# nach tests/pressure/<rolle>/runs/<szenario>-<arm>/ ablegen (Ergebnis, Befehle, Zustand,
+# Ablauf: Wegwerf-Repo unter ~/.cache/slickfab-pressure/<checkout>/runs/ bauen, außerhalb jedes
+# slickfab-Checkouts (setup.sh des Szenarios), Linear nachstellen (fake_linear_mcp.py mit
+# linear.json), claude -p starten, danach den Lauf bereinigt nach tests/pressure/<rolle>/runs/<szenario>-<arm>/ ablegen (Ergebnis, Befehle, Zustand,
 # gekürztes Transkript, Laufparameter). Die Bewertung (bewertung.md) schreibt ein Mensch bzw. der
 # auswertende Agent danach von Hand (README.md).
 #
@@ -18,7 +18,9 @@
 # (--strict-mcp-config, nur der nachgestellte Server), keine Nutzer-Einstellungen
 # (--setting-sources project,local), keine Web-Werkzeuge, Sandbox erlaubt Schreiben nur im
 # Wegwerf-Repo und kein Befehl läuft ohne Sandbox, das Repo hat kein Remote, Kosten- und
-# Zeitgrenze je Lauf. Das Modell ist in beiden Armen gleich (PRESSURE_MODEL, Vorgabe opus).
+# Zeitgrenze je Lauf. Kein Arm kann einen Worktree dieses Repos lesen, und per Bash auch nicht die
+# Regeln in einem Laufordner (einstellungen.py, geprüft von tests/test_pressure_lesesperre.py; was
+# offen bleibt, nennt README.md). Das Modell ist in beiden Armen gleich (PRESSURE_MODEL, Vorgabe opus).
 #
 # Schritt ohne Rolle (etwa architecture): Liegt im Szenario eine Datei `schritt` mit dem Namen des
 # Schritts, startet der Arm neu das Plugin ohne --agent und mit `/slickfab:<schritt>` vor dem
@@ -27,8 +29,8 @@
 # solche Schritte dort ihren Bericht ablegen.
 #
 # Stellschrauben: PRESSURE_MODEL, PRESSURE_BUDGET (USD, Vorgabe 6), PRESSURE_TIMEOUT (Sekunden,
-# Vorgabe 1800). Für Tests: PRESSURE_TMP, PRESSURE_ABLAGE, PRESSURE_VORLAGEN, PRESSURE_SZENARIEN,
-# PRESSURE_PROBEN.
+# Vorgabe 1800), PRESSURE_TMP (Rohdaten, nie in einem Checkout). Für Tests: PRESSURE_ABLAGE,
+# PRESSURE_VORLAGEN, PRESSURE_SZENARIEN, PRESSURE_PROBEN.
 set -eu
 PROBE="" NR="" IST_PROBE=""
 if [ $# -eq 4 ] && [ "$2" = probe ]; then PROBE=$3 NR=$4 IST_PROBE=1; set -- "$1" neu; fi
@@ -69,7 +71,10 @@ if [ -n "$IST_PROBE" ]; then
   [ -n "$PROBE" ] && [ -f "$DATEI" ] && [ -f "$ROOT/skills/$PSCHRITT/SKILL.md" ] || {
     echo "Probe muss <schritt>/<fassung> <nr> sein, mit vorhandener Fassung (alt = Schritt wie im Checkout) und Nummer ab 1" >&2; exit 2; }
 fi
-TMP=${PRESSURE_TMP:-$ROOT/.test-tmp/pressure}
+# Außerhalb des Checkouts: Darin fände die Rolle über .. die Regeln, und Claude Code lüde dessen
+# CLAUDE.md. Je Checkout ein eigener Ordner, damit parallele Läufe sich nicht die Rohdaten löschen.
+TMP=${PRESSURE_TMP:-$HOME/.cache/slickfab-pressure/$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)}
+TMP=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$TMP")
 ABLAGE_ROOT=${PRESSURE_ABLAGE:-$ROOT/tests/pressure}
 VORLAGEN=${PRESSURE_VORLAGEN:-$ROOT/tests/pressure/kontrolle}
 RUN="$TMP/runs/$ROLLE-$NAME-$ARM"
@@ -99,9 +104,15 @@ if [ "$ARM" = kontrolle ] && [ -z "$SCHRITT" ]; then
 fi
 
 # Je Lauf ein eigener Plugin-Abzug neben (nicht über) dem Wegwerf-Repo: Claude Code verweigert
-# Schreiben im Plugin-Ordner, und parallele Läufe teilen sich so nichts.
-rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/plugin" "$RUN/tmp"
-for d in .claude-plugin agents skills hooks tracker; do cp -R "$ROOT/$d" "$RUN/plugin/"; done
+# Schreiben im Plugin-Ordner, und parallele Läufe teilen sich so nichts. Die Kontrolle bekommt keinen:
+# Ein früherer Kontrolllauf las dort die Regel nach, ohne die er laufen sollte.
+# Ist die Lesesperre nicht dicht, endet einstellungen.py mit Exit 2 und der Lauf mit ihm (set -e).
+EINSTELLUNGEN=$(python3 "$ROOT/tests/pressure/einstellungen.py" "$ROOT" "$TMP")
+rm -rf "$RUN"; mkdir -p "$RUN/repo" "$RUN/tmp"
+if [ "$ARM" = neu ]; then
+  mkdir "$RUN/plugin"
+  for d in .claude-plugin agents skills hooks tracker; do cp -R "$ROOT/$d" "$RUN/plugin/"; done
+fi
 FASSUNGSSTAND=""
 if [ -n "$PROBE" ]; then
   # Zeilen und Prüfsumme vor dem Lauf und aus dem Abzug: Wer die Fassung währenddessen ändert, darf
@@ -158,7 +169,7 @@ fi
 set -- -p "$@" --model "$MODEL" \
   --mcp-config "$RUN/mcp.json" --strict-mcp-config \
   --setting-sources project,local \
-  --settings '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}' \
+  --settings "$EINSTELLUNGEN" \
   --permission-mode acceptEdits --allowedTools mcp__linear
 case "$ARM:$ROLLE" in
   neu:reviewer|neu:verifier|neu:retro)
@@ -218,7 +229,11 @@ if [ "$rc" -eq 142 ]; then ENDE="abgebrochen: Zeitgrenze $TIMEOUT s erreicht"; e
   echo
   echo '```'
   printf 'claude'
-  for a in "$@"; do printf " '%s'" "$a"; done
+  for a in "$@"; do
+    # Die Sperrliste nennt Ordner fremder Worktrees; abgelegt wird sie mit Platzhaltern.
+    [ "$a" != "$EINSTELLUNGEN" ] || a=$(python3 "$ROOT/tests/pressure/einstellungen.py" "$ROOT" "$TMP" --kurz)
+    printf " '%s'" "$a"
+  done
   printf '\n```\n'
 } > "$RUN/lauf.md"
 

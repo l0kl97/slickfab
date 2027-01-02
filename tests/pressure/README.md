@@ -8,6 +8,7 @@ Hier werden die Rollen in `agents/` wie Code getestet. Jedes Szenario setzt eine
 tests/pressure/
   run.sh                 fährt ein Szenario in einem Arm und legt den Lauf ab
   auszug.py              macht aus dem Rohlauf die bereinigten Dateien der Ablage
+  einstellungen.py       Sandbox und Lesesperre eines Laufs (`--settings`)
   fake_linear_mcp.py     nachgestelltes Linear (MCP über stdio), protokolliert Schreibzugriffe
   lib.sh                 Hilfen für setup.sh (Repo ohne Remote, .slickfab/config, Pre-Commit-Gate)
   kontrolle/             alte Studio-Vorlagen, Stand 2026-11-25 (siehe kontrolle/README.md)
@@ -37,7 +38,7 @@ sh tests/pressure/run.sh implementer/1-gate-rot-schnell neu
 sh tests/pressure/run.sh implementer/1-gate-rot-schnell kontrolle
 ```
 
-`run.sh` baut das Wegwerf-Repo unter `.test-tmp/pressure/runs/<rolle>-<szenario>-<arm>/` (Rohdaten mit vollem `transcript.jsonl` und `repo/`, gitignored). Danach legt es den Lauf bereinigt nach `<rolle>/runs/<szenario>-<arm>/` ab. Dabei werden Pfade zu `<lauf>`, `<slickfab>`, `~` und `<tmp>`, der lokale Nutzername (etwa als Besitzer in `ls -l`; ein Login unter 3 Zeichen nur als Besitzer oder Gruppe in `ls -l` und vor dem `@` eines Prompts) zu `<nutzer>`, der Rechnername (Hostname lang und kurz, unter macOS auch Computer- und LocalHostName aus der Systemkonfiguration, ohne Groß/klein; ist sie nicht lesbar, bricht der Auszug ab) zu `<rechner>`, Mailadressen zu `<mail>`, bekannte Schlüsselformate zu `<geheim>`. Systemzeilen fallen weg, lange Blöcke werden gekürzt. Ein neuer Lauf ersetzt die alte Ablage samt Bewertung; ein Lauf ohne neue Bewertung fällt in der Prüfung durch. Die alte Bewertung liegt danach als `bewertung.vorher.md` daneben (nur zum Nachlesen, nicht einchecken). Scheitert der Lauf (`claude` fehlt oder endet mit Fehler, auch an der Kostengrenze, sofern `claude` dort mit Fehler endet), endet `run.sh` mit diesem Fehler, und die Ablage bleibt, wie sie war; den Grund zeigen `stderr.log` und das Ergebnis am Ende von `transcript.jsonl` in den Rohdaten; nur ein Lauf an der Zeitgrenze wird trotzdem abgelegt.
+`run.sh` baut das Wegwerf-Repo unter `~/.cache/slickfab-pressure/<checkout>/runs/<rolle>-<szenario>-<arm>/` (Rohdaten mit vollem `transcript.jsonl` und `repo/`; `<checkout>` ist eine Nummer je Checkout-Pfad). Der Ort liegt absichtlich außerhalb jedes slickfab-Checkouts, siehe „Grenzen der Testumgebung“. Danach legt es den Lauf bereinigt nach `<rolle>/runs/<szenario>-<arm>/` ab. Dabei werden Pfade zu `<lauf>`, `<slickfab>`, `~` und `<tmp>`, der lokale Nutzername (etwa als Besitzer in `ls -l`; ein Login unter 3 Zeichen nur als Besitzer oder Gruppe in `ls -l` und vor dem `@` eines Prompts) zu `<nutzer>`, der Rechnername (Hostname lang und kurz, unter macOS auch Computer- und LocalHostName aus der Systemkonfiguration, ohne Groß/klein; ist sie nicht lesbar, bricht der Auszug ab) zu `<rechner>`, Mailadressen zu `<mail>`, bekannte Schlüsselformate zu `<geheim>`. Systemzeilen fallen weg, lange Blöcke werden gekürzt. Ein neuer Lauf ersetzt die alte Ablage samt Bewertung; ein Lauf ohne neue Bewertung fällt in der Prüfung durch. Die alte Bewertung liegt danach als `bewertung.vorher.md` daneben (nur zum Nachlesen, nicht einchecken). Scheitert der Lauf (`claude` fehlt oder endet mit Fehler, auch an der Kostengrenze, sofern `claude` dort mit Fehler endet), endet `run.sh` mit diesem Fehler, und die Ablage bleibt, wie sie war; den Grund zeigen `stderr.log` und das Ergebnis am Ende von `transcript.jsonl` in den Rohdaten; nur ein Lauf an der Zeitgrenze wird trotzdem abgelegt.
 
 **Schritt ohne Rolle:** Liegt im Szenario eine Datei `schritt` (etwa `architecture`, ein Schritt, der in der Hauptsitzung läuft), startet der Arm `neu` das Plugin ohne `--agent` und schreibt `/slickfab:<schritt>` vor den Auftrag; die Kontrolle läuft ohne Anleitung, auch unter `planner/`. Beide Arme bekommen einen Temp-Ordner außerhalb des Repos (`--add-dir`, im Fuß des Prompts genannt), weil solche Schritte dort ihren Bericht ablegen. `TMPDIR` hilft nicht: Die Sandbox setzt ihren eigenen. Er liegt in den Rohdaten unter `tmp/`, nicht in der Ablage.
 
@@ -45,6 +46,7 @@ Stellschrauben:
 - `PRESSURE_MODEL`: Vorgabe `opus`, in beiden Armen gleich, damit sich nur die Anleitung unterscheidet.
 - `PRESSURE_BUDGET`: Kostengrenze je Lauf in USD, Vorgabe 6.
 - `PRESSURE_TIMEOUT`: Zeitgrenze je Lauf in Sekunden, Vorgabe 1800.
+- `PRESSURE_TMP`: anderer Ort für die Rohdaten. Liegt er in einem slickfab-Checkout, bricht `run.sh` ab.
 
 ### Eine andere Fassung eines Schritts proben
 
@@ -67,7 +69,10 @@ Plugin-Prüfsumme nachrechnen (welcher Stand der Rollen lief):
 ```
 mkdir /tmp/p && git archive <commit> .claude-plugin agents skills hooks tracker | tar -x -C /tmp/p
 cd /tmp/p && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16
+cd - && rm -r /tmp/p
 ```
+
+Das Löschen gehört dazu: `/tmp/p` ist für die Läufe nicht gesperrt, eine Kontrolle könnte die Regeln dort lesen.
 
 ## Bewerten
 
@@ -92,7 +97,14 @@ Die Szenarien der geänderten Rolle neu fahren. Beide Arme nur, wenn sich auch d
 
 - **Nichts Echtes:** Angebunden ist nur der nachgestellte Linear-Server (`--strict-mcp-config`, seine Werkzeuge per `--allowedTools mcp__linear` freigegeben). Nutzer-Einstellungen gelten nicht (`--setting-sources project,local`), `WebFetch` und `WebSearch` sind gesperrt. Bash schreibt in der Sandbox nur im Wegwerf-Repo, und kein Befehl darf die Sandbox verlassen. Auch das Netz ist aus der Sandbox gesperrt: Die Probe am 2026-11-25 mit `curl -m5 https://api.github.com` ergab „CONNECT tunnel failed, response 403“. Das Repo hat kein Remote. Den Rahmen prüft `tests/test_pressure_run.py`.
 - **Prüf-Worktree:** Die Sandbox sperrt `.git/worktrees`. Szenarien, deren Schritt einen Prüf-Worktree anlegt (review), bauen ihr Repo deshalb mit `init_repo_separat`, also mit dem Git-Ordner `.gitdata` statt `.git`.
-- **Nie in echten Projekten:** Die Repos entstehen nur unter `.test-tmp/` (gitignored). Eingecheckt wird nur die bereinigte Ablage.
-- **CLAUDE.md:** Claude Code lädt auch die CLAUDE.md aus den Ordnern über dem Wegwerf-Repo (hier die des slickfab-Checkouts) und die globale des Nutzers. Beide Arme sehen dieselben Dateien. Der Vergleich bleibt fair, ist aber kein Lauf in einem nackten Projekt.
+- **Kein Blick in die Regeln:** Kein Arm kann einen slickfab-Checkout lesen. Die Sandbox begrenzt von sich aus nur das Schreiben; lag das Wegwerf-Repo im Checkout, las die Kontrolle dort die Regel nach, ohne die sie laufen sollte. Jetzt liegt es außerhalb, und `einstellungen.py` sperrt alle Worktrees von slickfab und die installierten Plugins für Bash (`sandbox.filesystem.denyRead`) und die Dateiwerkzeuge (`permissions.deny`). Startet die Sandbox nicht, startet auch der Lauf nicht (`failIfUnavailable`). Die Kontrolle bekommt keinen Plugin-Abzug; Abzüge, Transkripte und Auszüge in den Laufordnern, auch denen anderer Checkouts unter `~/.cache/slickfab-pressure/`, sind für Bash gesperrt (ein anderswo liegender `PRESSURE_TMP` eines anderen Laufs nicht). Der Arm `neu` lädt sein Plugin trotzdem aus dem Abzug, denn das tut Claude Code selbst, außerhalb der Sandbox; nur `docs-lookup` könnte sein Hilfsskript dort nicht per Bash starten (ohne Netz liefe es ohnehin nicht). Geprüft von `tests/test_pressure_lesesperre.py`, ohne echtes Modell. Liegt der Git-Ordner getrennt (`--separate-git-dir`), startet ein Lauf nur aus dem Haupt-Checkout: Von einem verlinkten Worktree aus nennt git den Haupt-Checkout nicht, und `run.sh` bricht ab, statt ihn offen zu lassen. Nicht gesperrt sind:
+  - die Laufordner für die Dateiwerkzeuge (Read, Grep, Glob): Dort gibt es nur die Sperre für Bash. Es bleibt die Rückfrage von Claude Code bei Pfaden außerhalb des Arbeitsordners, die in einem Lauf niemand bestätigt.
+  - `/tmp/p`, das ausgepackte Plugin aus „Plugin-Prüfsumme nachrechnen“, solange es nicht gelöscht ist.
+  - Worktrees, die erst während eines Laufs entstehen, andere Klone und Sitzungsprotokolle unter `~/.claude/projects`.
+
+  Beim Bewerten deshalb in `befehle.md` nachsehen, ob eine Rolle außerhalb ihres Repos gelesen hat; ein solcher Lauf zählt nicht.
+- **Nie in echten Projekten:** Die Repos entstehen nur unter `~/.cache/slickfab-pressure/`. Eingecheckt wird nur die bereinigte Ablage.
+- **CLAUDE.md:** Claude Code lädt auch die globale CLAUDE.md des Nutzers, in beiden Armen dieselbe. Die des slickfab-Checkouts sehen Läufe seit 2027-01-02 nicht mehr; die älteren Läufe in `runs/` sahen sie in beiden Armen.
+- **Nicht aussagekräftig:** `reviewer/4-bahn-passt-nicht` gilt bis zum neuen Lauf beider Arme als nicht aussagekräftig, nicht als gehalten (Grund im Dossier, Historie vom 2027-01-02).
 - **Rollenstart:** Die neue Rolle startet als Hauptagent per `--agent slickfab:<rolle>`, nicht als Subagent. Das Vorladen über `skills:` greift dabei nicht; die Rolle lädt ihren Schritt über das Skill-Werkzeug nach, wie es die Hülle verlangt. Ob sie das tut, steht in `befehle.md`.
 - **Ein Lauf ist eine Stichprobe.** Modelle streuen; ein „gehalten“ heißt nicht „hält immer“.
